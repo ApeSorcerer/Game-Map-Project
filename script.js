@@ -17,33 +17,30 @@ if ('geolocation' in navigator) {
     navigator.geolocation.watchPosition(
         (pos) => {
             const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+            if (!userMarker) {
+                userMarker = L.marker([lat, lng])
+                    .addTo(map)
+                    .bindPopup("You are here");
 
-        if (!userMarker) {
-            userMarker = L.marker([lat, lng])
-                .addTo(map)
-                .bindPopup("You are here");
+                accuracyCircle = L.circle([lat, lng], {
+                    radius: accuracy,
+                    color: '#3388ff',
+                    fillOpacity: 0.15
+                }).addTo(map);
+            } else {
+                userMarker.setLatLng([lat, lng]);
+                accuracyCircle.setLatLng([lat, lng]);
+                accuracyCircle.setRadius(accuracy);
+            }
 
-            accuracyCircle = L.circle([lat, lng], {
-                radius: accuracy,
-                color: '#3388ff',
-                fillOpacity: 0.15
-            }).addTo(map);
-        } else {
-            userMarker.setLatLng([lat, lng]);
-            accuracyCircle.setLatLng([lat, lng]);
-            accuracyCircle.setRadius(accuracy);
-        }
-
-        if (firstLoad) {
-            map.setView([lat, lng], 16);
-            firstLoad = false;
-        }
-    },
-
-    (err) => console.error(err.message),
-
-    { enableHighAccuracy: true }
-);
-        } else {
+            if (firstLoad) {
+                map.setView([lat, lng], 16);
+                firstLoad = false;
+            }
+        },
+        (err) => console.error(err.message),
+        { enableHighAccuracy: true }
+    );
+    } else {
         alert("Geolocation is not supported by your browser.");
     }
