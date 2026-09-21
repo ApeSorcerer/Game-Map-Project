@@ -1,0 +1,10 @@
+{
+  "name": "map_platform",
+  "version": "1.0.0",
+  "description": "",
+  "main": "../../PycharmProjects/handtest/Game-Map-Project/index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "private": true
+}
