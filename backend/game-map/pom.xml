@@ -8,8 +8,8 @@
 		<version>4.1.1</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
-	<groupId>com.example</groupId>
-	<artifactId>game-map</artifactId>
+	<groupId>com.softwareProject</groupId>
+	<artifactId>game_map</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name/>
 	<description/>

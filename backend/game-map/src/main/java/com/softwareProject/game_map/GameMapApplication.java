@@ -1,4 +1,4 @@
-package com.example.game_map;
+package com.softwareProject.game_map;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
