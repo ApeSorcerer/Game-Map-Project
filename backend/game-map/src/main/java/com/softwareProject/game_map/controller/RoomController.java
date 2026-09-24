@@ -7,6 +7,7 @@ import com.softwareProject.game_map.service.RoomManager;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
+@CrossOrigin(origins = "http://localhost:5173") //Trusts react build
 @RequestMapping("/rooms")
 public class RoomController {
     private final RoomManager roomManager;
