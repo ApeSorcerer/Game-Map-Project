@@ -1,6 +1,7 @@
 package com.softwareProject.game_map.controller;
 // controller is for api requests
 
+import com.softwareProject.game_map.model.Player;
 import com.softwareProject.game_map.model.Room;
 import com.softwareProject.game_map.service.RoomManager;
 import org.springframework.web.bind.annotation.*;
@@ -24,4 +25,9 @@ public class RoomController {
         return roomManager.getRoom(roomCode);
     }
 
+    //TODO Now we actually need react to talk to spring, so that react can send player data like name
+    @PostMapping("/{roomCode}/join")
+    public Room joinRoom(@PathVariable String roomCode, @RequestBody Player player){
+        return roomManager.joinRoom(roomCode, player);
+    }
 }
