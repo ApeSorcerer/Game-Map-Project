@@ -20,10 +20,10 @@ public class RoomManager {
     public RoomManager() {
         rooms = new HashMap<>();
     }
-    public Room createRoom(){
+    public Room createRoom(Player host){
         String thisCode = generateRoomCode();
-        Player host = new Player(123456, "Host Guy"); //TODO change
         Room thisRoom = new Room(host, thisCode);
+
         rooms.put(thisCode, thisRoom);
         return thisRoom;
     }
@@ -38,9 +38,12 @@ public class RoomManager {
         room.addPlayer(player);
         return room;
     }
-    public Room updateSettings(String roomCode, GameSettings settings){
+    public Room updateSettings(String roomCode, long playerId, GameSettings settings){
         Room room = rooms.get(roomCode);
-
+        if (room.getHost().getId() != playerId){
+            System.out.println("Attempted id: "+ playerId + "   Host ID: " + room.getHost().getId());
+            throw new RuntimeException("Only the host has permission to change settings");
+        }
         room.applySettings(settings);
 
         return room;

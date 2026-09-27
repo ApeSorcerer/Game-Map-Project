@@ -1,28 +1,49 @@
 import { useState } from 'react';
-import type { Room } from './types';
+import type {Player, Room, GameSettings} from './types';
+
+//TODO Just writing this up here so its more immediately visible, we need to change Player ID Creation
 
 function App() {
   // room  were currently in
   const [room, setRoom] = useState<Room | null>(null);
+  // the user of this frontend instance
+  const [currentPlayer, setCurrentPlayer] = useState<Player | null>(null);
   // which screen is showing changed by buttons
   const [view, setView] = useState<'home' | 'join' | 'room'>('home');
   // Join screen textboxs holding entered values
   const [codeInput, setCodeInput] = useState('');
   const [nameInput, setNameInput] = useState('');
 
+
+  //settings for host
   const [locationVisibility, setLocationVisibility] = useState('EXACT');
   const [playerLimit, setPlayerLimit] = useState(10);
+
+  const isHost = currentPlayer?.id === room?.host?.id;
+
+
 
   // CREATE NEW ROOM (default values from backend e.g., player = 'hostguy')
   function createRoom() {
     // POSTs to backend which creates a room and sends it back.
+
+    const player = {
+      id: Date.now(), // TODO CHANGE THIS SYSTEM
+      name: nameInput,
+    };
     fetch('http://localhost:8081/rooms', {
       method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(player),
     })
     .then(response => response.json()) //parses room object
     .then(data => {
       console.log(data);
+
       setRoom(data); // stores the room
+      setCurrentPlayer(player); //sets current player to this player, who is the host
       setView('room'); // moves to room screen
     })
     .catch(error => console.error('Create failed:', error));
@@ -52,15 +73,19 @@ function App() {
       console.log(data);
       setRoom(data); // fresh room data (new player)
       setView('room');
+      setCurrentPlayer(player);
     })
     .catch(error => console.error('Join failed:', error));
   }
 
   // saves settings by sending them to endpoint
   function saveSettings() {
-    const settings = {
-      locationVisibility: locationVisibility,
-      playerLimit: playerLimit,
+    const request = {
+      playerId: currentPlayer?.id,
+      settings: {
+        locationVisibility: locationVisibility,
+        playerLimit: playerLimit,
+      }
     };
 
     fetch(`http://localhost:8081/rooms/${room?.roomCode}/settings`, {
@@ -68,7 +93,7 @@ function App() {
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(settings),
+      body: JSON.stringify(request),
     })
         .then(response => response.json())
         .then(data => {
@@ -84,6 +109,13 @@ function App() {
       {/* Home: choose create or join*/}
       {view === 'home' && (
         <div>
+          {/* TODO Maybe make a seperate username system for join vs create, make things look better design wise */}
+          <input
+              value={nameInput}
+              onChange={e => setNameInput(e.target.value)}
+              placeholder="username"
+          />
+
           <button onClick={createRoom}>Create Room</button>
           <button onClick={joinRoom}>Join Room</button>
         </div>
@@ -120,37 +152,41 @@ function App() {
           </ul>
 
            {/* -----------  Settings box ------------*/}
-           <h3>Game Settings</h3>
-           <label>
-             Location visibility:
-             <select
-                 value={locationVisibility}
-                 onChange={e => setLocationVisibility(e.target.value)}
-             >
-               <option value="EXACT">Exact</option>
-               <option value="VICINITY">Vicinity</option>
-               <option value="TEAM_ONLY">Team only</option>
-             </select>
-           </label>
+           {isHost && (
+           <div>
+             <h3>Game Settings</h3>
+             <label>
+               Location visibility:
+               <select
+                   value={locationVisibility}
+                   onChange={e => setLocationVisibility(e.target.value)}
+               >
+                 <option value="EXACT">Exact</option>
+                 <option value="VICINITY">Vicinity</option>
+                 <option value="TEAM_ONLY">Team only</option>
+               </select>
+             </label>
 
-           <br />
+             <br />
 
-           <label>
-             Player limit:
-             <input
-                 type="number"
-                 min="2"
-                 max="50"
-                 value={playerLimit}
-                 onChange={e => setPlayerLimit(Number(e.target.value))}
-             />
-           </label>
+             <label>
+               Player limit:
+               <input
+                   type="number"
+                   min="2"
+                   max="50"
+                   value={playerLimit}
+                   onChange={e => setPlayerLimit(Number(e.target.value))}
+               />
+             </label>
 
-           <br />
+             <br />
 
-           <button onClick={saveSettings}>
-             Save Settings
-           </button>
+             <button onClick={saveSettings}>
+               Save Settings
+             </button>
+           </div>
+           )}
 
          </div>
         )}

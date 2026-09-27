@@ -4,6 +4,7 @@ package com.softwareProject.game_map.controller;
 import com.softwareProject.game_map.model.GameSettings;
 import com.softwareProject.game_map.model.Player;
 import com.softwareProject.game_map.model.Room;
+import com.softwareProject.game_map.model.UpdateSettingsRequest;
 import com.softwareProject.game_map.service.RoomManager;
 import org.springframework.web.bind.annotation.*;
 
@@ -18,8 +19,8 @@ public class RoomController {
 
     //recieves create request:
     @PostMapping
-    public Room createRoom(){
-        return roomManager.createRoom();
+    public Room createRoom(@RequestBody Player player) {
+        return roomManager.createRoom(player);
     }
 
     @GetMapping("/{roomCode}")
@@ -33,7 +34,8 @@ public class RoomController {
         return roomManager.joinRoom(roomCode, player);
     }
     @PutMapping("/{roomCode}/settings")
-    public Room updateSettings(@PathVariable String roomCode, @RequestBody GameSettings settings) {
-        return roomManager.updateSettings(roomCode, settings);
+    public Room updateSettings(@PathVariable String roomCode, @RequestBody UpdateSettingsRequest request) {
+
+        return roomManager.updateSettings(roomCode, request.getPlayerId(), request.getSettings());
     }
 }

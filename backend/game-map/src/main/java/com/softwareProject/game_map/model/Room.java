@@ -3,14 +3,14 @@ import java.util.ArrayList;
 public class Room {
     GameSettings settings;
     ArrayList<Player> players;
-    Player Host;
+    private Player host;
     String roomCode;
 
-    public Room(Player Host, String roomCode){
+    public Room(Player host, String roomCode){
         players = new ArrayList<>();
-        this.Host = Host;
+        this.host = host;
         this.roomCode = roomCode;
-        players.add(Host);
+        players.add(host);
 
     }
 
@@ -27,7 +27,7 @@ public class Room {
         return roomCode;
     }
     public Player getHost(){
-        return Host;
+        return host;
     }
     public ArrayList<Player> getPlayers(){
         return players;
