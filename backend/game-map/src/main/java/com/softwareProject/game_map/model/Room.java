@@ -17,10 +17,12 @@ public class Room {
     public void applySettings(GameSettings settings){
         this.settings = settings;
     }
+    public GameSettings getSettings(){
+        return settings;
+    }
     public void addPlayer(Player player){
         players.add(player);
     }
-
     public String getRoomCode(){
         return roomCode;
     }
@@ -30,8 +32,6 @@ public class Room {
     public ArrayList<Player> getPlayers(){
         return players;
     }
-    public GameSettings getSettings(){
-        return settings;
-    }
+
 
 }

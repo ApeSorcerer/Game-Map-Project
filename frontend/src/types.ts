@@ -8,5 +8,10 @@ export type Room = {
     roomCode: string;
     host: Player;
     players: Player[];
-    settings: unknown | null;
+    settings: GameSettings;
+}
+
+export type GameSettings = {
+    locationVisibility: 'EXACT' | 'VICINITY' | 'TEAM_ONLY';
+    playerLimit: number;
 }

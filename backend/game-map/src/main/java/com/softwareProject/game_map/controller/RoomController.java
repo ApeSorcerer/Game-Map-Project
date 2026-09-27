@@ -1,6 +1,7 @@
 package com.softwareProject.game_map.controller;
 // controller is for api requests
 
+import com.softwareProject.game_map.model.GameSettings;
 import com.softwareProject.game_map.model.Player;
 import com.softwareProject.game_map.model.Room;
 import com.softwareProject.game_map.service.RoomManager;
@@ -30,5 +31,9 @@ public class RoomController {
     @PostMapping("/{roomCode}/join")
     public Room joinRoom(@PathVariable String roomCode, @RequestBody Player player){
         return roomManager.joinRoom(roomCode, player);
+    }
+    @PutMapping("/{roomCode}/settings")
+    public Room updateSettings(@PathVariable String roomCode, @RequestBody GameSettings settings) {
+        return roomManager.updateSettings(roomCode, settings);
     }
 }

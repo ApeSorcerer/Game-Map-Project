@@ -10,6 +10,9 @@ function App() {
   const [codeInput, setCodeInput] = useState('');
   const [nameInput, setNameInput] = useState('');
 
+  const [locationVisibility, setLocationVisibility] = useState('EXACT');
+  const [playerLimit, setPlayerLimit] = useState(10);
+
   // CREATE NEW ROOM (default values from backend e.g., player = 'hostguy')
   function createRoom() {
     // POSTs to backend which creates a room and sends it back.
@@ -53,6 +56,28 @@ function App() {
     .catch(error => console.error('Join failed:', error));
   }
 
+  // saves settings by sending them to endpoint
+  function saveSettings() {
+    const settings = {
+      locationVisibility: locationVisibility,
+      playerLimit: playerLimit,
+    };
+
+    fetch(`http://localhost:8081/rooms/${room?.roomCode}/settings`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(settings),
+    })
+        .then(response => response.json())
+        .then(data => {
+          console.log(data);
+          setRoom(data);
+        })
+        .catch(error => console.error('Settings update failed:', error));
+  }
+
   return (
     <div>
       <h1>Game Map</h1>
@@ -93,7 +118,41 @@ function App() {
               <li key={player.id}>{player.name}</li>
             ))}
           </ul>
-        </div>
+
+           {/* -----------  Settings box ------------*/}
+           <h3>Game Settings</h3>
+           <label>
+             Location visibility:
+             <select
+                 value={locationVisibility}
+                 onChange={e => setLocationVisibility(e.target.value)}
+             >
+               <option value="EXACT">Exact</option>
+               <option value="VICINITY">Vicinity</option>
+               <option value="TEAM_ONLY">Team only</option>
+             </select>
+           </label>
+
+           <br />
+
+           <label>
+             Player limit:
+             <input
+                 type="number"
+                 min="2"
+                 max="50"
+                 value={playerLimit}
+                 onChange={e => setPlayerLimit(Number(e.target.value))}
+             />
+           </label>
+
+           <br />
+
+           <button onClick={saveSettings}>
+             Save Settings
+           </button>
+
+         </div>
         )}
     </div>
   );

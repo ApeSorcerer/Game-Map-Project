@@ -1,6 +1,7 @@
 package com.softwareProject.game_map.service;
 // Manager is for room logic
 
+import com.softwareProject.game_map.model.GameSettings;
 import com.softwareProject.game_map.model.Player;
 import com.softwareProject.game_map.model.Room;
 import org.springframework.stereotype.Service;
@@ -37,7 +38,13 @@ public class RoomManager {
         room.addPlayer(player);
         return room;
     }
+    public Room updateSettings(String roomCode, GameSettings settings){
+        Room room = rooms.get(roomCode);
 
+        room.applySettings(settings);
+
+        return room;
+    }
     //will generate a random 6 digit code, cryptographically secure, and will regenerate if code is already used
     private String generateRoomCode(){
 
