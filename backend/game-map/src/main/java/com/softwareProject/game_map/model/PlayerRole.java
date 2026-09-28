@@ -1,4 +1,7 @@
 package com.softwareProject.game_map.model;
 
-public class PlayerRole {
+public enum PlayerRole{
+    HOST,
+    MEMBER
 }
+
