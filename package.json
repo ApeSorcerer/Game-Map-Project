@@ -8,6 +8,7 @@
   },
   "private": true,
   "dependencies": {
-    "leaflet": "^1.9.4"
+    "leaflet": "^1.9.4",
+    "react": "^19.3.0"
   }
 }

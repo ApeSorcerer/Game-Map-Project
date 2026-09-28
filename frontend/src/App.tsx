@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type {Player, Room, GameSettings} from './types';
-
+import type {Player, Room} from './types';
+import ActiveGame from './ActiveGame';
 //TODO Just writing this up here so its more immediately visible, we need to change Player ID Creation
 
 function App() {
@@ -9,7 +9,7 @@ function App() {
   // the user of this frontend instance
   const [currentPlayer, setCurrentPlayer] = useState<Player | null>(null);
   // which screen is showing changed by buttons
-  const [view, setView] = useState<'home' | 'join' | 'room'>('home');
+  const [view, setView] = useState<'home' | 'join' | 'room' | 'active_game'>('home');
   // Join screen textboxs holding entered values
   const [codeInput, setCodeInput] = useState('');
   const [nameInput, setNameInput] = useState('');
@@ -151,45 +151,51 @@ function App() {
             ))}
           </ul>
 
-           {/* -----------  Settings box ------------*/}
-           {isHost && (
-           <div>
-             <h3>Game Settings</h3>
-             <label>
-               Location visibility:
-               <select
-                   value={locationVisibility}
-                   onChange={e => setLocationVisibility(e.target.value)}
-               >
-                 <option value="EXACT">Exact</option>
-                 <option value="VICINITY">Vicinity</option>
-                 <option value="TEAM_ONLY">Team only</option>
-               </select>
-             </label>
+         {/* -----------  Settings box ------------*/}
+         {isHost && (
+         <div>
+           <h3>Game Settings</h3>
+           <label>
+             Location visibility:
+             <select
+                 value={locationVisibility}
+                 onChange={e => setLocationVisibility(e.target.value)}
+             >
+               <option value="EXACT">Exact</option>
+               <option value="VICINITY">Vicinity</option>
+               <option value="TEAM_ONLY">Team only</option>
+             </select>
+           </label>
 
-             <br />
+           <br />
 
-             <label>
-               Player limit:
-               <input
-                   type="number"
-                   min="2"
-                   max="50"
-                   value={playerLimit}
-                   onChange={e => setPlayerLimit(Number(e.target.value))}
-               />
-             </label>
+           <label>
+             Player limit:
+             <input
+                 type="number"
+                 min="2"
+                 max="50"
+                 value={playerLimit}
+                 onChange={e => setPlayerLimit(Number(e.target.value))}
+             />
+           </label>
 
-             <br />
+           <br />
 
-             <button onClick={saveSettings}>
-               Save Settings
-             </button>
-           </div>
-           )}
-
+           <button onClick={saveSettings}>
+             Save Settings
+           </button>
+           <button onClick={() => setView('active_game')}>
+             Start Game
+           </button>
          </div>
-        )}
+         )}
+
+       </div>
+      )}
+      {view === 'active_game' && (
+          <ActiveGame />
+      )}
     </div>
   );
 }

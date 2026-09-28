@@ -41,6 +41,6 @@ if ('geolocation' in navigator) {
         (err) => console.error(err.message),
         { enableHighAccuracy: true }
     );
-    } else {
-        alert("Geolocation is not supported by your browser.");
-    }
+} else {
+    alert("Geolocation is not supported by your browser.");
+}

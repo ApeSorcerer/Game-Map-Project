@@ -27,7 +27,7 @@ public class RoomController {
     public Room getRoom(@PathVariable String roomCode){
         return roomManager.getRoom(roomCode);
     }
-    
+
     @PostMapping("/{roomCode}/join")
     public Room joinRoom(@PathVariable String roomCode, @RequestBody Player player){
         return roomManager.joinRoom(roomCode, player);
