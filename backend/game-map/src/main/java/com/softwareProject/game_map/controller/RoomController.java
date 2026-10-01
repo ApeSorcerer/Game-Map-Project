@@ -6,15 +6,18 @@ import com.softwareProject.game_map.model.Player;
 import com.softwareProject.game_map.model.Room;
 import com.softwareProject.game_map.model.UpdateSettingsRequest;
 import com.softwareProject.game_map.service.RoomManager;
+import com.softwareProject.game_map.service.WebSocketMessageService;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@CrossOrigin(origins = "http://localhost:5173") //Trusts react build
+@CrossOrigin //Trusts react build
 @RequestMapping("/rooms")
 public class RoomController {
     private final RoomManager roomManager;
-    public RoomController(RoomManager roomManager) {
+    private final WebSocketMessageService webSocketMessageService;
+    public RoomController(RoomManager roomManager,  WebSocketMessageService webSocketMessageService) {
         this.roomManager = roomManager;
+        this.webSocketMessageService = webSocketMessageService;
     }
 
     //recieves create request:
@@ -29,8 +32,10 @@ public class RoomController {
     }
 
     @PostMapping("/{roomCode}/join")
-    public Room joinRoom(@PathVariable String roomCode, @RequestBody Player player){
-        return roomManager.joinRoom(roomCode, player);
+    public Room joinRoom(@PathVariable String roomCode, @RequestBody Player player) throws Exception{
+        Room room = roomManager.joinRoom(roomCode,player);
+        webSocketMessageService.broadcastLobbyUpdate(roomCode, room);
+        return room;
     }
     @PutMapping("/{roomCode}/settings")
     public Room updateSettings(@PathVariable String roomCode, @RequestBody UpdateSettingsRequest request) {

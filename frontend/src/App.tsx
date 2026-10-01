@@ -1,7 +1,10 @@
 import { useState } from 'react';
+
 import type {Player, Room} from './types';
 import ActiveGame from './ActiveGame';
+import { useEffect } from 'react';
 //TODO Just writing this up here so its more immediately visible, we need to change Player ID Creation
+
 
 function App() {
   // room  were currently in
@@ -77,6 +80,29 @@ function App() {
     })
     .catch(error => console.error('Join failed:', error));
   }
+  useEffect(() => {
+
+    if (!room){
+      return;
+    }
+    const player = room.players[room.players.length-1]
+    const socket = new WebSocket(`ws://localhost:8081/game/${room.roomCode}/${player.id}`);
+    socket.onopen = () => {
+      console.log("Websocket Connected")
+    }
+    socket.onmessage = event => {
+      const message = JSON.parse(event.data);
+
+      if (message.type == 'LOBBY_UPDATE') {
+        setRoom(message.data);
+      }
+    };
+    socket.onclose = () => {
+      console.log("Websocket disconnected")
+    };
+    return () => {
+    socket.close();}
+  }, [room?.roomCode]);
 
   // saves settings by sending them to endpoint
   function saveSettings() {
