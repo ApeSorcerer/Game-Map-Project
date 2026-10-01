@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Room } from './types';
+import { useEffect } from 'react';
 
 function App() {
   // room  were currently in
@@ -52,6 +53,29 @@ function App() {
     })
     .catch(error => console.error('Join failed:', error));
   }
+  useEffect(() => {
+
+    if (!room){
+      return;
+    }
+    const player = room.players[room.players.length-1]
+    const socket = new WebSocket(`ws://localhost:8081/game/${room.roomCode}/${player.id}`);
+    socket.onopen = () => {
+      console.log("Websocket Connected")
+    }
+    socket.onmessage = event => {
+      const message = JSON.parse(event.data);
+
+      if (message.type == 'LOBBY_UPDATE') {
+        setRoom(message.data);
+      }
+    };
+    socket.onclose = () => {
+      console.log("Websocket disconnected")
+    };
+    return () => {
+    socket.close();}
+  }, [room?.roomCode]);
 
   return (
     <div>
