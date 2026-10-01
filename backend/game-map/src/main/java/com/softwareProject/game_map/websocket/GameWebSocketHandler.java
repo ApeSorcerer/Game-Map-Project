@@ -20,44 +20,50 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private final RoomManager roomManager;
     private final Map<String, List<PlayerSession>> rooms = new HashMap<>();
 
-    public GameWebSocketHandler(RoomManager roomManager){
+    public GameWebSocketHandler(RoomManager roomManager) {
         this.roomManager = roomManager;
     }
 
     @Override
-    protected void handleTextMessage(WebSocketSession session, TextMessage message)throws Exception{
+    protected void handleTextMessage(WebSocketSession session, TextMessage message) throws Exception {
 
         String path = session.getUri().getPath();
         String[] parts = path.split("/");
         String roomCode = parts[2];
 
-        List<PlayerSession> clients = rooms.get(roomCode);
-        if (clients == null){
-            return;
-        }
-        for (PlayerSession client : clients){
-            if (client.getSession().isOpen()){
-                client.getSession().sendMessage(message);
-            }
-        }
-
+        broadcastToRoom(roomCode, message);
     }
+
     @Override
-    public void afterConnectionEstablished(WebSocketSession session) throws Exception{
+    public void afterConnectionEstablished(WebSocketSession session) throws Exception {
         String path = session.getUri().getPath();
         String[] parts = path.split("/");
         String roomCode = parts[2];
         long playerId = Long.parseLong(parts[3]);
         System.out.println("Room Code :  " + roomCode + "\n Player ID: " + playerId);
-        if (!rooms.containsKey(roomCode)){
+        if (!rooms.containsKey(roomCode)) {
             rooms.put(roomCode, new ArrayList<>());
         }
         Room room = roomManager.getRoom(roomCode);
         Player player = room.getPlayer(playerId);
-        PlayerSession playerSession= new PlayerSession(player, session);
+        PlayerSession playerSession = new PlayerSession(player, session);
         rooms.get(roomCode).add(playerSession);
     }
-    public void afterConnectionClosed(WebSocketSession session) throws Exception{
+
+    public void afterConnectionClosed(WebSocketSession session) throws Exception {
+    }
+
+    public void broadcastToRoom(String roomCode, TextMessage message) throws Exception {
+        List<PlayerSession> clients = rooms.get(roomCode);
+
+        if (clients == null) {
+            return;
+        }
+        for (PlayerSession client : clients) {
+            if (client.getSession().isOpen()) {
+                client.getSession().sendMessage(message);
+            }
+        }
     }
 }
 

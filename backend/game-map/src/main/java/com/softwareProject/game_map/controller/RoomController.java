@@ -4,14 +4,17 @@ package com.softwareProject.game_map.controller;
 import com.softwareProject.game_map.model.Player;
 import com.softwareProject.game_map.model.Room;
 import com.softwareProject.game_map.service.RoomManager;
+import com.softwareProject.game_map.service.WebSocketMessageService;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/rooms")
 public class RoomController {
     private final RoomManager roomManager;
-    public RoomController(RoomManager roomManager) {
+    private final WebSocketMessageService webSocketMessageService;
+    public RoomController(RoomManager roomManager,  WebSocketMessageService webSocketMessageService) {
         this.roomManager = roomManager;
+        this.webSocketMessageService = webSocketMessageService;
     }
 
     //recieves create request:
@@ -27,7 +30,10 @@ public class RoomController {
 
     //TODO Now we actually need react to talk to spring, so that react can send player data like name
     @PostMapping("/{roomCode}/join")
-    public Room joinRoom(@PathVariable String roomCode, @RequestBody Player player){
-        return roomManager.joinRoom(roomCode, player);
+    public Room joinRoom(@PathVariable String roomCode, @RequestBody Player player) throws Exception{
+        Room room = roomManager.joinRoom(roomCode,player);
+        webSocketMessageService.broadcastLobbyUpdate(roomCode, room);
+        webSocketMessageService.broadcastLobbyUpdate(roomCode,room);
+        return room;
     }
 }
