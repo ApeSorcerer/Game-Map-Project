@@ -1,5 +1,8 @@
 package com.softwareProject.game_map.websocket;
 
+import com.softwareProject.game_map.model.Player;
+import com.softwareProject.game_map.model.PlayerSession;
+import com.softwareProject.game_map.model.Room;
 import com.softwareProject.game_map.service.RoomManager;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.TextMessage;
@@ -15,7 +18,7 @@ import java.util.Map;
 @Component
 public class GameWebSocketHandler extends TextWebSocketHandler {
     private final RoomManager roomManager;
-    private final Map<String, List<WebSocketSession>> rooms = new HashMap<>();
+    private final Map<String, List<PlayerSession>> rooms = new HashMap<>();
 
     public GameWebSocketHandler(RoomManager roomManager){
         this.roomManager = roomManager;
@@ -25,25 +28,34 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     protected void handleTextMessage(WebSocketSession session, TextMessage message)throws Exception{
 
         String path = session.getUri().getPath();
-        String roomCode = path.substring(path.lastIndexOf("/") + 1);
+        String[] parts = path.split("/");
+        String roomCode = parts[2];
 
-        List<WebSocketSession> clients = rooms.get(roomCode);
-        for (WebSocketSession client : clients){
-            client.sendMessage(message); // temp comment - Postman recieves when client 1 sends message to server, the server sends message to client 2
+        List<PlayerSession> clients = rooms.get(roomCode);
+        if (clients == null){
+            return;
+        }
+        for (PlayerSession client : clients){
+            if (client.getSession().isOpen()){
+                client.getSession().sendMessage(message);
+            }
         }
 
     }
     @Override
     public void afterConnectionEstablished(WebSocketSession session) throws Exception{
-        System.out.println("Session URI: " + session.getUri()); // getUri() may be null so need to handle exception
         String path = session.getUri().getPath();
-        String roomCode = path.substring(path.lastIndexOf("/") + 1); // Returns filtered roomcode after backslash
-        System.out.println("Room Code : " + roomCode);
+        String[] parts = path.split("/");
+        String roomCode = parts[2];
+        long playerId = Long.parseLong(parts[3]);
+        System.out.println("Room Code :  " + roomCode + "\n Player ID: " + playerId);
         if (!rooms.containsKey(roomCode)){
-            rooms.put(roomCode,new ArrayList<>());
+            rooms.put(roomCode, new ArrayList<>());
         }
-        rooms.get(roomCode).add(session);
-        System.out.println(rooms.get(roomCode).size()); // (for testing)
+        Room room = roomManager.getRoom(roomCode);
+        Player player = room.getPlayer(playerId);
+        PlayerSession playerSession= new PlayerSession(player, session);
+        rooms.get(roomCode).add(playerSession);
     }
     public void afterConnectionClosed(WebSocketSession session) throws Exception{
     }

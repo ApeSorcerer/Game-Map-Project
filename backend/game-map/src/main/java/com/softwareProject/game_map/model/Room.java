@@ -33,5 +33,13 @@ public class Room {
     public GameSettings getSettings(){
         return settings;
     }
+    public Player getPlayer(long playerId){
+        for (Player player: players){
+            if (player.getId() == playerId){
+                return  player;
+            }
+        }
+        return null;
+    }
 
 }
