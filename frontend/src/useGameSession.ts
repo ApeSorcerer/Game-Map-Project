@@ -1,0 +1,414 @@
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+
+import * as api from './api';
+import {
+  clearSession,
+  deviceId,
+  loadSession,
+  ROOM_CODE_PATTERN,
+  roomCodeFromUrl,
+  saveSession,
+  setUrlRoom,
+} from './session';
+import {
+  PLAYER_LIMIT_MAX,
+  PLAYER_LIMIT_MIN,
+  roomSettings,
+  type ConnectionStatus,
+  type GameSettings,
+  type Player,
+  type PlayerLocation,
+  type Room,
+  type SocketMessage,
+} from './types';
+
+export type View = 'restoring' | 'home' | 'join' | 'lobby' | 'game';
+
+const MAX_NAME_LENGTH = 24;
+const RECONNECT_ATTEMPTS = 8;
+// location messages go out at most this often, and at least this often while playing
+const LOCATION_MIN_INTERVAL_MS = 3_000;
+const LOCATION_HEARTBEAT_MS = 10_000;
+// VICINITY players are snapped to a grid of this size (about 220 m north-south)
+const VICINITY_GRID_DEG = 0.002;
+const VICINITY_RADIUS_M = 250;
+
+function validateName(raw: string): string {
+  const name = raw.trim();
+  if (!name) throw new api.ApiError('Enter a username.', 'name');
+  if (name.length > MAX_NAME_LENGTH) {
+    throw new api.ApiError(`Usernames can be at most ${MAX_NAME_LENGTH} characters.`, 'name');
+  }
+  return name;
+}
+
+function initialView(): View {
+  const stored = loadSession();
+  const urlCode = roomCodeFromUrl();
+  // a link to a different room than the stored one means the player wants to join that one instead
+  if (stored && (!urlCode || urlCode === stored.roomCode)) return 'restoring';
+  return urlCode ? 'join' : 'home';
+}
+
+export function useGameSession() {
+  const [view, setView] = useState<View>(initialView);
+  const [room, setRoom] = useState<Room | null>(null);
+  const [me, setMe] = useState<Player | null>(null);
+  const [name, setNameValue] = useState(() => loadSession()?.player.name ?? '');
+  const [code, setCodeValue] = useState(() => roomCodeFromUrl() ?? '');
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<{ message: string; field: api.ErrorField | null } | null>(null);
+  const error = failure?.message ?? null;
+  const errorField = failure?.field ?? null;
+  const showError = (message: string | null, field: api.ErrorField | null = null) =>
+    setFailure(message === null ? null : { message, field });
+  const [connection, setConnection] = useState<ConnectionStatus>('disconnected');
+  const [connectAttempt, setConnectAttempt] = useState(0);
+  const [locations, setLocations] = useState<Record<number, PlayerLocation>>({});
+
+  const socketRef = useRef<WebSocket | null>(null);
+  // last fix from this device and when we last shared it
+  const latestCoords = useRef<GeolocationCoordinates | null>(null);
+  const lastSentAt = useRef(0);
+  const roomCode = room?.roomCode ?? null;
+  // lets async callbacks check whether we're still in the room they started in
+  const roomCodeRef = useRef(roomCode);
+  useEffect(() => {
+    roomCodeRef.current = roomCode;
+  }, [roomCode]);
+  const myId = me?.id ?? null;
+  const isHost = me !== null && room !== null && room.host.id === me.id;
+
+  const resetToHome = useCallback((message: string | null = null) => {
+    setRoom(null);
+    setMe(null);
+    setLocations({});
+    latestCoords.current = null;
+    setConnection('disconnected');
+    setFailure(message === null ? null : { message, field: null });
+    setView('home');
+    clearSession();
+  }, []);
+
+  // ---- restore a session after a reload -------------------------------------------------
+
+  useEffect(() => {
+    const stored = loadSession();
+    if (!stored) return;
+    const urlCode = roomCodeFromUrl();
+    if (urlCode && urlCode !== stored.roomCode) {
+      clearSession();
+      return;
+    }
+    let ignore = false;
+    api
+      .getRoom(stored.roomCode)
+      .then(found => {
+        if (ignore) return;
+        if (!found || !found.players.some(p => p.id === stored.player.id)) {
+          resetToHome('Your previous room no longer exists.');
+          return;
+        }
+        setRoom(found);
+        setMe(stored.player);
+        setView(stored.inGame ? 'game' : 'lobby');
+      })
+      .catch(err => {
+        if (ignore) return;
+        // keep the stored session: the room may well still exist, and reloading tries again
+        setFailure({ message: `${api.errorMessage(err)} Reload the page to rejoin your room.`, field: null });
+        setView('home');
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [resetToHome]);
+
+  // keep the URL and the stored session in step with where we are
+  useEffect(() => {
+    if (view === 'lobby' || view === 'game') {
+      if (roomCode) setUrlRoom(roomCode);
+    } else if (view === 'home') {
+      setUrlRoom(null);
+    }
+  }, [view, roomCode]);
+
+  useEffect(() => {
+    if (roomCode && me && (view === 'lobby' || view === 'game')) {
+      saveSession({ roomCode, player: me, inGame: view === 'game' });
+    }
+  }, [roomCode, me, view]);
+
+  // ---- websocket ----------------------------------------------------------------------------
+
+  const send = useCallback((message: SocketMessage): boolean => {
+    const socket = socketRef.current;
+    if (socket?.readyState !== WebSocket.OPEN) return false;
+    socket.send(JSON.stringify(message));
+    return true;
+  }, []);
+
+  const refreshRoom = useEffectEvent(async () => {
+    if (!roomCode) return;
+    try {
+      const fresh = await api.getRoom(roomCode);
+      if (roomCodeRef.current !== roomCode) return;
+      if (!fresh) resetToHome('The room no longer exists.');
+      else setRoom(fresh);
+    } catch {
+      // keep the room we have; the next update will try again
+    }
+  });
+
+  const onSocketMessage = useEffectEvent((message: SocketMessage) => {
+    switch (message.type) {
+      case 'LOBBY_UPDATE':
+        if (message.data?.roomCode !== roomCode) break;
+        // e.g. we left from another tab with the same session
+        if (myId !== null && !message.data.players.some(p => p.id === myId)) {
+          resetToHome('You are no longer in this room.');
+          break;
+        }
+        setRoom(message.data);
+        break;
+      case 'ROOM_CHANGED':
+        void refreshRoom();
+        break;
+      case 'GAME_START':
+        if (room && message.from === room.host.id) {
+          // take the settings from the start message so location sharing never runs on stale settings
+          setRoom(prev => (prev?.roomCode === room.roomCode ? { ...prev, settings: message.settings ?? prev.settings } : prev));
+          setView(v => (v === 'lobby' ? 'game' : v));
+        }
+        break;
+      case 'PLAYER_LOCATION':
+        if (message.data.playerId !== myId) {
+          setLocations(prev => ({ ...prev, [message.data.playerId]: { ...message.data, receivedAt: Date.now() } }));
+        }
+        break;
+      case 'PLAYER_LEFT':
+        setLocations(prev => {
+          const next = { ...prev };
+          delete next[message.playerId];
+          return next;
+        });
+        break;
+    }
+  });
+
+  useEffect(() => {
+    if (!roomCode || myId === null) return;
+    let socket: WebSocket | null = null;
+    let retries = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let disposed = false;
+    const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
+    const url = `${protocol}://${location.host}/game/${roomCode}/${myId}`;
+
+    const connect = () => {
+      setConnection(retries === 0 ? 'connecting' : 'reconnecting');
+      socket = new WebSocket(url);
+      socketRef.current = socket;
+      socket.onopen = () => {
+        // we may have missed updates before connecting or while disconnected
+        void refreshRoom();
+        retries = 0;
+        setConnection('connected');
+      };
+      socket.onmessage = event => {
+        try {
+          onSocketMessage(JSON.parse(event.data) as SocketMessage);
+        } catch {
+          // ignore anything that isn't one of our JSON messages
+        }
+      };
+      socket.onclose = () => {
+        if (disposed) return;
+        socketRef.current = null;
+        if (retries >= RECONNECT_ATTEMPTS) {
+          setConnection('disconnected');
+          return;
+        }
+        setConnection('reconnecting');
+        timer = setTimeout(connect, Math.min(1000 * 2 ** retries, 15_000));
+        retries += 1;
+      };
+    };
+    connect();
+
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      socket?.close();
+      socketRef.current = null;
+    };
+  }, [roomCode, myId, connectAttempt]);
+
+  // ---- location sharing ---------------------------------------------------------------------
+
+  const publishLocation = useCallback(() => {
+    const coords = latestCoords.current;
+    if (!coords || !room || myId === null) return;
+    if (Date.now() - lastSentAt.current < LOCATION_MIN_INTERVAL_MS) return;
+    const visibility = roomSettings(room).locationVisibility;
+    // teams don't exist yet, so TEAM_ONLY shares with nobody
+    if (visibility === 'TEAM_ONLY') return;
+    const approximate = visibility === 'VICINITY';
+    // blur before sending so the exact position never leaves this device
+    const snap = (value: number) => Math.round(value / VICINITY_GRID_DEG) * VICINITY_GRID_DEG;
+    const sent = send({
+      type: 'PLAYER_LOCATION',
+      data: {
+        playerId: myId,
+        lat: approximate ? snap(coords.latitude) : coords.latitude,
+        lng: approximate ? snap(coords.longitude) : coords.longitude,
+        accuracy: approximate ? VICINITY_RADIUS_M : coords.accuracy,
+        approximate,
+      },
+    });
+    if (sent) lastSentAt.current = Date.now();
+  }, [room, myId, send]);
+
+  const reportPosition = useCallback(
+    (coords: GeolocationCoordinates) => {
+      latestCoords.current = coords;
+      publishLocation();
+    },
+    [publishLocation],
+  );
+
+  // resend periodically so players who connect later (or reconnect) still see stationary players,
+  // and the host repeats GAME_START so people who join after the start leave the lobby too
+  // (an effect event, so room updates don't keep restarting the timer before it ever fires)
+  const heartbeat = useEffectEvent(() => {
+    publishLocation();
+    if (isHost && myId !== null && room) send({ type: 'GAME_START', from: myId, settings: roomSettings(room) });
+  });
+
+  useEffect(() => {
+    if (view !== 'game') return;
+    const interval = setInterval(heartbeat, LOCATION_HEARTBEAT_MS);
+    return () => clearInterval(interval);
+  }, [view]);
+
+  // ---- actions ------------------------------------------------------------------------------
+
+  // `field` is where errors without a field of their own (e.g. network failures) are shown
+  async function run(action: () => Promise<void>, field: api.ErrorField | null = null) {
+    if (busy) return;
+    setBusy(true);
+    setFailure(null);
+    try {
+      await action();
+    } catch (err) {
+      showError(api.errorMessage(err), (err instanceof api.ApiError && err.field) || field);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function enterRoom(joined: Room, player: Player) {
+    setRoom(joined);
+    setMe(player);
+    setLocations({});
+    latestCoords.current = null;
+    lastSentAt.current = 0;
+    setView('lobby');
+  }
+
+  const createRoom = () =>
+    run(async () => {
+      const player = { id: deviceId(), name: validateName(name) };
+      enterRoom(await api.createRoom(player), player);
+    });
+
+  const joinRoom = () =>
+    run(async () => {
+      const roomCodeInput = code.trim();
+      if (!ROOM_CODE_PATTERN.test(roomCodeInput)) throw new api.ApiError('Room codes are 6 digits.', 'code');
+      const joined = await api.joinRoom(roomCodeInput, { id: deviceId(), name: validateName(name) });
+      enterRoom(joined.room, joined.player);
+    });
+
+  const saveSettings = (settings: GameSettings) =>
+    run(async () => {
+      if (!room || !me || !isHost) throw new api.ApiError('Only the host can change settings.');
+      const limit = settings.playerLimit;
+      if (!Number.isInteger(limit) || limit < PLAYER_LIMIT_MIN || limit > PLAYER_LIMIT_MAX) {
+        throw new api.ApiError(`Player limit must be a whole number from ${PLAYER_LIMIT_MIN} to ${PLAYER_LIMIT_MAX}.`);
+      }
+      if (limit < room.players.length) {
+        throw new api.ApiError(`There are already ${room.players.length} players in the room.`);
+      }
+      const updated = await api.updateSettings(room.roomCode, me.id, settings);
+      setRoom(prev => (prev?.roomCode === updated.roomCode ? updated : prev));
+      // the backend doesn't broadcast settings changes, so tell everyone to refetch
+      send({ type: 'ROOM_CHANGED' });
+    }, 'settings');
+
+  const startGame = () => {
+    if (!isHost || !me || !room) return;
+    showError(null);
+    // everyone (including us) switches to the map when the relayed message comes back
+    if (!send({ type: 'GAME_START', from: me.id, settings: roomSettings(room) })) {
+      showError('Not connected to the game server, so the other players would not be told. Try again in a moment.');
+    }
+  };
+
+  const leave = () => {
+    // the backend has no leave endpoint, so the player stays in its roster; this just hides our marker
+    if (myId !== null) send({ type: 'PLAYER_LEFT', playerId: myId });
+    resetToHome();
+  };
+
+  // editing a field clears the error about it, so a fixed mistake doesn't keep showing
+  const setName = (value: string) => {
+    setNameValue(value);
+    showError(null);
+  };
+
+  const setCode = (value: string) => {
+    setCodeValue(value);
+    showError(null);
+  };
+
+  const goToJoin = () => {
+    showError(null);
+    setView('join');
+  };
+
+  const goHome = () => {
+    showError(null);
+    setView('home');
+  };
+
+  const reconnect = () => setConnectAttempt(n => n + 1);
+
+  return {
+    view,
+    room,
+    me,
+    isHost,
+    settings: room ? roomSettings(room) : null,
+    name,
+    setName,
+    code,
+    setCode,
+    busy,
+    error,
+    errorField,
+    connection,
+    locations,
+    createRoom,
+    joinRoom,
+    saveSettings,
+    startGame,
+    leave,
+    goToJoin,
+    goHome,
+    reconnect,
+    reportPosition,
+  };
+}
+
+export type GameSession = ReturnType<typeof useGameSession>;
