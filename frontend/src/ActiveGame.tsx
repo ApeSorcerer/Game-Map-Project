@@ -18,15 +18,15 @@ function ActiveGame() {
             attribution: '© OpenStreetMap contributors'
         }).addTo(map);
 
-        let userMarker;
-        let accuracyCircle;
+        let userMarker: L.Marker | undefined;
+        let accuracyCircle: L.Circle | undefined;
         let firstLoad = true;
 
         if ('geolocation' in navigator) {
             navigator.geolocation.watchPosition(
                 (pos) => {
                     const { latitude: lat, longitude: lng, accuracy } = pos.coords;
-                    if (!userMarker) {
+                    if (!userMarker || !accuracyCircle) {
                         userMarker = L.marker([lat, lng])
                             .addTo(map)
                             .bindPopup("You are here");
