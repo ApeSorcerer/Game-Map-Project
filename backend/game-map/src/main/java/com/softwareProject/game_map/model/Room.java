@@ -32,6 +32,14 @@ public class Room {
     public ArrayList<Player> getPlayers(){
         return players;
     }
+    public Player getPlayer(long id){
+        for (Player player : players) {
+            if (player.getId() == id) {
+                return player;
+            }
+        }
+        return null;
+    }
 
 
 }
