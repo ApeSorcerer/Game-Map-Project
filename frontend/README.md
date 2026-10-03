@@ -1,75 +1,95 @@
-# React + TypeScript + Vite
+# Game Map: frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19 + TypeScript + Vite 8, Leaflet for the map, Tailwind CSS v4 for styling. Package manager: pnpm.
+See the [root README](../README.md) for running it together with the Spring Boot backend.
 
-Currently, two official plugins are available:
+## Run
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+pnpm install
+pnpm dev        # http://localhost:5173; /rooms and the /game websocket are proxied to the backend on :8081
+pnpm lint
+pnpm exec tsc -p tsconfig.app.json --noEmit   # type-check only
+pnpm build      # type-check + build into ../backend/game-map/src/main/resources/static (served by Spring Boot)
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Start the backend first, or API calls will fail with a proxy error.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Styling
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+Tailwind CSS v4 through the official Vite plugin (`@tailwindcss/vite` in `vite.config.ts`). There is no
+`tailwind.config.js`: all configuration lives in CSS.
 
+- **Tokens:** `src/index.css`, in the `@theme` block. The default Tailwind palette is removed, so only
+  project colours exist. Names are semantic: `paper` (page), `surface`, `raised` (floats over the map),
+  `sunken` (inputs), `ink` / `ink-2` / `ink-3` / `ink-4` (text levels), `rule` / `rule-strong` (lines),
+  `flag` (the action colour, orienteering-control orange, always with `flag-ink` text), `beacon` (you / your
+  position), and the status colours `go`, `caution`, `alarm`. Those five accent colours each have a `-soft`
+  (tinted background) and a `-strong` (text on that tint) partner.
+- **Dark mode:** the same token names get dark values in a `prefers-color-scheme: dark` block, so components
+  use `bg-surface text-ink` and never need `dark:` variants.
+- **Fonts** (self-hosted with Fontsource, no external requests): Atkinson Hyperlegible Next for text
+  (`font-sans`), Atkinson Hyperlegible Mono for codes and numbers (`font-mono`), and Archivo with its width
+  axis for display type (`font-display`, used with `font-stretch-125%` for the wordmark and section labels).
+- **Other tokens:** `rounded-control` / `rounded-card`, `shadow-lift` (cards) / `shadow-float` (HUD over
+  the map), `ease-snap`, `animate-beacon` (pulsing ring).
+- **Base layer:** a single focus style (3px ink outline) for everything, `color-scheme`, font smoothing,
+  balanced headings, and `prefers-reduced-motion` handling.
+- **Leaflet:** `leaflet/dist/leaflet.css` is imported unlayered, so it beats Tailwind's preflight (which is in
+  `@layer base`); tiles and markers keep their sizes.
+
+### Design direction
+
+A field kit for playing outdoors on a phone: ink-on-paper contrast that survives sunlight, 48px+ touch
+targets, one action colour taken from the orienteering control flag (white/orange square, also the favicon
+and the `ControlFlag` mark), hyperlegible type, and a "night map" dark theme.
+
+## UI primitives (`src/components/ui`)
+
+Import from the barrel: `import { Button, TextField } from './components/ui'`. Form fields nest their control
+inside the `<label>` (and link it with `htmlFor`), so "the input inside the label" lookups work. Combine classes with
+`cn()` from `src/lib/cn.ts` (clsx + tailwind-merge, so a `className` you pass overrides the defaults).
+
+| Component | Purpose |
+| --- | --- |
+| `Button` | `variant` primary / secondary / ghost / danger, `size` sm / md / lg, `loading`, `block`, `icon` |
+| `IconButton` | Icon-only, required `label` (aria-label), `variant` float / plain / outline / primary |
+| `TextField` | Label, `hint`, `error` (sets `aria-invalid`, announced), all `<input>` props |
+| `Select` | Native select styled like the inputs; `options` or `<option>` children |
+| `ChoiceGroup` | Radio cards with descriptions (e.g. location visibility) |
+| `NumberStepper` | Native number input (string `value`, so it can be cleared) with big − / + buttons; `min` / `max` / `step` / `required` validate on submit |
+| `RoomCodeInput` | 6-digit code entry drawn as cells; one real input (extra input attributes pass through), tap a cell to replace that digit |
+| `RoomCode` | The code as a big card with a "Room 123456" heading, Copy code, Copy link and (where supported) Share; `status` slot; `size="sm"` for the map HUD |
+| `Panel` | Card container: `variant` card / float / inset, optional `eyebrow`, `title`, `actions` |
+| `Badge` | Short labels: `tone` neutral / flag (host) / beacon (you) / go / caution / alarm |
+| `Alert` | Inline message, `tone` error / warning / info / success; errors use `role="alert"` |
+| `Spinner` | Loading arc; pass `label` when it stands alone |
+| `StatusDot`, `ConnectionStatus` | Coloured dot; websocket status (connecting / connected / reconnecting / disconnected) |
+| `PlayerAvatar` | Player initial on the player's map colour (`playerColors(room.players)` in `src/lib` gives everyone a distinct colour, the same on every device) |
+| `ControlFlag`, `Wordmark` | The brand mark and the "Game Map" wordmark |
+| `icons.tsx` | Inline SVG icons (copy, share, crosshair, exit, users, ...) |
+
+App-level pieces live next to them in `src/components/`: `AppShell` (header with the wordmark `<h1>` and a
+content column) and `CourseMap` (the home page's how-it-works drawing: an orienteering course on a topo map).
+
+The game map's Leaflet chrome (tooltips, zoom buttons, attribution, the dark-mode tile filter) is styled at the
+bottom of `src/index.css`, scoped to the `.game-map` container.
+
+## Layout
+
+```
+index.html              title, theme-color, favicon
+public/favicon.svg      control-flag mark
+src/
+  main.tsx              entry: imports index.css, renders <App />
+  index.css             Tailwind entry: @theme tokens, dark values, base layer
+  App.tsx               screen switching, app shell, "Reconnecting to your room…" state
+  screens/              Home, Join, Lobby screens
+  ActiveGame.tsx        full-screen Leaflet map and its HUD (room code, players, status, recenter, leave)
+  api.ts, session.ts,   REST calls, session state, websocket and geolocation hooks
+  use*.ts
+  types.ts              shared types (Player, Room, GameSettings)
+  components/           AppShell, CourseMap
+  components/ui/        design-system primitives (above)
+  lib/                  cn(), playerColor() / playerColors(), useCopy()
 ```

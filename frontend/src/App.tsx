@@ -1,230 +1,68 @@
-import { useState } from 'react';
-
-import type {Player, Room} from './types';
-import ActiveGame from './ActiveGame';
 import { useEffect } from 'react';
-//TODO Just writing this up here so its more immediately visible, we need to change Player ID Creation
 
+import ActiveGame from './ActiveGame';
+import { AppShell } from './components/AppShell';
+import { Button, ExitIcon, Spinner } from './components/ui';
+import HomeScreen from './screens/HomeScreen';
+import JoinScreen from './screens/JoinScreen';
+import LobbyScreen from './screens/LobbyScreen';
+import { useGameSession } from './useGameSession';
 
 function App() {
-  // room  were currently in
-  const [room, setRoom] = useState<Room | null>(null);
-  // the user of this frontend instance
-  const [currentPlayer, setCurrentPlayer] = useState<Player | null>(null);
-  // which screen is showing changed by buttons
-  const [view, setView] = useState<'home' | 'join' | 'room' | 'active_game'>('home');
-  // Join screen textboxs holding entered values
-  const [codeInput, setCodeInput] = useState('');
-  const [nameInput, setNameInput] = useState('');
+  const game = useGameSession();
+  const { view, room, me, settings } = game;
 
-
-  //settings for host
-  const [locationVisibility, setLocationVisibility] = useState('EXACT');
-  const [playerLimit, setPlayerLimit] = useState(10);
-
-  const isHost = currentPlayer?.id === room?.host?.id;
-
-
-
-  // CREATE NEW ROOM (default values from backend e.g., player = 'hostguy')
-  function createRoom() {
-    // POSTs to backend which creates a room and sends it back.
-
-    const player = {
-      id: Date.now(), // TODO CHANGE THIS SYSTEM
-      name: nameInput,
-    };
-    fetch('/rooms', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(player),
-    })
-    .then(response => response.json()) //parses room object
-    .then(data => {
-      console.log(data);
-
-      setRoom(data); // stores the room
-      setCurrentPlayer(player); //sets current player to this player, who is the host
-      setView('room'); // moves to room screen
-    })
-    .catch(error => console.error('Create failed:', error));
-  }
-
-  // Moves to join screen
-  function joinRoom() {
-    setView('join');
-  }
-
-  // Submits join.  Join screen -> room screen.
-  // builds a player from the entered name and sends it to rooms /join endpoint
-  function submitJoin() {
-    const player = {
-      id: Date.now(), // TODO: temp id, replace with real later
-      name: nameInput,
-    };
-
-    // join code goes in URL, POSTs to /{roomCode}/join
-    fetch(`/rooms/${codeInput}/join`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(player), // player in body as JSON
-    })
-    .then(response => response.json()) //updated room
-    .then(data => {
-      console.log(data);
-      setRoom(data); // fresh room data (new player)
-      setView('room');
-      setCurrentPlayer(player);
-    })
-    .catch(error => console.error('Join failed:', error));
-  }
+  // a tab title per screen, so the room is findable among open tabs
+  const roomCode = room?.roomCode;
   useEffect(() => {
-
-    if (!room){
-      return;
-    }
-    const player = room.players[room.players.length-1]
-    const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/game/${room.roomCode}/${player.id}`);
-    socket.onopen = () => {
-      console.log("Websocket Connected")
-    }
-    socket.onmessage = event => {
-      const message = JSON.parse(event.data);
-
-      if (message.type == 'LOBBY_UPDATE') {
-        setRoom(message.data);
-      }
+    const titles = {
+      restoring: 'Reconnecting…',
+      home: null,
+      join: 'Join a room',
+      lobby: roomCode ? `Lobby · Room ${roomCode}` : null,
+      game: roomCode ? `Live map · Room ${roomCode}` : null,
     };
-    socket.onclose = () => {
-      console.log("Websocket disconnected")
-    };
-    return () => {
-    socket.close();}
-  }, [room?.roomCode]);
+    const title = titles[view];
+    document.title = title ? `${title} · Game Map` : 'Game Map';
+  }, [view, roomCode]);
 
-  // saves settings by sending them to endpoint
-  function saveSettings() {
-    const request = {
-      playerId: currentPlayer?.id,
-      settings: {
-        locationVisibility: locationVisibility,
-        playerLimit: playerLimit,
-      }
-    };
-
-    fetch(`/rooms/${room?.roomCode}/settings`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(request),
-    })
-        .then(response => response.json())
-        .then(data => {
-          console.log(data);
-          setRoom(data);
-        })
-        .catch(error => console.error('Settings update failed:', error));
+  // the map takes the whole screen
+  if (view === 'game' && room && me && settings) {
+    return <ActiveGame {...game} room={room} me={me} settings={settings} />;
   }
+
+  const inLobby = view === 'lobby' && room && me && settings;
 
   return (
-    <div>
-      <h1>Game Map</h1>
-      {/* Home: choose create or join*/}
-      {view === 'home' && (
-        <div>
-          {/* TODO Maybe make a seperate username system for join vs create, make things look better design wise */}
-          <input
-              value={nameInput}
-              onChange={e => setNameInput(e.target.value)}
-              placeholder="username"
-          />
+    <AppShell
+      actions={
+        inLobby && (
+          <Button variant="ghost" size="sm" icon={<ExitIcon />} onClick={game.leave} className="-mr-2">
+            Leave room
+          </Button>
+        )
+      }
+    >
+      {view === 'restoring' && <Restoring />}
+      {view === 'home' && <HomeScreen {...game} />}
+      {view === 'join' && <JoinScreen {...game} />}
+      {inLobby && <LobbyScreen {...game} room={room} me={me} settings={settings} />}
+    </AppShell>
+  );
+}
 
-          <button onClick={createRoom}>Create Room</button>
-          <button onClick={joinRoom}>Join Room</button>
-        </div>
-      )}
-
-      {/*Join: enter room code and username then submit*/}
-      {view === 'join' &&(
-        <div>
-          <input
-            value={codeInput}
-            onChange={e => setCodeInput(e.target.value)}
-            placeholder="Room code" 
-          />
-          <input
-            value={nameInput}
-            onChange={e => setNameInput(e.target.value)}
-            placeholder="username" 
-          />
-          {/* TODO: make both fields required*/}
-          <button onClick={submitJoin}>Join</button>
-          <button onClick={() => setView('home')}>Back</button>
-        </div>
-      )}
-
-      {/* Shows code and everyone whos join*/}
-      {view === 'room' && room !== null && (
-         <div>
-          <h2>Room {room.roomCode}</h2>
-          <h3>Players:</h3>
-          <ul>
-            {room.players.map(player => (
-              <li key={player.id}>{player.name}</li>
-            ))}
-          </ul>
-
-         {/* -----------  Settings box ------------*/}
-         {isHost && (
-         <div>
-           <h3>Game Settings</h3>
-           <label>
-             Location visibility:
-             <select
-                 value={locationVisibility}
-                 onChange={e => setLocationVisibility(e.target.value)}
-             >
-               <option value="EXACT">Exact</option>
-               <option value="VICINITY">Vicinity</option>
-               <option value="TEAM_ONLY">Team only</option>
-             </select>
-           </label>
-
-           <br />
-
-           <label>
-             Player limit:
-             <input
-                 type="number"
-                 min="2"
-                 max="50"
-                 value={playerLimit}
-                 onChange={e => setPlayerLimit(Number(e.target.value))}
-             />
-           </label>
-
-           <br />
-
-           <button onClick={saveSettings}>
-             Save Settings
-           </button>
-           <button onClick={() => setView('active_game')}>
-             Start Game
-           </button>
-         </div>
-         )}
-
-       </div>
-      )}
-      {view === 'active_game' && (
-          <ActiveGame />
-      )}
+function Restoring() {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 pb-16 text-center">
+      <Spinner size="lg" className="text-flag" />
+      <div className="flex flex-col gap-1">
+        <p role="status" className="font-display text-2xl font-extrabold font-stretch-semi-expanded text-ink">
+          Reconnecting to your room…
+        </p>
+        <p className="text-ink-3">Checking that the room is still open.</p>
+      </div>
     </div>
   );
 }
 
 export default App;
-
