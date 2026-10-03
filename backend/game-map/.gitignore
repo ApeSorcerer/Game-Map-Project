@@ -31,3 +31,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Frontend build output (pnpm build in frontend/) ###
+src/main/resources/static/

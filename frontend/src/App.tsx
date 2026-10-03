@@ -34,7 +34,7 @@ function App() {
       id: Date.now(), // TODO CHANGE THIS SYSTEM
       name: nameInput,
     };
-    fetch('http://localhost:8081/rooms', {
+    fetch('/rooms', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -66,7 +66,7 @@ function App() {
     };
 
     // join code goes in URL, POSTs to /{roomCode}/join
-    fetch(`http://localhost:8081/rooms/${codeInput}/join`, {
+    fetch(`/rooms/${codeInput}/join`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(player), // player in body as JSON
@@ -86,7 +86,7 @@ function App() {
       return;
     }
     const player = room.players[room.players.length-1]
-    const socket = new WebSocket(`ws://localhost:8081/game/${room.roomCode}/${player.id}`);
+    const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/game/${room.roomCode}/${player.id}`);
     socket.onopen = () => {
       console.log("Websocket Connected")
     }
@@ -114,7 +114,7 @@ function App() {
       }
     };
 
-    fetch(`http://localhost:8081/rooms/${room?.roomCode}/settings`, {
+    fetch(`/rooms/${room?.roomCode}/settings`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
