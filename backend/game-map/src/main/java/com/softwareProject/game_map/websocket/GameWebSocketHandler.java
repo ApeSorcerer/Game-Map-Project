@@ -12,10 +12,7 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 
@@ -25,10 +22,6 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private final LocationVisibilityService visibilityService;
     private static final double METERS_PER_DEGREE_LAT = 111320.0;
 
-
-    //changed map of room code to list of player sessions
-    // to map of room code to map of player ids to player session
-    private final Map<String, Map<Long, PlayerSession > > rooms = new HashMap<>();
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public GameWebSocketHandler(RoomManager roomManager,LocationVisibilityService visibilityService) {
@@ -83,6 +76,9 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         String[] parts = path.split("/");
         String roomCode = parts[2];
 
+        Room room = roomManager.getRoom(roomCode);
+        if (room == null) return;
+
         JsonNode json = objectMapper.readTree(message.getPayload());
         String type = json.get("type").asText();
 
@@ -90,13 +86,11 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             //Recieve a location update from a player
             case "PLAYER_LOCATION":
                 JsonNode dataNode = json.get("data");
-                Room room = roomManager.getRoom(roomCode);
-
                 PlayerLocationData data = objectMapper.treeToValue(dataNode, PlayerLocationData.class);
 
                 //for every player in the session,check if that player
                 // is allowed to see the player we just recieved the location data from
-                for (PlayerSession playerSession : rooms.get(roomCode).values()){
+                for (PlayerSession playerSession : room.getSessions().values()){
                     Player viewer = playerSession.getPlayer();
                     //if the visibility service determines that this player is allowed to see the player we
                     // recieved location update from, send the data to that player's session
@@ -138,39 +132,51 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         String[] parts = path.split("/");
         String roomCode = parts[2];
         long playerId = Long.parseLong(parts[3]);
+
+        //Debug statement
         System.out.println("Room Code :  " + roomCode + "\n Player ID: " + playerId);
-        if (!rooms.containsKey(roomCode)) {
-            rooms.put(roomCode, new HashMap<>());
-        }
+
         Room room = roomManager.getRoom(roomCode);
+        if (room == null) return;
+
         Player player = room.getPlayer(playerId);
+        if (player == null) return;
+
         PlayerSession playerSession = new PlayerSession(player, session);
-        rooms.get(roomCode).put(playerId, playerSession);
+        room.getSessions().put(playerId, playerSession);
     }
 
     public void afterConnectionClosed(WebSocketSession session) throws Exception {
+        String path = session.getUri().getPath();
+        String[] parts = path.split("/");
+
+        String roomCode = parts[2];
+        long playerId = Long.parseLong(parts[3]);
+
+        Room room = roomManager.getRoom(roomCode);
+
+        if (room != null) {
+            room.getSessions().remove(playerId);
+        }
     }
 
     public void broadcastToRoom(String roomCode, TextMessage message) throws Exception {
-        Map<Long, PlayerSession> clients = rooms.get(roomCode);
 
-        if (clients == null) {
-            return;
-        }
-        for (PlayerSession client : clients.values()) {
+        Room room = roomManager.getRoom(roomCode);
+        if (room == null) return;
+
+        for (PlayerSession client : room.getSessions().values()) {
             if (client.getSession().isOpen()) {
                 client.getSession().sendMessage(message);
             }
         }
     }
     public void sendToPlayer(String roomCode, long playerId, TextMessage message) throws Exception {
-        Map<Long, PlayerSession> clients = rooms.get(roomCode);
+        Room room = roomManager.getRoom(roomCode);
 
-        if (clients == null) {
-            return;
-        }
+        if (room == null) return;
 
-        PlayerSession client = clients.get(playerId);
+        PlayerSession client = room.getSessions().get(playerId);
 
         if (client != null && client.getSession().isOpen()) {
             client.getSession().sendMessage(message);
