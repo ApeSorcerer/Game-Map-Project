@@ -1,6 +1,7 @@
 package com.softwareProject.game_map.model;
 
 import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 
 public class PlayerSession {
     private Player player;
@@ -8,7 +9,11 @@ public class PlayerSession {
 
     public PlayerSession(Player player, WebSocketSession session){
         this.player = player;
-        this.session = session;
+        this.session = new ConcurrentWebSocketSessionDecorator(
+                session,
+                5000,
+                1024 * 1024
+        );
     }
     public Player getPlayer(){
         return player;

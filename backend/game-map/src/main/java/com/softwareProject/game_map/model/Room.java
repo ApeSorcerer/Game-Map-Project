@@ -1,10 +1,14 @@
 package com.softwareProject.game_map.model;
 import java.util.ArrayList;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 public class Room {
     GameSettings settings;
     ArrayList<Player> players;
     private Player host;
     String roomCode;
+    private Map<Long, PlayerSession> sessions = new ConcurrentHashMap<>();
 
     public Room(Player host, String roomCode){
         players = new ArrayList<>();
@@ -13,7 +17,9 @@ public class Room {
         players.add(host);
 
     }
-
+    public Map<Long, PlayerSession> getSessions() { //id to socket session
+        return sessions;
+    }
     public void applySettings(GameSettings settings){
         this.settings = settings;
     }

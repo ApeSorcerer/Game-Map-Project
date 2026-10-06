@@ -30,8 +30,8 @@ const RECONNECT_ATTEMPTS = 8;
 const LOCATION_MIN_INTERVAL_MS = 3_000;
 const LOCATION_HEARTBEAT_MS = 10_000;
 // VICINITY players are snapped to a grid of this size (about 220 m north-south)
-const VICINITY_GRID_DEG = 0.002;
-const VICINITY_RADIUS_M = 250;
+//const VICINITY_GRID_DEG = 0.002;
+//const VICINITY_RADIUS_M = 250;
 
 function validateName(raw: string): string {
   const name = raw.trim();
@@ -250,20 +250,13 @@ export function useGameSession() {
     const coords = latestCoords.current;
     if (!coords || !room || myId === null) return;
     if (Date.now() - lastSentAt.current < LOCATION_MIN_INTERVAL_MS) return;
-    const visibility = roomSettings(room).locationVisibility;
-    // teams don't exist yet, so TEAM_ONLY shares with nobody
-    if (visibility === 'TEAM_ONLY') return;
-    const approximate = visibility === 'VICINITY';
-    // blur before sending so the exact position never leaves this device
-    const snap = (value: number) => Math.round(value / VICINITY_GRID_DEG) * VICINITY_GRID_DEG;
     const sent = send({
       type: 'PLAYER_LOCATION',
       data: {
         playerId: myId,
-        lat: approximate ? snap(coords.latitude) : coords.latitude,
-        lng: approximate ? snap(coords.longitude) : coords.longitude,
-        accuracy: approximate ? VICINITY_RADIUS_M : coords.accuracy,
-        approximate,
+        lat: coords.latitude,
+        lng: coords.longitude,
+        accuracy: coords.accuracy,
       },
     });
     if (sent) lastSentAt.current = Date.now();

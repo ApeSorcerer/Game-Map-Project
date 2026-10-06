@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import java.security.SecureRandom;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 
 @Service
@@ -18,7 +19,7 @@ public class RoomManager {
     Map<String, Room> rooms; //key to value pairs, java version of dict. String is room code
 
     public RoomManager() {
-        rooms = new HashMap<>();
+        rooms = new ConcurrentHashMap<>();;
     }
     public Room createRoom(Player host){
         String thisCode = generateRoomCode();
