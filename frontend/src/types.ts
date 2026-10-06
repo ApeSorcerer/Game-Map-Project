@@ -3,12 +3,13 @@ export type Player = {
   name: string;
 };
 
-export type LocationVisibility = 'EXACT' | 'VICINITY' | 'TEAM_ONLY';
+export type LocationVisibility = 'EXACT' | 'VICINITY' | 'TEAM_ONLY' | 'NONE';
 
 export const VISIBILITY_LABELS: Record<LocationVisibility, string> = {
   EXACT: 'Exact position',
   VICINITY: 'Approximate area (about 250 m)',
   TEAM_ONLY: 'Team only (teams are not available yet, so nobody is shown)',
+  NONE: 'Each player can only see their own position'
 };
 
 export type GameSettings = {
