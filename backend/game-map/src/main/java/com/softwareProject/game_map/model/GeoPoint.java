@@ -4,6 +4,9 @@ public class GeoPoint {
     private double lat;
     private double lng;
 
+    //Jackson calls to get a blank object, then uses setters
+    public GeoPoint(){}
+
     public GeoPoint(double lat, double lng) {
         this.lat = lat;
         this.lng = lng;
