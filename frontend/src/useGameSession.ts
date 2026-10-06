@@ -19,7 +19,7 @@ import {
   type Player,
   type PlayerLocation,
   type Room,
-  type SocketMessage,
+  type SocketMessage, DEFAULT_SETTINGS,
 } from './types';
 
 export type View = 'restoring' | 'home' | 'join' | 'lobby' | 'game';
@@ -312,7 +312,9 @@ export function useGameSession() {
   const createRoom = () =>
     run(async () => {
       const player = { id: deviceId(), name: validateName(name) };
-      enterRoom(await api.createRoom(player), player);
+      const newRoom : Room = await api.createRoom(player);
+      await api.updateSettings(newRoom.roomCode, player.id, DEFAULT_SETTINGS);
+      enterRoom(newRoom, player);
     });
 
   const joinRoom = () =>
