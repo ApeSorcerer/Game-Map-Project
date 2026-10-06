@@ -23,6 +23,7 @@ import java.util.Map;
 public class GameWebSocketHandler extends TextWebSocketHandler {
     private final RoomManager roomManager;
     private final LocationVisibilityService visibilityService;
+    private static final double METERS_PER_DEGREE_LAT = 111320.0;
 
 
     //changed map of room code to list of player sessions
@@ -106,6 +107,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                         if (roomVisibility != LocationVisibility.VICINITY){
                             sendToPlayer(roomCode, viewer.getId(), message);
                         } else { //vicinity visibility selected
+
                            PlayerLocationData approximate = approximateLocation(data, room.getSettings().getLocationAccuracy());
 
                             Map<String, Object> response = new HashMap<>();

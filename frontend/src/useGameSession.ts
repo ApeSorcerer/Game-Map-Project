@@ -250,12 +250,6 @@ export function useGameSession() {
     const coords = latestCoords.current;
     if (!coords || !room || myId === null) return;
     if (Date.now() - lastSentAt.current < LOCATION_MIN_INTERVAL_MS) return;
-    const visibility = roomSettings(room).locationVisibility;
-    // teams don't exist yet, so TEAM_ONLY shares with nobody
-    if (visibility === 'TEAM_ONLY') return;
-    const approximate = visibility === 'VICINITY';
-    // blur before sending so the exact position never leaves this device
-    //const snap = (value: number) => Math.round(value / VICINITY_GRID_DEG) * VICINITY_GRID_DEG;
     const sent = send({
       type: 'PLAYER_LOCATION',
       data: {
@@ -263,7 +257,6 @@ export function useGameSession() {
         lat: coords.latitude,
         lng: coords.longitude,
         accuracy: coords.accuracy,
-        approximate,
       },
     });
     if (sent) lastSentAt.current = Date.now();
