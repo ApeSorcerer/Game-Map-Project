@@ -5,11 +5,72 @@
   sunlight, one action colour taken from the orienteering control flag, and a
   "night map" dark theme. Tokens are semantic (paper, ink, rule, flag, beacon...)
   and switch with prefers-color-scheme, so components never need `dark:` variants.
+  shadcn/ui's token names (background, primary, muted-foreground...) are aliases of
+  these, defined after the dark values below.
 */
 @import 'tailwindcss';
+/* shadcn/ui: enter/exit animations (animate-in, fade-in-0, slide-in-from-bottom-2...) */
+@import 'tw-animate-css';
 @import '@fontsource-variable/atkinson-hyperlegible-next';
 @import '@fontsource-variable/atkinson-hyperlegible-mono';
 @import '@fontsource-variable/archivo/wdth.css';
+
+/*
+  State variants that shadcn/ui components use (data-open:, data-checked:, data-vertical:...), matching
+  both Radix's data-state / data-orientation attributes and Base UI's boolean ones. Copied from the
+  shadcn package's tailwind.css so the app doesn't depend on the whole shadcn CLI.
+*/
+@custom-variant data-open {
+  &:where([data-state='open']),
+  &:where([data-open]:not([data-open='false'])) {
+    @slot;
+  }
+}
+@custom-variant data-closed {
+  &:where([data-state='closed']),
+  &:where([data-closed]:not([data-closed='false'])) {
+    @slot;
+  }
+}
+@custom-variant data-checked {
+  &:where([data-state='checked']),
+  &:where([data-checked]:not([data-checked='false'])) {
+    @slot;
+  }
+}
+@custom-variant data-unchecked {
+  &:where([data-state='unchecked']),
+  &:where([data-unchecked]:not([data-unchecked='false'])) {
+    @slot;
+  }
+}
+@custom-variant data-selected {
+  &:where([data-selected='true']) {
+    @slot;
+  }
+}
+@custom-variant data-disabled {
+  &:where([data-disabled='true']),
+  &:where([data-disabled]:not([data-disabled='false'])) {
+    @slot;
+  }
+}
+@custom-variant data-active {
+  &:where([data-state='active']),
+  &:where([data-active]:not([data-active='false'])) {
+    @slot;
+  }
+}
+@custom-variant data-horizontal {
+  &:where([data-orientation='horizontal']) {
+    @slot;
+  }
+}
+@custom-variant data-vertical {
+  &:where([data-orientation='vertical']) {
+    @slot;
+  }
+}
 
 @theme {
   /* Only project tokens: the default palette is dropped so every colour is deliberate. */
@@ -138,7 +199,70 @@
   }
 }
 
+/*
+  shadcn/ui's semantic tokens, pointed at the palette above, so components added with the shadcn
+  CLI come out in the project's colours. They reference the switching --color-* tokens, so they
+  need no dark block of their own. Prefer the project names (paper, ink, flag...) in app code.
+*/
+:root {
+  --background: var(--color-paper);
+  --foreground: var(--color-ink);
+  --card: var(--color-surface);
+  --card-foreground: var(--color-ink);
+  --popover: var(--color-raised);
+  --popover-foreground: var(--color-ink);
+  --primary: var(--color-flag);
+  --primary-foreground: var(--color-flag-ink);
+  --secondary: var(--color-sunken);
+  --secondary-foreground: var(--color-ink);
+  --muted: var(--color-sunken);
+  --muted-foreground: var(--color-ink-3);
+  --accent: var(--color-sunken);
+  --accent-foreground: var(--color-ink);
+  --destructive: var(--color-alarm);
+  --border: var(--color-rule);
+  --input: var(--color-rule-strong);
+  --ring: var(--color-ink);
+  /* md = 0.5rem (rounded-control), xl = 0.875rem (rounded-card) */
+  --radius: 0.625rem;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --font-heading: var(--font-display);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+}
+
 @layer base {
+  /* a bare `border` (as shadcn components use it) draws a rule, not currentColor */
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-border);
+  }
+
   html {
     color-scheme: light dark;
     -webkit-tap-highlight-color: transparent;

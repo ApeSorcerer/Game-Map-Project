@@ -1,7 +1,10 @@
 import { useEffect, useRef } from 'react';
 
 import { CourseMap } from '../components/CourseMap';
-import { Alert, Button, TextField } from '../components/ui';
+import { AlertIcon } from '../components/icons';
+import { TextField } from '../components/TextField';
+import { Alert, AlertDescription } from '../components/ui/alert';
+import { Button } from '../components/ui/button';
 import type { GameSession } from '../useGameSession';
 
 type Props = Pick<GameSession, 'name' | 'setName' | 'createRoom' | 'goToJoin' | 'busy' | 'error' | 'errorField'>;
@@ -47,13 +50,18 @@ export default function HomeScreen({ name, setName, createRoom, goToJoin, busy, 
             error={nameError}
           />
 
-          {error && !nameError && <Alert tone="error">{error}</Alert>}
+          {error && !nameError && (
+            <Alert variant="error">
+              <AlertIcon />
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
 
           <div className="flex flex-col gap-2.5">
-            <Button type="submit" size="lg" block disabled={busy} loading={busy}>
+            <Button type="submit" size="lg" className="w-full" disabled={busy} loading={busy}>
               {busy ? 'Creating…' : 'Create room'}
             </Button>
-            <Button variant="secondary" size="lg" block onClick={goToJoin} disabled={busy}>
+            <Button variant="secondary" size="lg" className="w-full" onClick={goToJoin} disabled={busy}>
               Join room
             </Button>
           </div>

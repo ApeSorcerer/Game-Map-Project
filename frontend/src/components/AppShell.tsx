@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Wordmark } from './ui'
+import { Wordmark } from '@/components/ControlFlag'
 
 export interface AppShellProps {
   /** Right side of the header, e.g. Leave room */
