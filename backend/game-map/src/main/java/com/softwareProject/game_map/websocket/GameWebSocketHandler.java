@@ -185,7 +185,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private void sendMessage(PlayerSession client, TextMessage message) throws Exception {
         synchronized (client.getSession()) {
             if (client.getSession().isOpen()) {
-                sendMessage(client, message);
+                client.getSession().sendMessage(message);
             }
         }
     }
