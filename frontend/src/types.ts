@@ -3,12 +3,13 @@ export type Player = {
   name: string;
 };
 
-export type LocationVisibility = 'EXACT' | 'VICINITY' | 'TEAM_ONLY';
+export type LocationVisibility = 'EXACT' | 'VICINITY' | 'TEAM_ONLY' | 'NONE';
 
 export const VISIBILITY_LABELS: Record<LocationVisibility, string> = {
   EXACT: 'Exact position',
   VICINITY: 'Approximate area (about 250 m)',
   TEAM_ONLY: 'Team only (teams are not available yet, so nobody is shown)',
+  NONE: 'Each player can only see their own position'
 };
 
 export type GameSettings = {
@@ -20,7 +21,6 @@ export type Room = {
   roomCode: string;
   host: Player;
   players: Player[];
-  // the backend leaves this null until the host saves settings once
   settings: GameSettings | null;
 };
 
@@ -38,13 +38,10 @@ export type PlayerLocation = {
   lat: number;
   lng: number;
   accuracy: number;
-  // true when the sender blurred its position (VICINITY visibility)
-  approximate: boolean;
   receivedAt: number;
 };
 
-// Messages on /game/{roomCode}/{playerId}. The backend sends LOBBY_UPDATE itself and
-// relays anything a client sends to everyone in the room (including the sender).
+
 export type SocketMessage =
   | { type: 'LOBBY_UPDATE'; data: Room }
   | { type: 'ROOM_CHANGED' }

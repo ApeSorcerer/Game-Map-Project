@@ -165,7 +165,7 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
     if (!myCoords) return;
     const at: L.LatLngExpression = [myCoords.latitude, myCoords.longitude];
     const selfColor = token('--color-beacon', '#1a6bdb');
-    L.circle(at, { radius: myCoords.accuracy, color: selfColor, weight: 1, fillOpacity: 0.12, interactive: false }).addTo(layer);
+    //L.circle(at, { radius: myCoords.accuracy, color: selfColor, weight: 1, fillOpacity: 0.12, interactive: false }).addTo(layer);
     L.circleMarker(at, { radius: 8, stroke: false, fillColor: selfColor, fillOpacity: 0.45, interactive: false, className: 'self-pulse' }).addTo(layer);
     L.circleMarker(at, { radius: 8, color: MARKER_EDGE, weight: 3, fillColor: selfColor, fillOpacity: 1 })
       .bindTooltip(textLabel(me.name, selfColor, '(you)'), { direction: 'top', offset: [0, -8] })
@@ -243,6 +243,7 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
     if (myCoords) mapRef.current?.setView([myCoords.latitude, myCoords.longitude], Math.max(mapRef.current.getZoom(), 16), motion());
   }
 
+
   // pan to a player picked in the list (positions arrive over the socket, so they may be off-screen)
   function locate(player: Player) {
     const map = mapRef.current;
@@ -254,6 +255,7 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
     if (loc.approximate) map.fitBounds(locationBounds(loc), { maxZoom: 17, ...padding(), ...motion() });
     else map.setView([loc.lat, loc.lng], Math.max(map.getZoom(), 16), motion());
   }
+
 
   // every known position as one box, including ours; invalid while nobody has one
   const everyone = L.latLngBounds([]);

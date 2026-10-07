@@ -4,6 +4,7 @@ public class GameSettings {
 
     private LocationVisibility locationVisibility;
     private GameBoundary boundary;
+    private double locationAccuracy;
     private int playerLimit = 10;
 
     public LocationVisibility getLocationVisibility() {
@@ -28,5 +29,12 @@ public class GameSettings {
 
     public void setBoundary(GameBoundary boundary) {
         this.boundary = boundary;
+    }
+    
+    public double getLocationAccuracy() {
+        return locationAccuracy;
+    }
+    public void setLocationAccuracy(double locationAccuracy) {
+        this.locationAccuracy = locationAccuracy;
     }
 }
