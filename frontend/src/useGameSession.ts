@@ -11,15 +11,13 @@ import {
   setUrlRoom,
 } from './session';
 import {
-  PLAYER_LIMIT_MAX,
-  PLAYER_LIMIT_MIN,
   roomSettings,
   type ConnectionStatus,
   type GameSettings,
   type Player,
   type PlayerLocation,
   type Room,
-  type SocketMessage, DEFAULT_SETTINGS,
+  type SocketMessage,
 } from './types';
 
 export type View = 'restoring' | 'home' | 'join' | 'lobby' | 'game';
@@ -111,7 +109,7 @@ export function useGameSession() {
         }
         setRoom(found);
         setMe(stored.player);
-        setView(stored.inGame ? 'game' : 'lobby');
+        setView(stored.inGame || found.started === true ? 'game' : 'lobby');
       })
       .catch(err => {
         if (ignore) return;
@@ -171,13 +169,10 @@ export function useGameSession() {
         }
         setRoom(message.data);
         break;
-      case 'ROOM_CHANGED':
-        void refreshRoom();
-        break;
       case 'GAME_START':
         if (room && message.from === room.host.id) {
           // take the settings from the start message so location sharing never runs on stale settings
-          setRoom(prev => (prev?.roomCode === room.roomCode ? { ...prev, settings: message.settings ?? prev.settings } : prev));
+          setRoom(prev => (prev?.roomCode === room.roomCode ? { ...prev, settings: message.settings ?? prev.settings, started: true } : prev));
           setView(v => (v === 'lobby' ? 'game' : v));
         }
         break;
@@ -270,12 +265,10 @@ export function useGameSession() {
     [publishLocation],
   );
 
-  // resend periodically so players who connect later (or reconnect) still see stationary players,
-  // and the host repeats GAME_START so people who join after the start leave the lobby too
+  // Resend periodically so players who connect later or reconnect still see stationary players.
   // (an effect event, so room updates don't keep restarting the timer before it ever fires)
   const heartbeat = useEffectEvent(() => {
     publishLocation();
-    if (isHost && myId !== null && room) send({ type: 'GAME_START', from: myId, settings: roomSettings(room) });
   });
 
   useEffect(() => {
@@ -306,14 +299,13 @@ export function useGameSession() {
     setLocations({});
     latestCoords.current = null;
     lastSentAt.current = 0;
-    setView('lobby');
+    setView(joined.started ? 'game' : 'lobby');
   }
 
   const createRoom = () =>
     run(async () => {
       const player = { id: deviceId(), name: validateName(name) };
       const newRoom : Room = await api.createRoom(player);
-      await api.updateSettings(newRoom.roomCode, player.id, DEFAULT_SETTINGS);
       enterRoom(newRoom, player);
     });
 
@@ -328,17 +320,8 @@ export function useGameSession() {
   const saveSettings = (settings: GameSettings) =>
     run(async () => {
       if (!room || !me || !isHost) throw new api.ApiError('Only the host can change settings.');
-      const limit = settings.playerLimit;
-      if (!Number.isInteger(limit) || limit < PLAYER_LIMIT_MIN || limit > PLAYER_LIMIT_MAX) {
-        throw new api.ApiError(`Player limit must be a whole number from ${PLAYER_LIMIT_MIN} to ${PLAYER_LIMIT_MAX}.`);
-      }
-      if (limit < room.players.length) {
-        throw new api.ApiError(`There are already ${room.players.length} players in the room.`);
-      }
       const updated = await api.updateSettings(room.roomCode, me.id, settings);
       setRoom(prev => (prev?.roomCode === updated.roomCode ? updated : prev));
-      // the backend doesn't broadcast settings changes, so tell everyone to refetch
-      send({ type: 'ROOM_CHANGED' });
     }, 'settings');
 
   const createTeam = (rawName: string) => {
@@ -364,14 +347,14 @@ export function useGameSession() {
   const startGame = () => {
     if (!isHost || !me || !room) return;
     showError(null);
-    // everyone (including us) switches to the map when the relayed message comes back
+    // The server authorizes the host and relays the canonical start message.
     if (!send({ type: 'GAME_START', from: me.id, settings: roomSettings(room) })) {
       showError('Not connected to the game server, so the other players would not be told. Try again in a moment.');
     }
   };
 
   const leave = () => {
-    // the backend has no leave endpoint, so the player stays in its roster; this just hides our marker
+    // The server removes this player using the websocket session identity.
     if (myId !== null) send({ type: 'PLAYER_LEFT', playerId: myId });
     resetToHome();
   };

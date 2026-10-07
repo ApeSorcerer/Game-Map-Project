@@ -12,6 +12,7 @@ public class Room {
     ArrayList<Player> players;
     private Player host;
     String roomCode;
+    private boolean started;
 
     @JsonIgnore
     private Map<Long, PlayerSession> sessions = new ConcurrentHashMap<>();
@@ -21,9 +22,12 @@ public class Room {
     private Map<Long, Team> teams = new ConcurrentHashMap<>();
 
     public Room(Player host, String roomCode){
+        validatePlayer(host);
         players = new ArrayList<>();
         this.host = host;
         this.roomCode = roomCode;
+        this.settings = new GameSettings();
+        this.settings.setLocationVisibility(LocationVisibility.EXACT);
         players.add(host);
 
     }
@@ -39,11 +43,41 @@ public class Room {
     public void applySettings(GameSettings settings){
         this.settings = settings;
     }
+    public boolean isStarted() {
+        return started;
+    }
+
+    public void setStarted(boolean started) {
+        this.started = started;
+    }
+
+    public synchronized void addPlayer(Player player){
+        if (players.stream().anyMatch(p -> p.getId() == player.getId())){
+            return;
+        }
+        validatePlayer(player);
+        String normalizedName = player.getName().trim();
+
+        if (players.stream().anyMatch(p -> p.getName().trim().equalsIgnoreCase(normalizedName))) {
+            throw new IllegalArgumentException("Someone in that room already uses this name.");
+        }
+        int limit = (settings == null) ? GameSettings.DEFAULT_PLAYER_LIMIT : settings.getPlayerLimit(); //use default if null settings
+        if (players.size() >= limit) throw new IllegalStateException("That room is full.");
+        players.add(player);
+    }
+    private static void validatePlayer(Player player) {
+        if (player == null
+                || player.getName() == null
+                || player.getName().trim().isBlank()
+                || player.getName().trim().length() > 24){
+            throw new IllegalArgumentException("Username must be 1 to 24 characters.");
+        }
+    }
+    public synchronized void removePlayer(long playerId){
+        players.removeIf(p -> p.getId() == playerId);
+    }
     public GameSettings getSettings(){
         return settings;
-    }
-    public void addPlayer(Player player){
-        players.add(player);
     }
     public String getRoomCode(){
         return roomCode;

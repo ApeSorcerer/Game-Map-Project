@@ -2,8 +2,15 @@ package com.softwareProject.game_map.model;
 
 public class GameSettings {
 
+    // ------ constant config limits --------
+    public static final double MAX_LOCATION_ACCURACY = 500;
+    public static final double MIN_LOCATION_ACCURACY = 1;
+    public static final int MIN_PLAYERS = 1;
+    public static final int MAX_PLAYERS = 50;
+    public static final int DEFAULT_PLAYER_LIMIT = 10;
+    // ----------------------------------
     private LocationVisibility locationVisibility;
-    private double locationAccuracy;
+    private double locationAccuracy = 250;
     //private GameBoundary boundary;
     private int playerLimit = 10;
     private boolean playersChooseTeams;

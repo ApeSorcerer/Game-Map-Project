@@ -98,6 +98,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 JsonNode dataNode = json.get("data");
                 PlayerLocationData data = objectMapper.treeToValue(dataNode, PlayerLocationData.class);
                 data.setPlayerId(senderId); //ignore client supplied id and set to session id - prevents malicious id faking
+                if (!Double.isFinite(data.getLat()) || !Double.isFinite(data.getLng()) || !Double.isFinite(data.getAccuracy()) || data.getLat() < -90 || data.getLat() > 90 || data.getLng() < -180 || data.getLng() > 180) break;
 
                 //for every player in the session,check if that player
                 // is allowed to see the player we just recieved the location data from
@@ -110,7 +111,10 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                         LocationVisibility roomVisibility = room.getSettings().getLocationVisibility();
 
                         if (roomVisibility != LocationVisibility.VICINITY){
-                            sendToPlayer(roomCode, viewer.getId(), message);
+                            Map<String, Object> response = new HashMap<>();
+                            response.put("type", "PLAYER_LOCATION");
+                            response.put("data", data);
+                            sendToPlayer(roomCode, viewer.getId(), new TextMessage(objectMapper.writeValueAsString(response)));
                         } else { //vicinity visibility selected
 
                            PlayerLocationData approximate = approximateLocation(data, room.getSettings().getLocationAccuracy());
@@ -161,6 +165,29 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 String lobbyJson = objectMapper.writeValueAsString(lobbyUpdate);
                 broadcastToRoom(roomCode, new TextMessage(lobbyJson)); // broadcast to all connections
                 break;
+            case "GAME_START": {
+                if (room.getHost().getId() != senderId) break;
+                roomManager.startGame(roomCode, senderId);
+                Map<String, Object> started = new HashMap<>();
+                started.put("type", "GAME_START");
+                started.put("from", senderId);
+                started.put("settings", room.getSettings());
+                broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(started)));
+                break;
+            }
+            case "PLAYER_LEFT": {
+                roomManager.leaveRoom(roomCode, senderId);
+                Map<String, Object> left = new HashMap<>();
+                left.put("type", "PLAYER_LEFT");
+                left.put("playerId", senderId);
+                broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(left)));
+                Room remaining = roomManager.getRoom(roomCode);
+                if (remaining != null) {
+                    WebSocketMessage update = new WebSocketMessage("LOBBY_UPDATE", remaining);
+                    broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(update)));
+                }
+                break;
+            }
             default:
                 broadcastToRoom(roomCode, message);
                 break;

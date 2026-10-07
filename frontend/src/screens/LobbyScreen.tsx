@@ -111,7 +111,6 @@ export default function LobbyScreen(props: Props) {
             initial={settings}
             // the backend has no settings (and enforces no limit) until the host saves once
             saved={room.settings !== null}
-            playerCount={room.players.length}
             busy={busy}
             error={settingsError}
             onSave={props.saveSettings}
@@ -244,7 +243,6 @@ function Setting({ term, children }: { term: string; children: ReactNode }) {
 type SettingsFormProps = {
   initial: GameSettings;
   saved: boolean;
-  playerCount: number;
   busy: boolean;
   error: string | null;
   onSave: (settings: GameSettings) => Promise<void>;
@@ -265,7 +263,7 @@ function SettingsForm({ initial, saved, playerCount, busy, error, onSave, onChan
   }, [changed, onChangedChange]);
   // the form remounts after every save; don't leave the lobby thinking there are edits
   useEffect(() => () => onChangedChange(false), [onChangedChange]);
-  const minLimit = Math.max(PLAYER_LIMIT_MIN, playerCount);
+  const minLimit = PLAYER_LIMIT_MIN;
 
   return (
     <Panel

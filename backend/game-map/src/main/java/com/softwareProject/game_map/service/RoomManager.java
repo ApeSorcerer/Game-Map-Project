@@ -10,6 +10,9 @@ import java.security.SecureRandom;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import com.softwareProject.game_map.model.LocationVisibility;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 
 @Service
@@ -37,23 +40,53 @@ public class RoomManager {
     public Room joinRoom(String roomCode, Player player){
         Room room = getRoom(roomCode);
         if (room == null) {
-            throw new RuntimeException("404 Room Not Found");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Room not found.");
         }
-        room.addPlayer(player);
+        synchronized (room) { room.addPlayer(player); }
         return room;
     }
     public Room updateSettings(String roomCode, long playerId, GameSettings settings){
         Room room = rooms.get(roomCode);
         if (room == null) {
-            throw new RuntimeException("404 Room Not Found");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Room not found.");
         }
-        if (room.getHost().getId() != playerId){
-            System.out.println("Attempted id: "+ playerId + "   Host ID: " + room.getHost().getId());
-            throw new RuntimeException("Only the host has permission to change settings");
+        if (room.getHost().getId() != playerId) throw new IllegalArgumentException("Only the host can change settings.");
+        if (room.isStarted()) throw new IllegalStateException("Settings cannot be changed after the game starts.");
+        validateSettings(settings);
+        synchronized (room) {
+            if (settings.getPlayerLimit() < room.getPlayers().size()) throw new IllegalArgumentException("Player limit cannot be lower than the current player count.");
+            room.applySettings(settings);
         }
-        room.applySettings(settings);
 
         return room;
+    }
+    public void validateSettings(GameSettings settings) {
+        if (settings == null) throw new IllegalArgumentException("Settings are required.");
+        if (settings.getPlayerLimit() < GameSettings.MIN_PLAYERS || settings.getPlayerLimit() > GameSettings.MAX_PLAYERS){
+            throw new IllegalArgumentException("Player limit must be from " + GameSettings.MIN_PLAYERS+ " to " + GameSettings.MAX_PLAYERS);
+        }
+        if (settings.getLocationVisibility() == null) throw new IllegalArgumentException("Location visibility is required.");
+        if (settings.getLocationVisibility() == LocationVisibility.VICINITY
+                && (!Double.isFinite(settings.getLocationAccuracy())
+                || settings.getLocationAccuracy() < GameSettings.MIN_LOCATION_ACCURACY
+                || settings.getLocationAccuracy() > GameSettings.MAX_LOCATION_ACCURACY)){
+
+            throw new IllegalArgumentException("Vicinity accuracy must be from " + GameSettings.MIN_LOCATION_ACCURACY
+                    +" to " + GameSettings.MAX_LOCATION_ACCURACY + "metres.");
+        }
+    }
+    public void startGame(String roomCode, long playerId) {
+        Room room = getRoom(roomCode);
+        if (room == null) throw new IllegalArgumentException("Room not found.");
+        if (room.getHost().getId() != playerId) throw new IllegalArgumentException("Only the host can start the game.");
+        if (room.getSettings() == null) throw new IllegalStateException("The host must save settings before starting the game.");
+        synchronized (room) { room.setStarted(true); }
+    }
+    public void leaveRoom(String roomCode, long playerId) {
+        Room room = getRoom(roomCode);
+        if (room == null) return;
+        if (room.getHost().getId() == playerId) rooms.remove(roomCode, room);
+        else synchronized (room) { room.removePlayer(playerId); }
     }
     //will generate a random 6 digit code, cryptographically secure, and will regenerate if code is already used
     private String generateRoomCode(){

@@ -25,6 +25,7 @@ export type Room = {
   host: Player;
   players: Player[];
   settings: GameSettings | null;
+  started?: boolean;
   teams?: Record<string, Team>;
 };
 
@@ -48,7 +49,6 @@ export type PlayerLocation = {
 
 export type SocketMessage =
   | { type: 'LOBBY_UPDATE'; data: Room }
-  | { type: 'ROOM_CHANGED' }
   | { type: 'GAME_START'; from: number; settings: GameSettings }
   | { type: 'PLAYER_LOCATION'; data: Omit<PlayerLocation, 'receivedAt'> }
   | { type: 'PLAYER_LEFT'; playerId: number }
