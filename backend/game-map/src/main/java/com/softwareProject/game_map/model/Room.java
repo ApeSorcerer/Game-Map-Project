@@ -20,8 +20,17 @@ public class Room {
     public Map<Long, PlayerSession> getSessions() { //id to socket session
         return sessions;
     }
-    public void applySettings(GameSettings settings){
-        this.settings = settings;
+    public void applySettings(GameSettings newSettings){
+        if (settings != null && newSettings.getBoundary() == null) {
+            newSettings.setBoundary(settings.getBoundary());
+        }
+        this.settings = newSettings;
+    }
+    public void setBoundary(GameBoundary boundary) {
+        if (settings == null) {
+            settings = new GameSettings();
+        }
+        settings.setBoundary(boundary);
     }
     public GameSettings getSettings(){
         return settings;
