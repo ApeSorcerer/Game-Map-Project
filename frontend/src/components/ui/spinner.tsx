@@ -1,4 +1,6 @@
-import { cn } from '../../lib/cn'
+import type * as React from 'react'
+
+import { cn } from '@/lib/utils'
 
 const sizes = {
   sm: 'size-4 border-2',
@@ -6,23 +8,27 @@ const sizes = {
   lg: 'size-8 border-[3px]',
 } as const
 
-export interface SpinnerProps {
+/** Rotating arc in the current text colour. */
+function Spinner({
+  size = 'md',
+  label,
+  className,
+  ...props
+}: React.ComponentProps<'span'> & {
   size?: keyof typeof sizes
   /** Announced to screen readers. Omit when the spinner sits inside something already marked busy. */
   label?: string
-  className?: string
-}
-
-/** Rotating arc in the current text colour. */
-export function Spinner({ size = 'md', label, className }: SpinnerProps) {
+}) {
   const ring = (
     <span
+      data-slot="spinner"
       aria-hidden="true"
       className={cn(
         'inline-block shrink-0 animate-spin rounded-full border-current/25 border-t-current',
         sizes[size],
         className,
       )}
+      {...props}
     />
   )
   if (!label) return ring
@@ -33,3 +39,5 @@ export function Spinner({ size = 'md', label, className }: SpinnerProps) {
     </span>
   )
 }
+
+export { Spinner }

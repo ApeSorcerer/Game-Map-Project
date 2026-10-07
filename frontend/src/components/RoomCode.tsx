@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react'
-import { cn } from '../../lib/cn'
-import { useCopy } from '../../lib/useCopy'
-import { Button } from './Button'
-import { ControlFlag } from './ControlFlag'
-import { IconButton } from './IconButton'
-import { CheckIcon, CopyIcon, LinkIcon, ShareIcon } from './icons'
-import { eyebrowClass } from './styles'
+
+import { ControlFlag } from '@/components/ControlFlag'
+import { CheckIcon, CopyIcon, LinkIcon, ShareIcon } from '@/components/icons'
+import { Button } from '@/components/ui/button'
+import { Card, CardEyebrow } from '@/components/ui/card'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useCopy } from '@/lib/useCopy'
+import { cn } from '@/lib/utils'
 
 export interface RoomCodeProps {
   code: string
@@ -93,6 +94,7 @@ export function RoomCode({
   )
 
   if (size === 'sm') {
+    const copyLabel = codeCopy.copied ? 'Room code copied' : 'Copy room code'
     return (
       <div className={cn('inline-flex items-center gap-2', className)}>
         <ControlFlag className="size-4" />
@@ -103,15 +105,20 @@ export function RoomCode({
           </span>
           <span className="sr-only">{spoken(code)}</span>
         </p>
-        <IconButton
-          variant="plain"
-          size="md"
-          label={codeCopy.copied ? 'Room code copied' : 'Copy room code'}
-          onClick={() => codeCopy.copy(code)}
-          className="-my-2 -mr-1 size-10 [&_svg]:size-5"
-        >
-          {codeCopy.copied ? <CheckIcon className="text-go-strong" /> : <CopyIcon />}
-        </IconButton>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={copyLabel}
+              onClick={() => codeCopy.copy(code)}
+              className="-my-2 -mr-1"
+            >
+              {codeCopy.copied ? <CheckIcon className="text-go-strong" /> : <CopyIcon />}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{copyLabel}</TooltipContent>
+        </Tooltip>
         {live}
       </div>
     )
@@ -121,12 +128,12 @@ export function RoomCode({
   const nativeShare = shareUrl && canShare()
 
   return (
-    <div className={cn('flex flex-col gap-4 rounded-card bg-surface p-4 shadow-lift sm:p-6', className)}>
+    <Card className={cn('sm:p-6', className)}>
       <div className="flex min-h-10 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5">
           <ControlFlag className="size-6" />
-          <span className={eyebrowClass}>{eyebrow}</span>
-        </p>
+          <CardEyebrow>{eyebrow}</CardEyebrow>
+        </div>
         {status}
       </div>
 
@@ -141,36 +148,25 @@ export function RoomCode({
       {hint && <p className="-mt-1 text-ink-3">{hint}</p>}
 
       <div className="flex flex-wrap gap-2">
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={codeCopy.copied ? <CheckIcon className="size-5" /> : <CopyIcon className="size-5" />}
-          onClick={() => codeCopy.copy(code)}
-          className="min-w-35"
-        >
+        <Button variant="secondary" size="sm" onClick={() => codeCopy.copy(code)} className="min-w-35">
+          {codeCopy.copied ? <CheckIcon className="size-5" /> : <CopyIcon className="size-5" />}
           {codeCopy.copied ? 'Copied' : 'Copy code'}
         </Button>
         {shareUrl && (
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={linkCopy.copied ? <CheckIcon className="size-5" /> : <LinkIcon className="size-5" />}
-            onClick={() => linkCopy.copy(shareUrl)}
-            className="min-w-35"
-          >
+          <Button variant="secondary" size="sm" onClick={() => linkCopy.copy(shareUrl)} className="min-w-35">
+            {linkCopy.copied ? <CheckIcon className="size-5" /> : <LinkIcon className="size-5" />}
             {linkCopy.copied ? 'Copied' : 'Copy link'}
           </Button>
         )}
         {nativeShare && (
-          <Button variant="secondary" size="sm" icon={<ShareIcon className="size-5" />} onClick={share}>
+          <Button variant="secondary" size="sm" onClick={share}>
+            <ShareIcon className="size-5" />
             Share
           </Button>
         )}
       </div>
 
-      {shareUrl && (
-        <p className="font-mono text-sm break-all text-ink-3 select-all">{shareUrl}</p>
-      )}
+      {shareUrl && <p className="font-mono text-sm break-all text-ink-3 select-all">{shareUrl}</p>}
       {(codeCopy.failed || linkCopy.failed) && (
         <p className="text-sm font-bold text-alarm-strong">
           {linkCopy.failed
@@ -179,6 +175,6 @@ export function RoomCode({
         </p>
       )}
       {live}
-    </div>
+    </Card>
   )
 }

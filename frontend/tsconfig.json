@@ -1,5 +1,9 @@
 {
   "files": [],
+  // the shadcn CLI reads the import alias from here; tsconfig.app.json is what type-checks it
+  "compilerOptions": {
+    "paths": { "@/*": ["./src/*"] }
+  },
   "references": [
     { "path": "./tsconfig.app.json" },
     { "path": "./tsconfig.node.json" }

@@ -1,5 +1,5 @@
-import { cn } from '../lib/cn'
-import { PLAYER_COLORS } from '../lib/playerColor'
+import { cn } from '@/lib/utils'
+import { PLAYER_COLORS } from '@/lib/playerColor'
 
 // How the game works, drawn as an orienteering course on a topo map: start triangle, numbered
 // controls joined by the purple overprint, and a few player dots. The steps are real content,

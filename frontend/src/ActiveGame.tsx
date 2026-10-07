@@ -1,23 +1,20 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 
-import {
-  Badge,
-  Button,
-  ChevronDownIcon,
-  ConnectionStatus,
-  ControlFlag,
-  CrosshairIcon,
-  ExitIcon,
-  LocationOffIcon,
-  PlayerAvatar,
-  RoomCode,
-  Spinner,
-  UsersIcon,
-} from './components/ui';
-import { cn } from './lib/cn';
+import { ConnectionStatus } from './components/ConnectionStatus';
+import { ControlFlag } from './components/ControlFlag';
+import { ChevronDownIcon, CrosshairIcon, ExitIcon, LocationOffIcon, UsersIcon } from './components/icons';
+import { PlayerAvatar } from './components/PlayerAvatar';
+import { RoomCode } from './components/RoomCode';
+import { Badge } from './components/ui/badge';
+import { Button } from './components/ui/button';
+import { Card } from './components/ui/card';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './components/ui/collapsible';
+import { Separator } from './components/ui/separator';
+import { Spinner } from './components/ui/spinner';
+import { cn } from './lib/utils';
 import { playerColors } from './lib/playerColor';
 import { VISIBILITY_LABELS, type GameSettings, type Player, type PlayerLocation } from './types';
 import { useGeolocation, type GeolocationState } from './useGeolocation';
@@ -279,10 +276,11 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
           <div className="flex w-full items-start justify-between gap-2">
             <div className="pointer-events-auto flex h-12 items-center gap-2.5 rounded-card bg-raised pr-1.5 pl-3 shadow-float sm:gap-3">
               <RoomCode code={room.roomCode} size="sm" />
-              <span aria-hidden="true" className="h-6 w-px bg-rule" />
+              <Separator orientation="vertical" className="h-6 data-vertical:self-center" />
               <ConnectionStatus status={connection} compact="mobile" className="pr-2" />
             </div>
-            <Button variant="float" size="sm" icon={<ExitIcon />} onClick={leave} className="pointer-events-auto h-12 px-3.5">
+            <Button variant="float" size="sm" onClick={leave} className="pointer-events-auto h-12 px-3.5">
+              <ExitIcon />
               Leave<span className="max-[379px]:sr-only"> game</span>
             </Button>
           </div>
@@ -333,9 +331,9 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
             size="lg"
             onClick={recenter}
             disabled={!myCoords}
-            icon={<CrosshairIcon className="size-6" />}
             className="pointer-events-auto size-14 shrink-0 px-0 md:w-auto md:px-5"
           >
+            <CrosshairIcon className="size-6" />
             <span className="sr-only md:not-sr-only">Recenter on me</span>
           </Button>
         </div>
@@ -430,7 +428,6 @@ function PlayerSheet({
   onShowEveryone,
 }: PlayerSheetProps) {
   const [open, setOpen] = useState(() => window.matchMedia('(min-width: 768px)').matches);
-  const listId = useId();
   const toggleRef = useRef<HTMLButtonElement>(null);
   const count = room.players.length;
   const colors = playerColors(room.players);
@@ -453,8 +450,8 @@ function PlayerSheet({
 
   // opening moves focus into the sheet (Show everyone, or the first findable player) so keyboard
   // users land on what they opened it for; the panel has to be rendered before it can take focus
-  function toggle() {
-    if (open) return setOpen(false);
+  function onOpenChange(next: boolean) {
+    if (!next) return setOpen(false);
     flushSync(() => setOpen(true));
     panelRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
   }
@@ -467,75 +464,78 @@ function PlayerSheet({
   }
 
   return (
-    <div
+    <Collapsible
+      open={open}
+      onOpenChange={onOpenChange}
       onKeyDown={closeOnEscape}
       className="pointer-events-auto flex min-w-0 flex-1 flex-col items-start gap-2 md:max-w-[22rem]"
     >
-      <div
-        ref={panelRef}
-        id={listId}
-        hidden={!open}
-        className="max-h-[min(42dvh,26rem)] w-full max-w-[22rem] overflow-y-auto overscroll-contain rounded-card bg-raised shadow-float"
-      >
-        <div className="flex items-center justify-between gap-2 border-b border-rule py-1.5 pr-1.5 pl-3.5">
-          <p className="text-sm font-bold text-ink-2">Find a player</p>
-          <Button variant="ghost" size="sm" onClick={onShowEveryone} disabled={!canShowEveryone} className="h-9 px-2.5 text-sm">
-            Show everyone
-          </Button>
-        </div>
-        <ul className="flex flex-col p-1.5">
-          {room.players.map(player => {
-            const findable = player.id === me.id ? geo.status !== 'waiting' && Boolean(geo.coords) : Boolean(locations[player.id]);
-            return (
-              <li key={player.id}>
-                <button
-                  type="button"
-                  disabled={!findable}
-                  onClick={() => onLocate(player)}
-                  className="flex min-h-12 w-full items-center gap-3 rounded-control px-2 py-1.5 text-left transition-colors duration-150 enabled:hover:bg-sunken enabled:active:bg-ink/8 focus-visible:-outline-offset-3 disabled:cursor-default"
-                >
-                  <PlayerAvatar name={player.name} id={player.id} color={colors[player.id]} you={player.id === me.id} size="sm" />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    {/* only the name truncates, so "(you)" survives a long name */}
-                    <span className="flex min-w-0 gap-1">
-                      <span title={player.name} className="truncate font-bold text-ink">
-                        {player.name}
+      <CollapsibleContent asChild>
+        <Card
+          ref={panelRef}
+          variant="float"
+          size="none"
+          // stays mounted while it fades out; keep Tab out of a list that's on its way away
+          inert={!open}
+          // rises out of the toggle below it
+          className="block max-h-[min(42dvh,26rem)] w-full max-w-[22rem] overflow-y-auto overscroll-contain duration-150 ease-snap data-open:animate-in data-open:fade-in-0 data-open:slide-in-from-bottom-2 data-closed:animate-out data-closed:fade-out-0 data-closed:slide-out-to-bottom-2"
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-rule py-1.5 pr-1.5 pl-3.5">
+            <p className="text-sm font-bold text-ink-2">Find a player</p>
+            <Button variant="ghost" size="sm" onClick={onShowEveryone} disabled={!canShowEveryone} className="h-9 px-2.5 text-sm">
+              Show everyone
+            </Button>
+          </div>
+          <ul className="flex flex-col p-1.5">
+            {room.players.map(player => {
+              const findable = player.id === me.id ? geo.status !== 'waiting' && Boolean(geo.coords) : Boolean(locations[player.id]);
+              return (
+                <li key={player.id}>
+                  <button
+                    type="button"
+                    disabled={!findable}
+                    onClick={() => onLocate(player)}
+                    className="flex min-h-12 w-full items-center gap-3 rounded-control px-2 py-1.5 text-left transition-colors duration-150 enabled:hover:bg-sunken enabled:active:bg-ink/8 focus-visible:-outline-offset-3 disabled:cursor-default"
+                  >
+                    <PlayerAvatar name={player.name} id={player.id} color={colors[player.id]} you={player.id === me.id} size="sm" />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      {/* only the name truncates, so "(you)" survives a long name */}
+                      <span className="flex min-w-0 gap-1">
+                        <span title={player.name} className="truncate font-bold text-ink">
+                          {player.name}
+                        </span>
+                        {player.id === me.id && <span className="shrink-0 text-ink-3">(you)</span>}
                       </span>
-                      {player.id === me.id && <span className="shrink-0 text-ink-3">(you)</span>}
+                      {/* wraps rather than truncates: "Sharing paused: reconnecting" would lose its point */}
+                      <span className="text-sm text-ink-3">{status(player)}</span>
                     </span>
-                    {/* wraps rather than truncates: "Sharing paused: reconnecting" would lose its point */}
-                    <span className="text-sm text-ink-3">{status(player)}</span>
-                  </span>
-                  {player.id === room.host.id && (
-                    <Badge tone="flag" icon={<ControlFlag className="size-3.5" />}>
-                      Host
-                    </Badge>
-                  )}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <p className="border-t border-rule px-3.5 py-2.5 text-sm text-ink-3">
-          <span className="font-bold text-ink-2">Location visibility:</span> {VISIBILITY_LABELS[settings.locationVisibility]}
-        </p>
-      </div>
+                    {player.id === room.host.id && (
+                      <Badge variant="flag">
+                        <ControlFlag className="size-3.5" />
+                        Host
+                      </Badge>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="border-t border-rule px-3.5 py-2.5 text-sm text-ink-3">
+            <span className="font-bold text-ink-2">Location visibility:</span> {VISIBILITY_LABELS[settings.locationVisibility]}
+          </p>
+        </Card>
+      </CollapsibleContent>
 
-      <button
-        ref={toggleRef}
-        type="button"
-        aria-expanded={open}
-        aria-controls={listId}
-        onClick={toggle}
-        className="flex h-12 items-center gap-2 rounded-card bg-raised pr-3 pl-3.5 font-bold text-ink shadow-float transition-[transform,background-color] duration-150 ease-snap hover:bg-sunken active:scale-[0.97]"
-      >
-        <UsersIcon className="size-5 text-ink-2" />
-        <span>
-          {count} {count === 1 ? 'player' : 'players'}
-        </span>
-        <ChevronDownIcon className={cn('size-5 text-ink-3 transition-transform duration-200', !open && 'rotate-180')} />
-      </button>
-    </div>
+      <CollapsibleTrigger asChild>
+        <Button ref={toggleRef} variant="float" size="sm" className="h-12 rounded-card pr-3 pl-3.5">
+          <UsersIcon className="size-5 text-ink-2" />
+          <span>
+            {count} {count === 1 ? 'player' : 'players'}
+          </span>
+          <ChevronDownIcon className={cn('size-5 text-ink-3 transition-transform duration-200', !open && 'rotate-180')} />
+        </Button>
+      </CollapsibleTrigger>
+    </Collapsible>
   );
 }
 
