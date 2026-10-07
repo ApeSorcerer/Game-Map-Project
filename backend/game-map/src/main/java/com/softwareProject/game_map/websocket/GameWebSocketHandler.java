@@ -179,7 +179,14 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         PlayerSession client = room.getSessions().get(playerId);
 
         if (client != null && client.getSession().isOpen()) {
-            client.getSession().sendMessage(message);
+            sendMessage(client, message);
+        }
+    }
+    private void sendMessage(PlayerSession client, TextMessage message) throws Exception {
+        synchronized (client.getSession()) {
+            if (client.getSession().isOpen()) {
+                sendMessage(client, message);
+            }
         }
     }
     private PlayerLocationData approximateLocation(PlayerLocationData original, double radiusMeters) {
