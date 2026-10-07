@@ -38,8 +38,8 @@ public class RoomController {
         return room;
     }
     @PutMapping("/{roomCode}/settings")
-    public Room updateSettings(@PathVariable String roomCode, @RequestBody UpdateSettingsRequest request) {
-
+    public Room updateSettings(@PathVariable String roomCode, @RequestBody UpdateSettingsRequest request) throws Exception {
+        webSocketMessageService.broadcastLobbyUpdate(roomCode, roomManager.getRoom(roomCode));
         return roomManager.updateSettings(roomCode, request.getPlayerId(), request.getSettings());
     }
 }

@@ -177,14 +177,14 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         // Currently a client could technically fake the id
         long playerId = Long.parseLong(parts[3]);
 
-        //Debug statement
-        System.out.println("Room Code :  " + roomCode + "\n Player ID: " + playerId);
-
         Room room = roomManager.getRoom(roomCode);
         if (room == null) return;
 
         Player player = room.getPlayer(playerId);
         if (player == null) return;
+
+        //Debug statement
+        System.out.println("Room Code :  " + roomCode + "\n Player ID: " + playerId);
 
         PlayerSession playerSession = new PlayerSession(player, session);
         room.getSessions().put(playerId, playerSession);

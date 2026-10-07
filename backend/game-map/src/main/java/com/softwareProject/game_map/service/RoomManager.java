@@ -36,11 +36,17 @@ public class RoomManager {
 
     public Room joinRoom(String roomCode, Player player){
         Room room = getRoom(roomCode);
+        if (room == null) {
+            throw new RuntimeException("404 Room Not Found");
+        }
         room.addPlayer(player);
         return room;
     }
     public Room updateSettings(String roomCode, long playerId, GameSettings settings){
         Room room = rooms.get(roomCode);
+        if (room == null) {
+            throw new RuntimeException("404 Room Not Found");
+        }
         if (room.getHost().getId() != playerId){
             System.out.println("Attempted id: "+ playerId + "   Host ID: " + room.getHost().getId());
             throw new RuntimeException("Only the host has permission to change settings");
