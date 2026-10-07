@@ -1,5 +1,7 @@
 package com.softwareProject.game_map.model;
 
+// Jackson converts java objects into JSON text and back.
+// using getters and setters.
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
