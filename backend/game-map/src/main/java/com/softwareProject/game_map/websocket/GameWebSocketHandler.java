@@ -139,10 +139,14 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 break;
             }
             case "JOIN_TEAM":
-                //Get team ID from message and assign player to that team
+                // Hosts can assign any player; other players can only choose for themselves.
                 JsonNode teamData = json.get("data");
                 long teamId = teamData.get("teamId").asLong();
-                teamService.assignPlayer(room,playerId,teamId); // assign player to team
+                long targetPlayerId = teamData.has("playerId") ? teamData.get("playerId").asLong() : playerId;
+                if (targetPlayerId != playerId && room.getHost().getId() != playerId) {
+                    throw new IllegalArgumentException("Only the host can assign other players.");
+                }
+                teamService.assignPlayer(room, targetPlayerId, teamId);
 
                 WebSocketMessage lobbyUpdate = new WebSocketMessage("LOBBY_UPDATE",room); // notify players
                 String lobbyJson = objectMapper.writeValueAsString(lobbyUpdate);

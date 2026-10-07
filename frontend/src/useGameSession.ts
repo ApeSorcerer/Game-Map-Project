@@ -341,6 +341,26 @@ export function useGameSession() {
       send({ type: 'ROOM_CHANGED' });
     }, 'settings');
 
+  const createTeam = (rawName: string) => {
+    const teamName = rawName.trim();
+    if (!isHost) return showError('Only the host can create teams.');
+    if (!teamName) return showError('Enter a team name.');
+    if (!send({ type: 'CREATE_TEAM', data: { name: teamName } })) {
+      showError('Not connected to the game server. Reconnect and try again.');
+      return;
+    }
+    showError(null);
+  };
+
+  const assignTeam = (playerId: number, teamId: number) => {
+    if (!isHost) return showError('Only the host can assign teams.');
+    if (!send({ type: 'JOIN_TEAM', data: { teamId, playerId } })) {
+      showError('Not connected to the game server. Reconnect and try again.');
+      return;
+    }
+    showError(null);
+  };
+
   const startGame = () => {
     if (!isHost || !me || !room) return;
     showError(null);
@@ -397,6 +417,8 @@ export function useGameSession() {
     createRoom,
     joinRoom,
     saveSettings,
+    createTeam,
+    assignTeam,
     startGame,
     leave,
     goToJoin,

@@ -21,6 +21,9 @@ public class TeamService {
     public void assignPlayer(Room room, long playerId, long teamId){
         Player player = room.getPlayer(playerId);
 
+        //DEBUG ---
+        System.out.println("Assigning player " + player.getName() + " to team " + room.getTeams().get(teamId).getName());
+        // -------
         if (player == null){
             throw new IllegalArgumentException("Player not found.");
         }

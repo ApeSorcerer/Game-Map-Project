@@ -13,6 +13,7 @@ import {
   RoomCode,
   Select,
   Spinner,
+  TextField,
   UsersIcon,
 } from '../components/ui';
 import { playerColors } from '../lib/playerColor';
@@ -29,6 +30,7 @@ import type { GameSession } from '../useGameSession';
 type Props = Pick<
   GameSession,
   'busy' | 'error' | 'errorField' | 'connection' | 'isHost' | 'saveSettings' | 'startGame' | 'reconnect'
+  | 'createTeam' | 'assignTeam'
 > & {
   room: NonNullable<GameSession['room']>;
   me: NonNullable<GameSession['me']>;
@@ -98,6 +100,7 @@ export default function LobbyScreen(props: Props) {
             {spotsLeft > 0 ? `${spotsLeft} more ${spotsLeft === 1 ? 'player' : 'players'} can join.` : 'The room is at its player limit.'}
           </p>
         </Panel>
+        {isHost && <TeamsPanel room={room} busy={busy} onCreate={props.createTeam} onAssign={props.assignTeam} />}
       </div>
 
       <div className="flex flex-col gap-4 md:gap-6">
@@ -149,6 +152,58 @@ export default function LobbyScreen(props: Props) {
         </ActionBar>
       </div>
     </div>
+  );
+}
+
+function TeamsPanel({ room, busy, onCreate, onAssign }: {
+  room: NonNullable<GameSession['room']>;
+  busy: boolean;
+  onCreate: (name: string) => void;
+  onAssign: (playerId: number, teamId: number) => void;
+}) {
+  const [name, setName] = useState('');
+  const teams = Object.values(room.teams ?? {}).sort((a, b) => a.id - b.id);
+  return (
+    <Panel title="Teams" eyebrow="Host" headingLevel={3}>
+      <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={event => {
+        event.preventDefault();
+        const trimmed = name.trim();
+        if (!trimmed) return;
+        onCreate(trimmed);
+        setName('');
+      }}>
+        <TextField label="Team name" value={name} onChange={event => setName(event.target.value)} maxLength={24} disabled={busy} />
+        <Button type="submit" variant="secondary" disabled={busy || !name.trim()}>Create team</Button>
+      </form>
+      {teams.length === 0 ? (
+        <p className="text-sm text-ink-3">Create a team, then assign players below.</p>
+      ) : (
+        <>
+          <ul className="flex flex-col divide-y divide-rule">
+            {teams.map(team => <li key={team.id} className="flex items-center justify-between gap-3 py-2">
+              <span className="font-bold text-ink">{team.name}</span><Badge>{room.players.filter(player => player.teamId === team.id).length} players</Badge>
+            </li>)}
+          </ul>
+          <div className="flex flex-col gap-3">
+            {room.players.map(player => (
+              <label key={player.id} className="grid grid-cols-[minmax(0,1fr)_minmax(8rem,1fr)] items-center gap-3 text-sm font-bold text-ink-2">
+                <span className="truncate">{player.name}{player.id === room.host.id ? ' (host)' : ''}</span>
+                <select
+                  className="min-h-11 min-w-0 rounded-control border border-rule-strong bg-sunken px-3 text-base text-ink"
+                  value={player.teamId && teams.some(team => team.id === player.teamId) ? player.teamId : ''}
+                  disabled={busy}
+                  aria-label={`Team for ${player.name}`}
+                  onChange={event => { if (event.target.value) onAssign(player.id, Number(event.target.value)); }}
+                >
+                  <option value="" disabled>No team</option>
+                  {teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
+        </>
+      )}
+    </Panel>
   );
 }
 
