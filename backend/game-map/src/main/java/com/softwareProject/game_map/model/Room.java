@@ -13,6 +13,7 @@ public class Room {
 
     @JsonIgnore
     private Map<Long, PlayerSession> sessions = new ConcurrentHashMap<>();
+    private Map<Long, Team> teams = new ConcurrentHashMap<>();
 
     public Room(Player host, String roomCode){
         players = new ArrayList<>();
@@ -23,6 +24,9 @@ public class Room {
     }
     public Map<Long, PlayerSession> getSessions() { //id to socket session
         return sessions;
+    }
+    public Map<Long, Team> getTeams(){
+        return teams;
     }
     public void applySettings(GameSettings settings){
         this.settings = settings;

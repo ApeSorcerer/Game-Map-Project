@@ -1,9 +1,6 @@
 package com.softwareProject.game_map.websocket;
 
-import com.softwareProject.game_map.model.LocationVisibility;
-import com.softwareProject.game_map.model.Player;
-import com.softwareProject.game_map.model.PlayerSession;
-import com.softwareProject.game_map.model.Room;
+import com.softwareProject.game_map.model.*;
 import com.softwareProject.game_map.service.LocationVisibilityService;
 import com.softwareProject.game_map.service.RoomManager;
 import org.springframework.stereotype.Component;
@@ -14,6 +11,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import java.util.HashMap;
 import java.util.Map;
+import com.softwareProject.game_map.service.TeamService;
+import com.softwareProject.game_map.model.WebSocketMessage;
 
 
 @Component
@@ -21,12 +20,14 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private final RoomManager roomManager;
     private final LocationVisibilityService visibilityService;
     private static final double METERS_PER_DEGREE_LAT = 111320.0;
+    private final TeamService teamService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public GameWebSocketHandler(RoomManager roomManager,LocationVisibilityService visibilityService) {
+    public GameWebSocketHandler(RoomManager roomManager,LocationVisibilityService visibilityService, TeamService teamService) {
         this.roomManager = roomManager;
         this.visibilityService = visibilityService;
+        this.teamService = teamService;
     }
 
 
@@ -75,6 +76,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         String path = session.getUri().getPath();
         String[] parts = path.split("/");
         String roomCode = parts[2];
+        long playerId = Long.parseLong(parts[3]); // identify player
 
         Room room = roomManager.getRoom(roomCode);
         if (room == null) return;
@@ -119,6 +121,32 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
                     }
                 }
+                break;
+            case "CREATE_TEAM": {
+                //Get team name from websocket message
+                JsonNode teamData = json.get("data");
+                String teamName = teamData.get("name").asText();
+
+                // host only creates teams
+                if (room.getHost().getId() != playerId) {
+                    throw new IllegalArgumentException("Host can only create teams.");
+                }
+                teamService.createTeam(room, teamName); // create and add team
+                // Notifying players of room state changes
+                WebSocketMessage lobbyUpdate = new WebSocketMessage("LOBBY_UPDATE", room);
+                String lobbyJson = objectMapper.writeValueAsString(lobbyUpdate);
+                broadcastToRoom(roomCode, new TextMessage(lobbyJson)); // send to players
+                break;
+            }
+            case "JOIN_TEAM":
+                //Get team ID from message and assign player to that team
+                JsonNode teamData = json.get("data");
+                long teamId = teamData.get("teamId").asLong();
+                teamService.assignPlayer(room,playerId,teamId); // assign player to team
+
+                WebSocketMessage lobbyUpdate = new WebSocketMessage("LOBBY_UPDATE",room); // notify players
+                String lobbyJson = objectMapper.writeValueAsString(lobbyUpdate);
+                broadcastToRoom(roomCode, new TextMessage(lobbyJson)); // broadcast to all connections
                 break;
             default:
                 broadcastToRoom(roomCode, message);
