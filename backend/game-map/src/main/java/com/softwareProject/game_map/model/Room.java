@@ -1,4 +1,6 @@
 package com.softwareProject.game_map.model;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -8,6 +10,8 @@ public class Room {
     ArrayList<Player> players;
     private Player host;
     String roomCode;
+
+    @JsonIgnore
     private Map<Long, PlayerSession> sessions = new ConcurrentHashMap<>();
 
     public Room(Player host, String roomCode){
