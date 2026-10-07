@@ -14,9 +14,10 @@ public class LocationVisibilityService {
             case VICINITY:
                 return true;
             case TEAM_ONLY:
-                // Teams aren't implemented yet
-                //if same team, yes
-                return false;
+                //team 0 is no team and set automatically. we dont want teamless player seeing eachother
+                if (viewer.getTeamId()==target.getTeamId() && viewer.getTeamId()!=0){
+                    return true;
+                }
             case NONE:
                 return false;
             default:

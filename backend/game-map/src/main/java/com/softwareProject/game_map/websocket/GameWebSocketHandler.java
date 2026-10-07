@@ -76,10 +76,18 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         String path = session.getUri().getPath();
         String[] parts = path.split("/");
         String roomCode = parts[2];
-        long playerId = Long.parseLong(parts[3]); // identify player
+
 
         Room room = roomManager.getRoom(roomCode);
         if (room == null) return;
+
+        PlayerSession senderSession = room.getSessionsToPlayerSessions().get(session);
+
+        if (senderSession == null) {
+            return;
+        }
+
+        long senderId = senderSession.getPlayer().getId();
 
         JsonNode json = objectMapper.readTree(message.getPayload());
         String type = json.get("type").asText();
@@ -89,6 +97,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             case "PLAYER_LOCATION":
                 JsonNode dataNode = json.get("data");
                 PlayerLocationData data = objectMapper.treeToValue(dataNode, PlayerLocationData.class);
+                data.setPlayerId(senderId); //ignore client supplied id and set to session id - prevents malicious id faking
 
                 //for every player in the session,check if that player
                 // is allowed to see the player we just recieved the location data from
@@ -96,7 +105,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     Player viewer = playerSession.getPlayer();
                     //if the visibility service determines that this player is allowed to see the player we
                     // recieved location update from, send the data to that player's session
-                    if (visibilityService.canSeePlayer(viewer, room.getPlayer(data.getPlayerId() ), room.getSettings() )){
+                    if (visibilityService.canSeePlayer(viewer, senderSession.getPlayer(), room.getSettings() )){
 
                         LocationVisibility roomVisibility = room.getSettings().getLocationVisibility();
 
@@ -128,7 +137,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 String teamName = teamData.get("name").asText();
 
                 // host only creates teams
-                if (room.getHost().getId() != playerId) {
+                if (room.getHost().getId() != senderId) {
                     throw new IllegalArgumentException("Host can only create teams.");
                 }
                 teamService.createTeam(room, teamName); // create and add team
@@ -142,8 +151,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 // Hosts can assign any player; other players can only choose for themselves.
                 JsonNode teamData = json.get("data");
                 long teamId = teamData.get("teamId").asLong();
-                long targetPlayerId = teamData.has("playerId") ? teamData.get("playerId").asLong() : playerId;
-                if (targetPlayerId != playerId && room.getHost().getId() != playerId) {
+                long targetPlayerId = teamData.has("playerId") ? teamData.get("playerId").asLong() : senderId;
+                if (targetPlayerId != senderId && room.getHost().getId() != senderId) {
                     throw new IllegalArgumentException("Only the host can assign other players.");
                 }
                 teamService.assignPlayer(room, targetPlayerId, teamId);
@@ -163,6 +172,9 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         String path = session.getUri().getPath();
         String[] parts = path.split("/");
         String roomCode = parts[2];
+
+        //TODO Will require actual secure authentication later
+        // Currently a client could technically fake the id
         long playerId = Long.parseLong(parts[3]);
 
         //Debug statement
@@ -176,6 +188,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
         PlayerSession playerSession = new PlayerSession(player, session);
         room.getSessions().put(playerId, playerSession);
+        room.getSessionsToPlayerSessions().put(session, playerSession);
     }
 
     public void afterConnectionClosed(WebSocketSession session) throws Exception {
@@ -183,12 +196,12 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         String[] parts = path.split("/");
 
         String roomCode = parts[2];
-        long playerId = Long.parseLong(parts[3]);
-
         Room room = roomManager.getRoom(roomCode);
 
         if (room != null) {
+            Long playerId = room.getSessionsToPlayerSessions().get(session).getPlayer().getId();
             room.getSessions().remove(playerId);
+            room.getSessionsToPlayerSessions().remove(session);
         }
     }
 
