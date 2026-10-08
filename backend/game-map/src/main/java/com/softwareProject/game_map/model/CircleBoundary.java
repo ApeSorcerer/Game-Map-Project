@@ -32,10 +32,10 @@ public class CircleBoundary implements GameBoundary {
         this.center = center;
     }
 
-    public double getRadius() {
+    public double getRadiusMeters() {
         return radiusMeters;
     }
-    public void setRadius(double radiusMeters){
+    public void setRadiusMeters(double radiusMeters){
         this.radiusMeters = radiusMeters;
     }
 }
