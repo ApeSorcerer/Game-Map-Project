@@ -4,6 +4,7 @@ public class Player {
     long id;
     String name;
     PlayerRole role;
+    long teamId;
 
     public Player(long id, String name) {
         this.id = id;
@@ -21,5 +22,11 @@ public class Player {
     }
     public void setName(String name) {
         this.name = name;
+    }
+    public long getTeamId(){
+        return teamId;
+    }
+    public void setTeamId(long teamId){
+        this.teamId = teamId;
     }
 }

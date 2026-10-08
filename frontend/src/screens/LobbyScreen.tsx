@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
+
 import { ConnectionStatus } from '../components/ConnectionStatus';
 import { ControlFlag } from '../components/ControlFlag';
 import { AlertIcon, CheckIcon, UsersIcon } from '../components/icons';
@@ -12,6 +13,7 @@ import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardAction, CardEyebrow, CardHeader, CardTitle } from '../components/ui/card';
 import { Spinner } from '../components/ui/spinner';
+import { TextField } from '../components/TextField';
 import { playerColors } from '../lib/playerColor';
 import { cn } from '../lib/utils';
 import { roomLink } from '../session';
@@ -27,6 +29,7 @@ import type { GameSession } from '../useGameSession';
 type Props = Pick<
   GameSession,
   'busy' | 'error' | 'errorField' | 'connection' | 'isHost' | 'saveSettings' | 'startGame' | 'reconnect'
+  | 'createTeam' | 'assignTeam'
 > & {
   room: NonNullable<GameSession['room']>;
   me: NonNullable<GameSession['me']>;
@@ -90,20 +93,34 @@ export default function LobbyScreen(props: Props) {
                     </span>
                     {player.id === me.id && <span className="shrink-0 font-normal text-ink-3">(you)</span>}
                   </span>
+                  {player.id === me.id && (
+                      <span className="shrink-0 font-normal text-ink-3">(you)</span>
+                  )}
                   {player.id === room.host.id && (
-                    <Badge variant="flag">
-                      <ControlFlag className="size-3.5" />
-                      Host
-                    </Badge>
+                      <Badge variant="flag">
+                        <ControlFlag className="size-3.5" />
+                        Host
+                      </Badge>
                   )}
                 </li>
               ))}
             </ul>
             <p className="text-sm text-ink-3">
-              {spotsLeft > 0 ? `${spotsLeft} more ${spotsLeft === 1 ? 'player' : 'players'} can join.` : 'The room is at its player limit.'}
+              {spotsLeft > 0
+                  ? `${spotsLeft} more ${spotsLeft === 1 ? 'player' : 'players'} can join.`
+                  : 'The room is at its player limit.'}
             </p>
           </section>
         </Card>
+
+        {isHost && (
+            <TeamsPanel
+                room={room}
+                busy={busy}
+                onCreate={props.createTeam}
+                onAssign={props.assignTeam}
+            />
+        )}
       </div>
 
       <div className="flex flex-col gap-4 md:gap-6">
@@ -114,7 +131,6 @@ export default function LobbyScreen(props: Props) {
             initial={settings}
             // the backend has no settings (and enforces no limit) until the host saves once
             saved={room.settings !== null}
-            playerCount={room.players.length}
             busy={busy}
             error={settingsError}
             onSave={props.saveSettings}
@@ -171,6 +187,64 @@ export default function LobbyScreen(props: Props) {
   );
 }
 
+function TeamsPanel({ room, busy, onCreate, onAssign }: {
+  room: NonNullable<GameSession['room']>;
+  busy: boolean;
+  onCreate: (name: string) => void;
+  onAssign: (playerId: number, teamId: number) => void;
+}) {
+  const [name, setName] = useState('');
+  const teams = Object.values(room.teams ?? {}).sort((a, b) => a.id - b.id);
+  return (
+      <Card asChild>
+        <section>
+            <CardHeader>
+              <CardEyebrow>Host</CardEyebrow>
+              <CardTitle>Teams</CardTitle>
+            </CardHeader>
+        <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={event => {
+          event.preventDefault();
+          const trimmed = name.trim();
+          if (!trimmed) return;
+          onCreate(trimmed);
+          setName('');
+        }}>
+          <TextField label="Team name" value={name} onChange={event => setName(event.target.value)} maxLength={24} disabled={busy} />
+          <Button type="submit" variant="secondary" disabled={busy || !name.trim()}>Create team</Button>
+        </form>
+        {teams.length === 0 ? (
+          <p className="text-sm text-ink-3">Create a team, then assign players below.</p>
+        ) : (
+          <>
+            <ul className="flex flex-col divide-y divide-rule">
+              {teams.map(team => <li key={team.id} className="flex items-center justify-between gap-3 py-2">
+                <span className="font-bold text-ink">{team.name}</span><Badge>{room.players.filter(player => player.teamId === team.id).length} players</Badge>
+              </li>)}
+            </ul>
+            <div className="flex flex-col gap-3">
+              {room.players.map(player => (
+                <label key={player.id} className="grid grid-cols-[minmax(0,1fr)_minmax(8rem,1fr)] items-center gap-3 text-sm font-bold text-ink-2">
+                  <span className="truncate">{player.name}{player.id === room.host.id ? ' (host)' : ''}</span>
+                  <select
+                    className="min-h-11 min-w-0 rounded-control border border-rule-strong bg-sunken px-3 text-base text-ink"
+                    value={player.teamId && teams.some(team => team.id === player.teamId) ? player.teamId : ''}
+                    disabled={busy}
+                    aria-label={`Team for ${player.name}`}
+                    onChange={event => { if (event.target.value) onAssign(player.id, Number(event.target.value)); }}
+                  >
+                    <option value="" disabled>No team</option>
+                    {teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}
+                  </select>
+                </label>
+              ))}
+            </div>
+          </>
+        )}
+        </section>
+      </Card>
+  );
+}
+
 /** Pinned to the bottom edge on phones so the main action is always under the thumb; in flow on wider screens. */
 function ActionBar({ children }: { children: ReactNode }) {
   // a fixed bar takes no space, so reserve its real height (it grows when an error shows) for the page end
@@ -208,7 +282,6 @@ function Setting({ term, children }: { term: string; children: ReactNode }) {
 type SettingsFormProps = {
   initial: GameSettings;
   saved: boolean;
-  playerCount: number;
   busy: boolean;
   error: string | null;
   onSave: (settings: GameSettings) => Promise<void>;
@@ -229,8 +302,7 @@ function SettingsForm({ initial, saved, playerCount, busy, error, onSave, onChan
   }, [changed, onChangedChange]);
   // the form remounts after every save; don't leave the lobby thinking there are edits
   useEffect(() => () => onChangedChange(false), [onChangedChange]);
-  const minLimit = Math.max(PLAYER_LIMIT_MIN, playerCount);
-  const titleId = useId();
+  const minLimit = PLAYER_LIMIT_MIN;
 
   return (
     <Card asChild className="gap-5">

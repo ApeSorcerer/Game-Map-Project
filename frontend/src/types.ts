@@ -1,14 +1,17 @@
 export type Player = {
   id: number;
   name: string;
+  teamId?: number;
 };
+
+export type Team = { id: number; name: string };
 
 export type LocationVisibility = 'EXACT' | 'VICINITY' | 'TEAM_ONLY' | 'NONE';
 
 export const VISIBILITY_LABELS: Record<LocationVisibility, string> = {
   EXACT: 'Exact position',
   VICINITY: 'Approximate area (about 250 m)',
-  TEAM_ONLY: 'Team only (teams are not available yet, so nobody is shown)',
+  TEAM_ONLY: 'Team only (players see teammates)',
   NONE: 'Each player can only see their own position'
 };
 
@@ -22,6 +25,8 @@ export type Room = {
   host: Player;
   players: Player[];
   settings: GameSettings | null;
+  started?: boolean;
+  teams?: Record<string, Team>;
 };
 
 // matches the backend's GameSettings field defaults
@@ -44,10 +49,11 @@ export type PlayerLocation = {
 
 export type SocketMessage =
   | { type: 'LOBBY_UPDATE'; data: Room }
-  | { type: 'ROOM_CHANGED' }
   | { type: 'GAME_START'; from: number; settings: GameSettings }
   | { type: 'PLAYER_LOCATION'; data: Omit<PlayerLocation, 'receivedAt'> }
-  | { type: 'PLAYER_LEFT'; playerId: number };
+  | { type: 'PLAYER_LEFT'; playerId: number }
+  | { type: 'CREATE_TEAM'; data: { name: string } }
+  | { type: 'JOIN_TEAM'; data: { teamId: number; playerId: number } };
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
 
