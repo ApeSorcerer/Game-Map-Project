@@ -12,9 +12,16 @@ export const VISIBILITY_LABELS: Record<LocationVisibility, string> = {
   NONE: 'Each player can only see their own position'
 };
 
+export type GeoPoint = { lat: number; lng: number };
+// Circle or Polygon
+export type GameBoundary =
+  | { type: 'CIRCLE'; center: GeoPoint; rediusMeters: number }
+  | { type: 'POLYGON'; points: GeoPoint[] };
+
 export type GameSettings = {
   locationVisibility: LocationVisibility;
   playerLimit: number;
+  boundary: GameBoundary | null;
 };
 
 export type Room = {
@@ -22,12 +29,14 @@ export type Room = {
   host: Player;
   players: Player[];
   settings: GameSettings | null;
+  started: boolean;
 };
 
 // matches the backend's GameSettings field defaults
 export const DEFAULT_SETTINGS: GameSettings = {
   locationVisibility: 'EXACT',
   playerLimit: 10,
+  boundary: null,
 };
 
 export const PLAYER_LIMIT_MIN = 2;

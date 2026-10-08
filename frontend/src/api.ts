@@ -23,7 +23,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T | null> {
     throw new ApiError('Could not reach the server. Check your connection and try again.');
   }
   if (!response.ok) {
-    throw new ApiError(`The server rejected the request (${response.status}).`);
+    const body = await response.text();
+    // our controller sends a plain text reason for errors e.g., "Play area is too small".
+    // checks it was request error, has body and isnt JSON.
+    const isOurMessage = response.status >= 400 && response.status < 500 && body !== '' && !body.startsWith('{');
+    throw new ApiError(isOurMessage ? body : `The server rejected the request ("{response.status}).`);
   }
   // Spring returns an empty 200 body when a controller returns null (e.g. unknown room code)
   const text = await response.text();

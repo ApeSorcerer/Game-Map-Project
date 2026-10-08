@@ -104,7 +104,7 @@ export default function LobbyScreen(props: Props) {
         {isHost ? (
           // remount the form whenever the saved settings change so it never shows stale values
           <SettingsForm
-            key={`${settings.locationVisibility}-${settings.playerLimit}`}
+            key={`${settings.locationVisibility}-${settings.playerLimit}-${JSON.stringify(settings.boundary)}`}
             initial={settings}
             // the backend has no settings (and enforces no limit) until the host saves once
             saved={room.settings !== null}
@@ -221,7 +221,7 @@ function SettingsForm({ initial, saved, playerCount, busy, error, onSave, onChan
       className="gap-5"
       onSubmit={event => {
         event.preventDefault();
-        void onSave({ locationVisibility: visibility, playerLimit: Number(limit) });
+        void onSave({ locationVisibility: visibility, playerLimit: Number(limit), boundary: initial.boundary });
       }}
     >
       <Select
