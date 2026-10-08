@@ -120,6 +120,16 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     }
                 }
                 break;
+            // start message gets handled, only if senderId == hostId
+            case "GAME_START": {
+                long senderId = Long.parseLong(parts[3]);
+                if (room.getHost().getId() != senderId) {
+                    return; // no error message, room just doesnt start.
+                }
+                room.setStarted(true);
+                broadcastToRoom(roomCode, message);
+                break;
+            }
             default:
                 broadcastToRoom(roomCode, message);
                 break;
@@ -185,8 +195,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private void sendMessage(PlayerSession client, TextMessage message) throws Exception {
         synchronized (client.getSession()) {
             if (client.getSession().isOpen()) {
-                sendMessage(client, message);
-            }
+                sendMessage(client, message);     // This calls itself forever !!!
+            }                                     // maybe use client.getSession().sendMessage(message);
         }
     }
     private PlayerLocationData approximateLocation(PlayerLocationData original, double radiusMeters) {

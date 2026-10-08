@@ -10,6 +10,7 @@ public class Room {
     ArrayList<Player> players;
     private Player host;
     String roomCode;
+    boolean started = false;
 
     @JsonIgnore
     private Map<Long, PlayerSession> sessions = new ConcurrentHashMap<>();
@@ -51,5 +52,11 @@ public class Room {
         return null;
     }
 
+    public boolean isStarted() {
+        return started;
+    }
+    public void setStarted(boolean started) {
+        this.started = started;
+    }
 
 }
