@@ -289,7 +289,8 @@ type SettingsFormProps = {
   onChangedChange: (changed: boolean) => void;
 };
 
-function SettingsForm({ initial, saved, playerCount, busy, error, onSave, onChangedChange }: SettingsFormProps) {
+function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: SettingsFormProps) {
+  const titleId = useId();
   const [visibility, setVisibility] = useState<LocationVisibility>(initial.locationVisibility);
   // kept as text so the field can be cleared while typing
   const [limit, setLimit] = useState(String(initial.playerLimit));
