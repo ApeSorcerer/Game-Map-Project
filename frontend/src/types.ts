@@ -15,7 +15,7 @@ export const VISIBILITY_LABELS: Record<LocationVisibility, string> = {
 export type GeoPoint = { lat: number; lng: number };
 // Circle or Polygon
 export type GameBoundary =
-  | { type: 'CIRCLE'; center: GeoPoint; rediusMeters: number }
+  | { type: 'CIRCLE'; center: GeoPoint; radiusMeters: number }
   | { type: 'POLYGON'; points: GeoPoint[] };
 
 export type GameSettings = {
