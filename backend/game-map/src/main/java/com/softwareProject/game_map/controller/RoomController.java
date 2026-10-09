@@ -42,9 +42,10 @@ public class RoomController {
         return room;
     }
 
+
     // ResponseEntity is a complete HTTP response (status code + body) instead of just room.
     @PutMapping("/{roomCode}/settings")
-    public ResponseEntity<?> updateSettings(@PathVariable String roomCode, @RequestBody UpdateSettingsRequest request) {
+    public ResponseEntity<?> updateSettings(@PathVariable String roomCode, @RequestBody UpdateSettingsRequest request) throws Exception{
 
         // stops nullPointException on .getBoundary() below
         if (request.getSettings() == null) {
@@ -71,6 +72,13 @@ public class RoomController {
         }
         
         Room updatedRoom = roomManager.updateSettings(roomCode, request.getPlayerId(), request.getSettings());
+        webSocketMessageService.broadcastLobbyUpdate(roomCode, updatedRoom);
         return ResponseEntity.ok(updatedRoom);
+    }
+
+    @PostMapping("/{roomCode}/leave/{playerId}")
+    public void leaveRoom(@PathVariable String roomCode, @PathVariable long playerId) throws Exception {
+        roomManager.leaveRoom(roomCode, playerId);
+        webSocketMessageService.broadcastLobbyUpdate(roomCode, roomManager.getRoom(roomCode));
     }
 }

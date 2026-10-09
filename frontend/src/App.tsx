@@ -1,12 +1,18 @@
-import { useEffect } from 'react';
+import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react';
 
-import ActiveGame from './ActiveGame';
 import { AppShell } from './components/AppShell';
-import { Button, ExitIcon, Spinner } from './components/ui';
+import { AlertIcon, ExitIcon } from './components/icons';
+import { Alert, AlertAction, AlertDescription, AlertTitle } from './components/ui/alert';
+import { Button } from './components/ui/button';
+import { Spinner } from './components/ui/spinner';
 import HomeScreen from './screens/HomeScreen';
 import JoinScreen from './screens/JoinScreen';
 import LobbyScreen from './screens/LobbyScreen';
 import { useGameSession } from './useGameSession';
+
+// The map screen (and Leaflet with it) is its own chunk, so home, join and lobby load without it.
+const loadActiveGame = () => import('./ActiveGame');
+const ActiveGame = lazy(loadActiveGame);
 
 function App() {
   const game = useGameSession();
@@ -26,9 +32,21 @@ function App() {
     document.title = title ? `${title} · Game Map` : 'Game Map';
   }, [view, roomCode]);
 
+  // fetch the map chunk while people wait in the lobby, so starting the game doesn't stall;
+  // if that fails, the game view retries and shows MapLoadError when it can't load either
+  useEffect(() => {
+    if (view === 'lobby') loadActiveGame().catch(() => {});
+  }, [view]);
+
   // the map takes the whole screen
   if (view === 'game' && room && me && settings) {
-    return <ActiveGame {...game} room={room} me={me} settings={settings} />;
+    return (
+      <MapLoadBoundary onLeave={game.leave}>
+        <Suspense fallback={<MapLoading />}>
+          <ActiveGame {...game} room={room} me={me} settings={settings} />
+        </Suspense>
+      </MapLoadBoundary>
+    );
   }
 
   const inLobby = view === 'lobby' && room && me && settings;
@@ -37,7 +55,8 @@ function App() {
     <AppShell
       actions={
         inLobby && (
-          <Button variant="ghost" size="sm" icon={<ExitIcon />} onClick={game.leave} className="-mr-2">
+          <Button variant="ghost" size="sm" onClick={game.leave} className="-mr-2">
+            <ExitIcon />
             Leave room
           </Button>
         )
@@ -63,6 +82,46 @@ function Restoring() {
       </div>
     </div>
   );
+}
+
+/** The map's empty background while its chunk downloads (normally already prefetched in the lobby). */
+function MapLoading() {
+  return (
+    <div className="flex h-dvh w-full items-center justify-center bg-sunken">
+      <Spinner size="lg" label="Loading the map…" className="text-flag" />
+    </div>
+  );
+}
+
+/** Catches a map chunk that failed to download (offline, or a deploy replaced it) instead of a blank page. */
+class MapLoadBoundary extends Component<{ onLeave: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="flex h-dvh w-full items-center justify-center bg-paper p-4">
+        <Alert variant="error" className="max-w-md">
+          <AlertIcon />
+          <AlertTitle>Couldn't load the map</AlertTitle>
+          <AlertDescription>Check your connection and reload. You'll rejoin the game.</AlertDescription>
+          <AlertAction>
+            <Button size="sm" onClick={() => window.location.reload()}>
+              Reload
+            </Button>
+            <Button variant="secondary" size="sm" onClick={this.props.onLeave}>
+              <ExitIcon />
+              Leave game
+            </Button>
+          </AlertAction>
+        </Alert>
+      </div>
+    );
+  }
 }
 
 export default App;

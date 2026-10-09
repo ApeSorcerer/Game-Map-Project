@@ -1,8 +1,11 @@
 import type { InputHTMLAttributes, ReactNode } from 'react'
-import { cn } from '../../lib/cn'
-import { FieldError } from './Field'
-import { MinusIcon, PlusIcon } from './icons'
-import { useFieldIds } from './useFieldIds'
+
+import { MinusIcon, PlusIcon } from '@/components/icons'
+import { Button } from '@/components/ui/button'
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { useFieldIds } from '@/lib/useFieldIds'
+import { cn } from '@/lib/utils'
 
 export interface NumberStepperProps
   extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onChange' | 'min' | 'max' | 'size'> {
@@ -18,9 +21,11 @@ export interface NumberStepperProps
   className?: string
 }
 
-const stepButton =
-  'absolute bottom-0.5 inline-flex size-11 items-center justify-center bg-surface text-ink transition-[background-color,transform] duration-150 ease-snap ' +
-  'enabled:hover:bg-sunken enabled:active:scale-[0.94] focus-visible:-outline-offset-4 disabled:text-ink-4 [&_svg]:size-5'
+// square buttons inside the input's 2px border; disabled ones go grey (the whole stepper dims when disabled)
+const stepButtonClass =
+  'absolute bottom-0.5 size-11 rounded-none bg-surface text-ink transition-[background-color,transform] ' +
+  'enabled:hover:bg-sunken enabled:active:scale-[0.94] focus-visible:-outline-offset-4 ' +
+  'disabled:text-ink-4 disabled:opacity-100 [&_svg]:size-5'
 
 /**
  * A native number input (so min / max / step / required validate on submit) with large − / +
@@ -47,11 +52,11 @@ export function NumberStepper({
   const stepBy = (delta: number) => onChange(String(clamp(Number.isFinite(current) ? current + delta : min)))
 
   return (
-    <div className={cn('flex flex-col gap-1.5', className)}>
+    <Field className={className}>
       <div className={cn('relative w-fit', disabled && 'opacity-50')}>
-        <label htmlFor={id} className="flex flex-col gap-1.5">
-          <span className="text-base font-bold text-ink-2">{label}</span>
-          <input
+        <FieldLabel htmlFor={id}>
+          <span>{label}</span>
+          <Input
             id={id}
             type="number"
             inputMode="numeric"
@@ -64,42 +69,40 @@ export function NumberStepper({
             aria-describedby={describedBy}
             onChange={(event) => onChange(event.target.value)}
             className={cn(
-              'h-12 w-46 rounded-control border-2 border-rule-strong bg-sunken px-12 text-center font-mono text-xl font-bold text-ink tabular-nums',
-              'transition-colors duration-150 hover:border-ink-3 focus:border-ink user-invalid:border-alarm',
-              invalid && 'border-alarm',
+              'w-46 px-12 text-center font-mono text-xl font-bold tabular-nums user-invalid:border-alarm',
+              // the wrapper dims instead
+              'disabled:opacity-100',
               // hide the browser's tiny spin buttons; the big ones replace them
               '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
             )}
             {...inputProps}
           />
-        </label>
-        <button
-          type="button"
-          className={cn(stepButton, 'left-0.5 rounded-l-[calc(var(--radius-control)-2px)] border-r-2 border-rule-strong')}
+        </FieldLabel>
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn(stepButtonClass, 'left-0.5 rounded-l-[calc(var(--radius-control)-2px)] border-r-2 border-rule-strong')}
           aria-label={`Decrease ${label.toLowerCase()}`}
           aria-controls={id}
           disabled={disabled || (Number.isFinite(current) && current <= min)}
           onClick={() => stepBy(-step)}
         >
           <MinusIcon />
-        </button>
-        <button
-          type="button"
-          className={cn(stepButton, 'right-0.5 rounded-r-[calc(var(--radius-control)-2px)] border-l-2 border-rule-strong')}
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn(stepButtonClass, 'right-0.5 rounded-r-[calc(var(--radius-control)-2px)] border-l-2 border-rule-strong')}
           aria-label={`Increase ${label.toLowerCase()}`}
           aria-controls={id}
           disabled={disabled || (Number.isFinite(current) && current >= max)}
           onClick={() => stepBy(step)}
         >
           <PlusIcon />
-        </button>
+        </Button>
       </div>
-      {hint && (
-        <p id={hintId} className="text-sm text-ink-3">
-          {hint}
-        </p>
-      )}
+      {hint && <FieldDescription id={hintId}>{hint}</FieldDescription>}
       <FieldError id={errorId}>{error}</FieldError>
-    </div>
+    </Field>
   )
 }

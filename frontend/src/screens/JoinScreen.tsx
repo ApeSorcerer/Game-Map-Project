@@ -1,6 +1,11 @@
 import { useEffect, useRef } from 'react';
 
-import { Alert, ArrowLeftIcon, Button, Panel, RoomCodeInput, TextField } from '../components/ui';
+import { AlertIcon, ArrowLeftIcon } from '../components/icons';
+import { RoomCodeInput } from '../components/RoomCodeInput';
+import { TextField } from '../components/TextField';
+import { Alert, AlertDescription } from '../components/ui/alert';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
 import type { GameSession } from '../useGameSession';
 
 type Props = Pick<
@@ -29,67 +34,70 @@ export default function JoinScreen({ name, setName, code, setCode, joinRoom, goH
         <p className="text-lg text-ink-2">Enter the 6-digit code from the host, or open the link they shared.</p>
       </div>
 
-      <Panel
-        as="form"
-        padding="lg"
-        className="gap-5"
-        onSubmit={event => {
-          event.preventDefault();
-          void joinRoom();
-        }}
-      >
-        <RoomCodeInput
-          ref={codeRef}
-          label="Room code"
-          value={code}
-          // codes are 6 digits; drop anything else people paste in
-          onChange={value => setCode(value.replace(/\D/g, '').slice(0, 6))}
-          inputMode="numeric"
-          autoComplete="off"
-          pattern="\d{6}"
-          placeholder="123456"
-          // straight to the code, unless a shared link already filled it in
-          autoFocus={code.length === 0}
-          // the username comes next; Enter only submits once it's filled in
-          enterKeyHint={name.trim() ? 'go' : 'next'}
-          onComplete={() => {
-            if (!name.trim()) nameRef.current?.focus();
+      <Card asChild size="lg" className="gap-5">
+        <form
+          onSubmit={event => {
+            event.preventDefault();
+            void joinRoom();
           }}
-          onKeyDown={event => {
-            if (event.key === 'Enter' && !name.trim()) {
-              event.preventDefault();
-              nameRef.current?.focus();
-            }
-          }}
-          required
-          error={codeError}
-        />
-        <TextField
-          ref={nameRef}
-          label="Username"
-          hint="Shown next to your dot on the map."
-          value={name}
-          onChange={e => setName(e.target.value)}
-          maxLength={24}
-          autoComplete="nickname"
-          autoCapitalize="words"
-          spellCheck={false}
-          enterKeyHint="go"
-          required
-          error={nameError}
-        />
+        >
+          <RoomCodeInput
+            ref={codeRef}
+            label="Room code"
+            value={code}
+            // codes are 6 digits; drop anything else people paste in
+            onChange={value => setCode(value.replace(/\D/g, '').slice(0, 6))}
+            autoComplete="off"
+            placeholder="123456"
+            // straight to the code, unless a shared link already filled it in
+            autoFocus={code.length === 0}
+            // the username comes next; Enter only submits once it's filled in
+            enterKeyHint={name.trim() ? 'go' : 'next'}
+            onComplete={() => {
+              if (!name.trim()) nameRef.current?.focus();
+            }}
+            onKeyDown={event => {
+              if (event.key === 'Enter' && !name.trim()) {
+                event.preventDefault();
+                nameRef.current?.focus();
+              }
+            }}
+            required
+            error={codeError}
+          />
+          <TextField
+            ref={nameRef}
+            label="Username"
+            hint="Shown next to your dot on the map."
+            value={name}
+            onChange={e => setName(e.target.value)}
+            maxLength={24}
+            autoComplete="nickname"
+            autoCapitalize="words"
+            spellCheck={false}
+            enterKeyHint="go"
+            required
+            error={nameError}
+          />
 
-        {error && !codeError && !nameError && <Alert tone="error">{error}</Alert>}
+          {error && !codeError && !nameError && (
+            <Alert variant="error">
+              <AlertIcon />
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
 
-        <div className="flex gap-2.5 pt-1">
-          <Button variant="ghost" size="lg" icon={<ArrowLeftIcon />} onClick={goHome} disabled={busy} className="-ml-2 px-4">
-            Back
-          </Button>
-          <Button type="submit" size="lg" className="flex-1" disabled={busy} loading={busy}>
-            {busy ? 'Joining…' : 'Join'}
-          </Button>
-        </div>
-      </Panel>
+          <div className="flex gap-2.5 pt-1">
+            <Button variant="ghost" size="lg" onClick={goHome} disabled={busy} className="-ml-2 px-4">
+              <ArrowLeftIcon />
+              Back
+            </Button>
+            <Button type="submit" size="lg" className="flex-1" disabled={busy} loading={busy}>
+              {busy ? 'Joining…' : 'Join'}
+            </Button>
+          </div>
+        </form>
+      </Card>
     </div>
   );
 }
