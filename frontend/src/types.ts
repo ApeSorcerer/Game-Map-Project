@@ -51,6 +51,7 @@ export type PlayerLocation = {
   lat: number;
   lng: number;
   accuracy: number;
+  approximate?: boolean;
   receivedAt: number;
 };
 
