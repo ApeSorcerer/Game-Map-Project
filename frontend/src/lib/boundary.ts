@@ -1,4 +1,5 @@
 import type { GameBoundary, GeoPoint } from '../types';
+import L from 'leaflet';
 
 const METERS_PER_DEGREE_LAT = 111320;
 export type PresetShape = 'SQUARE' | 'TRIANGLE' | 'CIRCLE';
@@ -41,5 +42,25 @@ export function offsetPoint(from: GeoPoint, northMeters: number, eastMeters: num
         lat: from.lat + northMeters / METERS_PER_DEGREE_LAT,
         lng: from.lng + eastMeters / metersPerDegreeLng,
     };
+}
+
+const BOUNDARY_STYLE: L.PathOptions = { color: '#a3238e', weight: 3, fillOpacity: 0.08 };
+
+// Clears layer and draws boundary on it, returns drawn shape or null.
+export function drawBoundary(layer: L.LayerGroup, boundary: GameBoundary | null) {
+    // the boundary gets its own layer, this clears last boundary
+    layer.clearLayers();
+    // returns if no boundary
+    if (!boundary) return null;
+
+    const shape = 
+        boundary.type === 'CIRCLE'
+        // Circle takes radius
+        ? L.circle([boundary.center.lat, boundary.center.lng], { ...BOUNDARY_STYLE, radius: boundary.radiusMeters })
+        // otherwise map points as pairs
+        : L.polygon(boundary.points.map(p => [p.lat, p.lng] as L.LatLngTuple), BOUNDARY_STYLE);
+
+    shape.addTo(layer);
+    return shape;
 }
 
