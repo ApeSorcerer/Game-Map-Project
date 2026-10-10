@@ -2,6 +2,7 @@ package com.softwareProject.game_map.websocket;
 
 import com.softwareProject.game_map.model.*;
 import com.softwareProject.game_map.service.LocationVisibilityService;
+import com.softwareProject.game_map.service.PowerupsService;
 import com.softwareProject.game_map.service.RoomManager;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.TextMessage;
@@ -21,13 +22,14 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private final LocationVisibilityService visibilityService;
     private static final double METERS_PER_DEGREE_LAT = 111320.0;
     private final TeamService teamService;
-
+    private final PowerupsService powerupsService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public GameWebSocketHandler(RoomManager roomManager,LocationVisibilityService visibilityService, TeamService teamService) {
+    public GameWebSocketHandler(RoomManager roomManager,LocationVisibilityService visibilityService, TeamService teamService,  PowerupsService powerupsService) {
         this.roomManager = roomManager;
         this.visibilityService = visibilityService;
         this.teamService = teamService;
+        this.powerupsService = powerupsService;
     }
 
 
@@ -186,6 +188,14 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     WebSocketMessage update = new WebSocketMessage("LOBBY_UPDATE", remaining);
                     broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(update)));
                 }
+                break;
+            }
+            case "USE_POWERUP": {
+                if (!room.isStarted()){
+                    return;
+                }
+                JsonNode powerupInfo = json.get("data");
+                powerupsService.attemptUsePowerup(senderId, roomCode, powerupInfo);
                 break;
             }
             default:

@@ -15,10 +15,16 @@ public class LocationVisibilityService {
                 return true;
             case TEAM_ONLY:
                 //team 0 is no team and set automatically. we dont want teamless player seeing eachother
+                if (viewer.isUavActive()){
+                    return true;
+                }
                 if (viewer.getTeamId()==target.getTeamId() && viewer.getTeamId()!=0){
                     return true;
                 }
             case NONE:
+                if (viewer.isUavActive()){
+                    return true;
+                }
                 return false;
             default:
                 return false;
