@@ -9,7 +9,7 @@ public class Player {
     String name;
     PlayerRole role;
     long teamId;
-    
+
     // ---- power up variables -------
     private Instant uavCooldownExpiresAt;
     private Instant uavExpiresAt;
@@ -43,8 +43,7 @@ public class Player {
 
     // ---- power up methods
     public synchronized boolean isUavReady() {
-        return uavCooldownExpiresAt == null
-                || !Instant.now().isBefore(uavCooldownExpiresAt);
+        return uavCooldownExpiresAt == null || !Instant.now().isBefore(uavCooldownExpiresAt);
     }
     public synchronized boolean isUavActive() {
         return isUavActive && uavExpiresAt != null && Instant.now().isBefore(uavExpiresAt);
@@ -60,7 +59,7 @@ public class Player {
         uavCooldownExpiresAt = uavExpiresAt.plusSeconds(cooldown);
 
         isUavActive = true;
-        return ++uavActivationId; //TODO Maybe change
+        return ++uavActivationId;
     }
     public synchronized boolean deactivateUav(long activationId) {
         if (!isUavActive || activationId != uavActivationId) {

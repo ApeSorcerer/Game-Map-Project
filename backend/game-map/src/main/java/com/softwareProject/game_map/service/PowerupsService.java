@@ -6,24 +6,31 @@ import com.softwareProject.game_map.model.Powerup;
 import com.softwareProject.game_map.model.Room;
 import jakarta.annotation.PreDestroy;
 import org.springframework.stereotype.Service;
+import org.springframework.web.socket.TextMessage;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 @Service
 public class PowerupsService {
-    private RoomManager roomManager;
-
+    private final RoomManager roomManager;
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(2);
+    private final WebSocketMessageService webSocketMessageService;
+    private final ObjectMapper objectMapper;
 
-    public PowerupsService(RoomManager roomManager) {
+    public PowerupsService(RoomManager roomManager,  WebSocketMessageService webSocketMessageService,  ObjectMapper objectMapper) {
         this.roomManager = roomManager;
+        this.webSocketMessageService = webSocketMessageService;
+        this.objectMapper = objectMapper;
     }
 
     public void attemptUsePowerup(long playerId, String roomCode, JsonNode data) {
-        Room room = roomManager.rooms.get(roomCode);
+        Room room = roomManager.getRoom(roomCode);
 
         if (room == null) {
             throw new IllegalArgumentException("Room not found");
@@ -46,20 +53,22 @@ public class PowerupsService {
             throw new IllegalArgumentException("Invalid powerup type");
         }
 
-        if (settings.getAllowedPowerups().get(powerup).equals(false)) {
+        if (!Boolean.TRUE.equals(settings.getAllowedPowerups().get(powerup))) {
             throw new IllegalArgumentException("This power up is not allowed in this game");
         }
+
         Player player = room.getPlayer(playerId);
+
         if (player == null) {
             throw new IllegalArgumentException("Player not found");
         }
 
         switch (powerup) {
-            case UAV -> activateUavForPlayer(player, settings);
+            case UAV -> activateUavForPlayer(player, roomCode, settings);
         }
     }
 
-    private void activateUavForPlayer(Player player, GameSettings settings) {
+    private void activateUavForPlayer(Player player, String roomCode, GameSettings settings) {
         int activationId = player.useUav(settings.getUAV_duration_seconds(), settings.getUAV_cooldown_seconds());
 
         if (activationId == -1) {
@@ -76,13 +85,35 @@ public class PowerupsService {
                         // TODO Send UAV_ENDED over WebSocket to the player
                         //  who activated this uav. Figure out a way to revoke
                         //  visibility of 'stale' locations as soon as uav ends.
+                        Map<String, Object> response = new HashMap<>();
+                        response.put("type", "POWERUP_ENDED");
+                        response.put("powerUpType", Powerup.UAV.name());
+                        response.put("cooldown", settings.getUAV_cooldown_seconds());
+
+                        try {
+                            String json = objectMapper.writeValueAsString(response);
+                            webSocketMessageService.sendToPlayer(roomCode, player.getId(), new TextMessage(json));
+                        } catch (Exception e) {
+                            throw new RuntimeException("Failed to send POWERUP_ENDED to player", e);
+                        }
                     }
                 },
                 duration,
                 TimeUnit.SECONDS
         );
 
-        // TODO Send UAV_ACTIVATED to the requesting player
+        Map<String, Object> response = new HashMap<>();
+        response.put("type", "POWERUP_RESULT");
+        response.put("success", true);
+        response.put("powerUpType", Powerup.UAV.name());
+        response.put("durationSeconds", duration);
+
+        try {
+            String json = objectMapper.writeValueAsString(response);
+            webSocketMessageService.sendToPlayer(roomCode, player.getId(), new TextMessage(json));
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to send POWERUP_RESULT to player", e);
+        }
     }
     @PreDestroy
     public void shutdownScheduler() {

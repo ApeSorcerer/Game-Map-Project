@@ -12,17 +12,18 @@ public class LocationVisibilityService {
             case EXACT:
                 return true;
             case VICINITY:
+                //TODO uav should maybe give exact location instead ofvicinity
                 return true;
             case TEAM_ONLY:
                 //team 0 is no team and set automatically. we dont want teamless player seeing eachother
-                if (viewer.isUavActive()){
+                if (viewer.isUavActive() && viewer.getId() != target.getId()){
                     return true;
                 }
                 if (viewer.getTeamId()==target.getTeamId() && viewer.getTeamId()!=0){
                     return true;
                 }
             case NONE:
-                if (viewer.isUavActive()){
+                if (viewer.isUavActive() && viewer.getId() != target.getId()){
                     return true;
                 }
                 return false;

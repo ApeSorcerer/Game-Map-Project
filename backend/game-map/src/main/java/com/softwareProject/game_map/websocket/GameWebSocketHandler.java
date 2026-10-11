@@ -1,9 +1,7 @@
 package com.softwareProject.game_map.websocket;
 
 import com.softwareProject.game_map.model.*;
-import com.softwareProject.game_map.service.LocationVisibilityService;
-import com.softwareProject.game_map.service.PowerupsService;
-import com.softwareProject.game_map.service.RoomManager;
+import com.softwareProject.game_map.service.*;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -12,7 +10,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import java.util.HashMap;
 import java.util.Map;
-import com.softwareProject.game_map.service.TeamService;
+
 import com.softwareProject.game_map.model.WebSocketMessage;
 
 
@@ -24,12 +22,15 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private final TeamService teamService;
     private final PowerupsService powerupsService;
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final WebSocketMessageService webSocketMessageService;
 
-    public GameWebSocketHandler(RoomManager roomManager,LocationVisibilityService visibilityService, TeamService teamService,  PowerupsService powerupsService) {
+    public GameWebSocketHandler(RoomManager roomManager,LocationVisibilityService visibilityService, TeamService teamService,
+                                PowerupsService powerupsService, WebSocketMessageService webSocketMessageService) {
         this.roomManager = roomManager;
         this.visibilityService = visibilityService;
         this.teamService = teamService;
         this.powerupsService = powerupsService;
+        this.webSocketMessageService = webSocketMessageService;
     }
 
 
@@ -116,7 +117,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                             Map<String, Object> response = new HashMap<>();
                             response.put("type", "PLAYER_LOCATION");
                             response.put("data", data);
-                            sendToPlayer(roomCode, viewer.getId(), new TextMessage(objectMapper.writeValueAsString(response)));
+                            webSocketMessageService.sendToPlayer(roomCode, viewer.getId(), new TextMessage(objectMapper.writeValueAsString(response)));
                         } else { //vicinity visibility selected
 
                            PlayerLocationData approximate = approximateLocation(data, room.getSettings().getLocationAccuracy());
@@ -127,7 +128,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
                             String responseJson = objectMapper.writeValueAsString(response);
 
-                            sendToPlayer(
+                            webSocketMessageService.sendToPlayer(
                                     roomCode,
                                     viewer.getId(),
                                     new TextMessage(responseJson)
@@ -150,7 +151,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 // Notifying players of room state changes
                 WebSocketMessage lobbyUpdate = new WebSocketMessage("LOBBY_UPDATE", room);
                 String lobbyJson = objectMapper.writeValueAsString(lobbyUpdate);
-                broadcastToRoom(roomCode, new TextMessage(lobbyJson)); // send to players
+                webSocketMessageService.broadcastToRoom(roomCode, new TextMessage(lobbyJson)); // send to players
                 break;
             }
             case "JOIN_TEAM":
@@ -165,7 +166,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
                 WebSocketMessage lobbyUpdate = new WebSocketMessage("LOBBY_UPDATE",room); // notify players
                 String lobbyJson = objectMapper.writeValueAsString(lobbyUpdate);
-                broadcastToRoom(roomCode, new TextMessage(lobbyJson)); // broadcast to all connections
+                webSocketMessageService.broadcastToRoom(roomCode, new TextMessage(lobbyJson)); // broadcast to all connections
                 break;
             case "GAME_START": {
                 if (room.getHost().getId() != senderId) break;
@@ -174,7 +175,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 started.put("type", "GAME_START");
                 started.put("from", senderId);
                 started.put("settings", room.getSettings());
-                broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(started)));
+                webSocketMessageService.broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(started)));
                 break;
             }
             case "PLAYER_LEFT": {
@@ -182,24 +183,44 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 Map<String, Object> left = new HashMap<>();
                 left.put("type", "PLAYER_LEFT");
                 left.put("playerId", senderId);
-                broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(left)));
+                webSocketMessageService.broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(left)));
                 Room remaining = roomManager.getRoom(roomCode);
                 if (remaining != null) {
                     WebSocketMessage update = new WebSocketMessage("LOBBY_UPDATE", remaining);
-                    broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(update)));
+                    webSocketMessageService.broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(update)));
                 }
                 break;
             }
             case "USE_POWERUP": {
                 if (!room.isStarted()){
+                    Map<String, Object> response = new HashMap<>();
+                    response.put("type", "POWERUP_RESULT");
+                    response.put("success", false);
+                    try {
+                        webSocketMessageService.sendToPlayer(roomCode, senderId, new TextMessage(objectMapper.writeValueAsString(response)));
+                    } catch (Exception e) {
+                        throw new IllegalStateException("Game has not started yet", e);
+                    }
                     return;
                 }
                 JsonNode powerupInfo = json.get("data");
-                powerupsService.attemptUsePowerup(senderId, roomCode, powerupInfo);
+                try {
+                    powerupsService.attemptUsePowerup(senderId, roomCode, powerupInfo);
+                } catch (IllegalArgumentException | IllegalStateException e) {
+                    Map<String, Object> response = new HashMap<>();
+                    response.put("type", "POWERUP_RESULT");
+                    response.put("success", false);
+                    response.put("message", e.getMessage());
+                    webSocketMessageService.sendToPlayer(
+                            roomCode,
+                            senderId,
+                            new TextMessage(objectMapper.writeValueAsString(response))
+                    );
+                }
                 break;
             }
             default:
-                broadcastToRoom(roomCode, message);
+                webSocketMessageService.broadcastToRoom(roomCode, message);
                 break;
         }
     }
@@ -241,36 +262,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             room.getSessionsToPlayerSessions().remove(session);
         }
     }
-
-    public void broadcastToRoom(String roomCode, TextMessage message) throws Exception {
-
-        Room room = roomManager.getRoom(roomCode);
-        if (room == null) return;
-
-        for (PlayerSession client : room.getSessions().values()) {
-            if (client.getSession().isOpen()) {
-                client.getSession().sendMessage(message);
-            }
-        }
-    }
-    public void sendToPlayer(String roomCode, long playerId, TextMessage message) throws Exception {
-        Room room = roomManager.getRoom(roomCode);
-
-        if (room == null) return;
-
-        PlayerSession client = room.getSessions().get(playerId);
-
-        if (client != null && client.getSession().isOpen()) {
-            sendMessage(client, message);
-        }
-    }
-    private void sendMessage(PlayerSession client, TextMessage message) throws Exception {
-        synchronized (client.getSession()) {
-            if (client.getSession().isOpen()) {
-                client.getSession().sendMessage(message);
-            }
-        }
-    }
+    
     private PlayerLocationData approximateLocation(PlayerLocationData original, double radiusMeters) {
 
         PlayerLocationData approximate = new PlayerLocationData();

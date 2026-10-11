@@ -19,7 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class RoomManager {
     private static final SecureRandom secureRandom = new SecureRandom();
 
-    Map<String, Room> rooms; //key to value pairs, java version of dict. String is room code
+    private Map<String, Room> rooms; //key to value pairs, java version of dict. String is room code
 
     public RoomManager() {
         rooms = new ConcurrentHashMap<>();;
