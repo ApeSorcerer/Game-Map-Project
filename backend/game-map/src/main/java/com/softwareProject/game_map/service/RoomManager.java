@@ -1,16 +1,14 @@
 package com.softwareProject.game_map.service;
 // Manager is for room logic
 
-import com.softwareProject.game_map.model.GameSettings;
-import com.softwareProject.game_map.model.Player;
-import com.softwareProject.game_map.model.Room;
+import com.softwareProject.game_map.model.*;
 import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import com.softwareProject.game_map.model.LocationVisibility;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -19,13 +17,13 @@ import org.springframework.web.server.ResponseStatusException;
 public class RoomManager {
     private static final SecureRandom secureRandom = new SecureRandom();
 
-    private Map<String, Room> rooms; //key to value pairs, java version of dict. String is room code
+    Map<RoomCode, Room> rooms; //key to value pairs, java version of dict. String is room code
 
     public RoomManager() {
         rooms = new ConcurrentHashMap<>();;
     }
     public Room createRoom(Player host){
-        String thisCode = generateRoomCode();
+        RoomCode thisCode = generateRoomCode();
         Room thisRoom = new Room(host, thisCode);
 
         rooms.put(thisCode, thisRoom);
@@ -66,6 +64,8 @@ public class RoomManager {
             throw new IllegalArgumentException("Player limit must be from " + GameSettings.MIN_PLAYERS+ " to " + GameSettings.MAX_PLAYERS);
         }
         if (settings.getLocationVisibility() == null) throw new IllegalArgumentException("Location visibility is required.");
+        if (settings.getTeamSize() < 0 || settings.getTeamSize() > GameSettings.MAX_PLAYERS) throw new IllegalArgumentException("Team size must be from 0 to " + GameSettings.MAX_PLAYERS + ".");
+        if (settings.getUAV_cooldown_seconds() < 0 || settings.getUAV_duration_seconds() < 1 || settings.getUAV_radius_meters() < 1) throw new IllegalArgumentException("UAV settings must use positive duration and radius, and a non-negative cooldown.");
         if (settings.getLocationVisibility() == LocationVisibility.VICINITY
                 && (!Double.isFinite(settings.getLocationAccuracy())
                 || settings.getLocationAccuracy() < GameSettings.MIN_LOCATION_ACCURACY
@@ -89,7 +89,7 @@ public class RoomManager {
         else synchronized (room) { room.removePlayer(playerId); }
     }
     //will generate a random 6 digit code, cryptographically secure, and will regenerate if code is already used
-    private String generateRoomCode(){
+    private RoomCode generateRoomCode(){
 
         String stringified;
         do{
@@ -97,7 +97,8 @@ public class RoomManager {
             stringified = String.valueOf(number);
         } while(rooms.containsKey(stringified));
 
-        return stringified;
+        RoomCode roomCode = new RoomCode(stringified);
+        return roomCode;
     }
 
 }

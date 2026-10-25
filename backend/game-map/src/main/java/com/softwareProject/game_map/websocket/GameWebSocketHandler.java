@@ -162,6 +162,10 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 if (targetPlayerId != senderId && room.getHost().getId() != senderId) {
                     throw new IllegalArgumentException("Only the host can assign other players.");
                 }
+                if (targetPlayerId == senderId && room.getHost().getId() != senderId
+                        && (room.getSettings() == null || !room.getSettings().isPlayersChooseTeams())) {
+                    throw new IllegalArgumentException("Players cannot choose their own teams in this game.");
+                }
                 teamService.assignPlayer(room, targetPlayerId, teamId);
 
                 WebSocketMessage lobbyUpdate = new WebSocketMessage("LOBBY_UPDATE",room); // notify players

@@ -18,9 +18,13 @@ import { playerColors } from '../lib/playerColor';
 import { cn } from '../lib/utils';
 import { roomLink } from '../session';
 import {
+  LOCATION_ACCURACY_MAX,
+  LOCATION_ACCURACY_MIN,
   PLAYER_LIMIT_MAX,
   PLAYER_LIMIT_MIN,
   VISIBILITY_LABELS,
+  POWERUP_LABELS,
+  type Powerup,
   type GameSettings,
   type LocationVisibility,
 } from '../types';
@@ -113,21 +117,15 @@ export default function LobbyScreen(props: Props) {
           </section>
         </Card>
 
-        {isHost && (
-            <TeamsPanel
-                room={room}
-                busy={busy}
-                onCreate={props.createTeam}
-                onAssign={props.assignTeam}
-            />
-        )}
+        <TeamsPanel room={room} me={me} busy={busy} isHost={isHost} playersChooseTeams={settings.playersChooseTeams}
+          onCreate={props.createTeam} onAssign={props.assignTeam} />
       </div>
 
       <div className="flex flex-col gap-4 md:gap-6">
         {isHost ? (
           // remount the form whenever the saved settings change so it never shows stale values
           <SettingsForm
-            key={`${settings.locationVisibility}-${settings.playerLimit}`}
+            key={JSON.stringify(settings)}
             initial={settings}
             // the backend has no settings (and enforces no limit) until the host saves once
             saved={room.settings !== null}
@@ -147,9 +145,18 @@ export default function LobbyScreen(props: Props) {
               </CardHeader>
               <dl className="flex flex-col gap-2">
                 <Setting term="Location visibility">{VISIBILITY_LABELS[settings.locationVisibility]}</Setting>
+                {settings.locationVisibility === 'VICINITY' && (
+                  <Setting term="Approximate location radius"><span className="font-mono tabular-nums">{settings.locationAccuracy} m</span></Setting>
+                )}
                 <Setting term="Player limit">
                   <span className="font-mono tabular-nums">{settings.playerLimit}</span>
                 </Setting>
+                <Setting term="Team selection">{settings.playersChooseTeams ? 'Players choose their own teams' : 'Host assigns teams'}</Setting>
+                <Setting term="Team size">{settings.teamSize > 0 ? `${settings.teamSize} players per team` : 'No team size limit'}</Setting>
+                <Setting term="Midgame joining">{settings.letPlayersJoinMidgame ? 'Allowed' : 'Closed'}</Setting>
+                <Setting term="Powerups">{settings.allowPowerups ? 'Enabled' : 'Disabled'}</Setting>
+                {settings.allowPowerups && <Setting term="Allowed powerups">{Object.entries(settings.allowedPowerups).filter(([, enabled]) => enabled).map(([powerup]) => POWERUP_LABELS[powerup as Powerup]).join(', ') || 'None'}</Setting>}
+                {settings.allowPowerups && settings.allowedPowerups.UAV && <Setting term="UAV duration / cooldown / radius">{settings.UAV_duration_seconds}s / {settings.UAV_cooldown_seconds}s / {settings.UAV_radius_meters}m</Setting>}
               </dl>
             </section>
           </Card>
@@ -187,9 +194,12 @@ export default function LobbyScreen(props: Props) {
   );
 }
 
-function TeamsPanel({ room, busy, onCreate, onAssign }: {
+function TeamsPanel({ room, me, busy, isHost, playersChooseTeams, onCreate, onAssign }: {
   room: NonNullable<GameSession['room']>;
+  me: NonNullable<GameSession['me']>;
   busy: boolean;
+  isHost: boolean;
+  playersChooseTeams: boolean;
   onCreate: (name: string) => void;
   onAssign: (playerId: number, teamId: number) => void;
 }) {
@@ -199,10 +209,10 @@ function TeamsPanel({ room, busy, onCreate, onAssign }: {
       <Card asChild>
         <section>
             <CardHeader>
-              <CardEyebrow>Host</CardEyebrow>
+              <CardEyebrow>{isHost ? 'Host' : 'Team selection'}</CardEyebrow>
               <CardTitle>Teams</CardTitle>
             </CardHeader>
-        <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={event => {
+        {isHost && <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={event => {
           event.preventDefault();
           const trimmed = name.trim();
           if (!trimmed) return;
@@ -211,9 +221,9 @@ function TeamsPanel({ room, busy, onCreate, onAssign }: {
         }}>
           <TextField label="Team name" value={name} onChange={event => setName(event.target.value)} maxLength={24} disabled={busy} />
           <Button type="submit" variant="secondary" disabled={busy || !name.trim()}>Create team</Button>
-        </form>
+        </form>}
         {teams.length === 0 ? (
-          <p className="text-sm text-ink-3">Create a team, then assign players below.</p>
+          <p className="text-sm text-ink-3">{isHost ? 'Create a team, then assign players below.' : 'The host has not created any teams yet.'}</p>
         ) : (
           <>
             <ul className="flex flex-col divide-y divide-rule">
@@ -221,7 +231,7 @@ function TeamsPanel({ room, busy, onCreate, onAssign }: {
                 <span className="font-bold text-ink">{team.name}</span><Badge>{room.players.filter(player => player.teamId === team.id).length} players</Badge>
               </li>)}
             </ul>
-            <div className="flex flex-col gap-3">
+            {isHost && <div className="flex flex-col gap-3">
               {room.players.map(player => (
                 <label key={player.id} className="grid grid-cols-[minmax(0,1fr)_minmax(8rem,1fr)] items-center gap-3 text-sm font-bold text-ink-2">
                   <span className="truncate">{player.name}{player.id === room.host.id ? ' (host)' : ''}</span>
@@ -237,7 +247,15 @@ function TeamsPanel({ room, busy, onCreate, onAssign }: {
                   </select>
                 </label>
               ))}
-            </div>
+            </div>}
+            {!isHost && playersChooseTeams && <div className="flex flex-wrap gap-2">
+              {teams.map(team => {
+                const selected = room.players.find(player => player.id === me.id)?.teamId === team.id;
+                return <Button key={team.id} variant={selected ? 'secondary' : 'default'} disabled={busy || selected}
+                  onClick={() => onAssign(me.id, team.id)}>{selected ? `Joined ${team.name}` : `Join ${team.name}`}</Button>;
+              })}
+            </div>}
+            {!isHost && !playersChooseTeams && <p className="text-sm text-ink-3">The host will assign teams.</p>}
           </>
         )}
         </section>
@@ -294,7 +312,26 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
   const [visibility, setVisibility] = useState<LocationVisibility>(initial.locationVisibility);
   // kept as text so the field can be cleared while typing
   const [limit, setLimit] = useState(String(initial.playerLimit));
-  const changed = visibility !== initial.locationVisibility || Number(limit) !== initial.playerLimit;
+  const [locationAccuracy, setLocationAccuracy] = useState(String(initial.locationAccuracy));
+  const [playersChooseTeams, setPlayersChooseTeams] = useState(initial.playersChooseTeams);
+  const [teamSize, setTeamSize] = useState(String(initial.teamSize));
+  const [letPlayersJoinMidgame, setLetPlayersJoinMidgame] = useState(initial.letPlayersJoinMidgame);
+  const [allowPowerups, setAllowPowerups] = useState(initial.allowPowerups);
+  const [allowedPowerups, setAllowedPowerups] = useState(initial.allowedPowerups);
+  const [uavCooldown, setUavCooldown] = useState(String(initial.UAV_cooldown_seconds));
+  const [uavDuration, setUavDuration] = useState(String(initial.UAV_duration_seconds));
+  const [uavRadius, setUavRadius] = useState(String(initial.UAV_radius_meters));
+  const changed = visibility !== initial.locationVisibility
+    || Number(limit) !== initial.playerLimit
+    || Number(locationAccuracy) !== initial.locationAccuracy
+    || playersChooseTeams !== initial.playersChooseTeams
+    || Number(teamSize) !== initial.teamSize
+    || letPlayersJoinMidgame !== initial.letPlayersJoinMidgame
+    || allowPowerups !== initial.allowPowerups
+    || Object.keys(allowedPowerups).some(key => allowedPowerups[key as Powerup] !== initial.allowedPowerups[key as Powerup])
+    || Number(uavCooldown) !== initial.UAV_cooldown_seconds
+    || Number(uavDuration) !== initial.UAV_duration_seconds
+    || Number(uavRadius) !== initial.UAV_radius_meters;
   // unsaved defaults can be saved too, but they don't hold up starting the game
   const dirty = !saved || changed;
 
@@ -306,12 +343,24 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
   const minLimit = PLAYER_LIMIT_MIN;
 
   return (
-    <Card asChild className="gap-5">
+    <Card asChild className="max-h-[min(75dvh,48rem)] gap-5 overflow-y-auto overscroll-contain">
       <form
         aria-labelledby={titleId}
         onSubmit={event => {
           event.preventDefault();
-          void onSave({ locationVisibility: visibility, playerLimit: Number(limit) });
+          void onSave({
+            locationVisibility: visibility,
+            playerLimit: Number(limit),
+            locationAccuracy: Number(locationAccuracy),
+            playersChooseTeams,
+            teamSize: Number(teamSize),
+            letPlayersJoinMidgame,
+            allowPowerups,
+            allowedPowerups,
+            UAV_cooldown_seconds: Number(uavCooldown),
+            UAV_duration_seconds: Number(uavDuration),
+            UAV_radius_meters: Number(uavRadius),
+          });
         }}
       >
         <CardHeader>
@@ -329,6 +378,19 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
           onValueChange={value => setVisibility(value as LocationVisibility)}
           options={Object.entries(VISIBILITY_LABELS).map(([value, label]) => ({ value, label }))}
         />
+        {visibility === 'VICINITY' && (
+          <NumberStepper
+            label="Approximate location radius"
+            hint={`${LOCATION_ACCURACY_MIN} to ${LOCATION_ACCURACY_MAX} metres. Larger values show a less precise area.`}
+            min={LOCATION_ACCURACY_MIN}
+            max={LOCATION_ACCURACY_MAX}
+            step={10}
+            value={locationAccuracy}
+            onChange={setLocationAccuracy}
+            disabled={busy}
+            required
+          />
+        )}
         <NumberStepper
           label="Player limit"
           hint={`${minLimit} to ${PLAYER_LIMIT_MAX} players.`}
@@ -337,6 +399,49 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
           step={1}
           value={limit}
           onChange={setLimit}
+          disabled={busy}
+          required
+        />
+        <SelectField label="Midgame joining" hint="Allow players to enter after the game starts."
+          value={letPlayersJoinMidgame ? 'allowed' : 'closed'} disabled={busy}
+          onValueChange={value => setLetPlayersJoinMidgame(value === 'allowed')}
+          options={[{ value: 'closed', label: 'Closed' }, { value: 'allowed', label: 'Allowed' }]} />
+        <SelectField label="Powerups" hint="Enable powerups for this game."
+          value={allowPowerups ? 'enabled' : 'disabled'} disabled={busy}
+          onValueChange={value => setAllowPowerups(value === 'enabled')}
+          options={[{ value: 'disabled', label: 'Disabled' }, { value: 'enabled', label: 'Enabled' }]} />
+        {allowPowerups && <fieldset className="flex flex-col gap-2 rounded-control border border-rule p-3">
+          <legend className="px-1 font-bold text-ink">Allowed powerups</legend>
+          {(Object.keys(POWERUP_LABELS) as Powerup[]).map(powerup => <label key={powerup} className="flex min-h-9 items-center gap-2 text-ink-2">
+            <input type="checkbox" checked={Boolean(allowedPowerups[powerup])} disabled={busy}
+              onChange={event => setAllowedPowerups(prev => ({ ...prev, [powerup]: event.target.checked }))} />
+            {POWERUP_LABELS[powerup]}
+          </label>)}
+        </fieldset>}
+        {allowPowerups && allowedPowerups.UAV && <>
+          <NumberStepper label="UAV duration" hint="How long the UAV stays active, in seconds." min={1} max={3600} step={5} value={uavDuration} onChange={setUavDuration} disabled={busy} required />
+          <NumberStepper label="UAV cooldown" hint="Seconds before the UAV can be used again." min={0} max={86400} step={30} value={uavCooldown} onChange={setUavCooldown} disabled={busy} required />
+          <NumberStepper label="UAV radius" hint="Search radius in metres." min={1} max={100000} step={50} value={uavRadius} onChange={setUavRadius} disabled={busy} required />
+        </>}
+        <SelectField
+          label="Team selection"
+          hint="Choose whether players can pick their own team or the host assigns everyone."
+          value={playersChooseTeams ? 'players' : 'host'}
+          disabled={busy}
+          onValueChange={value => setPlayersChooseTeams(value === 'players')}
+          options={[
+            { value: 'host', label: 'Host assigns teams' },
+            { value: 'players', label: 'Players choose their team' },
+          ]}
+        />
+        <NumberStepper
+          label="Team size"
+          hint={`0 means no size limit. Otherwise, choose 1 to ${PLAYER_LIMIT_MAX} players per team.`}
+          min={0}
+          max={PLAYER_LIMIT_MAX}
+          step={1}
+          value={teamSize}
+          onChange={setTeamSize}
           disabled={busy}
           required
         />

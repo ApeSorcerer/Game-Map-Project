@@ -8,10 +8,10 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class Room {
-    GameSettings settings;
-    ArrayList<Player> players;
+    private GameSettings settings;
+    private ArrayList<Player> players;
     private Player host;
-    String roomCode;
+    private RoomCode roomCode;
     private boolean started;
 
     @JsonIgnore
@@ -21,7 +21,7 @@ public class Room {
 
     private Map<Long, Team> teams = new ConcurrentHashMap<>();
 
-    public Room(Player host, String roomCode){
+    public Room(Player host, RoomCode roomCode){
         validatePlayer(host);
         players = new ArrayList<>();
         this.host = host;
@@ -56,6 +56,7 @@ public class Room {
             return;
         }
         validatePlayer(player);
+        if (started && (settings == null || !settings.isLetPlayersJoinMidgame())) throw new IllegalStateException("Players cannot join after the game has started.");
         String normalizedName = player.getName().trim();
 
         if (players.stream().anyMatch(p -> p.getName().trim().equalsIgnoreCase(normalizedName))) {
@@ -79,7 +80,7 @@ public class Room {
     public GameSettings getSettings(){
         return settings;
     }
-    public String getRoomCode(){
+    public RoomCode getRoomCode(){
         return roomCode;
     }
     public Player getHost(){

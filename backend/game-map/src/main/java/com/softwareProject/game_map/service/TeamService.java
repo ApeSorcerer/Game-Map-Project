@@ -20,16 +20,15 @@ public class TeamService {
     // A player is accessed through room and assigned Team ID
     public void assignPlayer(Room room, long playerId, long teamId){
         Player player = room.getPlayer(playerId);
-
-        //DEBUG ---
-        System.out.println("Assigning player " + player.getName() + " to team " + room.getTeams().get(teamId).getName());
-        // -------
         if (player == null){
             throw new IllegalArgumentException("Player not found.");
         }
         if (!room.getTeams().containsKey(teamId)){
             throw new IllegalArgumentException("Team not found");
         }
+        int teamSizeLimit = room.getSettings() == null ? 0 : room.getSettings().getTeamSize();
+        long currentSize = room.getPlayers().stream().filter(member -> member.getTeamId() == teamId).count();
+        if (player.getTeamId() != teamId && teamSizeLimit > 0 && currentSize >= teamSizeLimit) throw new IllegalStateException("That team is full.");
         player.setTeamId(teamId);
     }
     // Removing player from team
