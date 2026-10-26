@@ -80,8 +80,8 @@ public class Room {
     public GameSettings getSettings(){
         return settings;
     }
-    public RoomCode getRoomCode(){
-        return roomCode;
+    public String getRoomCode(){
+        return roomCode.getCode();
     }
     public Player getHost(){
         return host;

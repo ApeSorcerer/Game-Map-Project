@@ -17,7 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class RoomManager {
     private static final SecureRandom secureRandom = new SecureRandom();
 
-    Map<RoomCode, Room> rooms; //key to value pairs, java version of dict. String is room code
+    Map<RoomCode, Room> rooms; // RoomCode value to room
 
     public RoomManager() {
         rooms = new ConcurrentHashMap<>();;
@@ -31,7 +31,11 @@ public class RoomManager {
     }
 
     public Room getRoom(String roomCode){
-        return rooms.get(roomCode);
+        try {
+            return rooms.get(new RoomCode(roomCode));
+        } catch (IllegalArgumentException invalidCode) {
+            return null;
+        }
         //TODO invalid code error protection, this is just prototype so it doesnt matter for now
     }
 
@@ -44,7 +48,7 @@ public class RoomManager {
         return room;
     }
     public Room updateSettings(String roomCode, long playerId, GameSettings settings){
-        Room room = rooms.get(roomCode);
+        Room room = getRoom(roomCode);
         if (room == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Room not found.");
         }
@@ -85,7 +89,7 @@ public class RoomManager {
     public void leaveRoom(String roomCode, long playerId) {
         Room room = getRoom(roomCode);
         if (room == null) return;
-        if (room.getHost().getId() == playerId) rooms.remove(roomCode, room);
+        if (room.getHost().getId() == playerId) rooms.remove(new RoomCode(roomCode), room);
         else synchronized (room) { room.removePlayer(playerId); }
     }
     //will generate a random 6 digit code, cryptographically secure, and will regenerate if code is already used
@@ -95,7 +99,7 @@ public class RoomManager {
         do{
             int number = secureRandom.nextInt(900000) + 100000;
             stringified = String.valueOf(number);
-        } while(rooms.containsKey(stringified));
+        } while(rooms.containsKey(new RoomCode(stringified)));
 
         RoomCode roomCode = new RoomCode(stringified);
         return roomCode;
