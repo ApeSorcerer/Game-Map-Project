@@ -52,39 +52,15 @@ public class RoomManager {
         if (room == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Room not found.");
         }
-        if (room.getHost().getId() != playerId) throw new IllegalArgumentException("Only the host can change settings.");
-        if (room.isStarted()) throw new IllegalStateException("Settings cannot be changed after the game starts.");
-        validateSettings(settings);
-        synchronized (room) {
-            if (settings.getPlayerLimit() < room.getPlayers().size()) throw new IllegalArgumentException("Player limit cannot be lower than the current player count.");
-            room.applySettings(settings);
-        }
-
+        room.updateSettings(playerId,settings);
         return room;
-    }
-    public void validateSettings(GameSettings settings) {
-        if (settings == null) throw new IllegalArgumentException("Settings are required.");
-        if (settings.getPlayerLimit() < GameSettings.MIN_PLAYERS || settings.getPlayerLimit() > GameSettings.MAX_PLAYERS){
-            throw new IllegalArgumentException("Player limit must be from " + GameSettings.MIN_PLAYERS+ " to " + GameSettings.MAX_PLAYERS);
-        }
-        if (settings.getLocationVisibility() == null) throw new IllegalArgumentException("Location visibility is required.");
-        if (settings.getTeamSize() < 0 || settings.getTeamSize() > GameSettings.MAX_PLAYERS) throw new IllegalArgumentException("Team size must be from 0 to " + GameSettings.MAX_PLAYERS + ".");
-        if (settings.getUAV_cooldown_seconds() < 0 || settings.getUAV_duration_seconds() < 1 || settings.getUAV_radius_meters() < 1) throw new IllegalArgumentException("UAV settings must use positive duration and radius, and a non-negative cooldown.");
-        if (settings.getLocationVisibility() == LocationVisibility.VICINITY
-                && (!Double.isFinite(settings.getLocationAccuracy())
-                || settings.getLocationAccuracy() < GameSettings.MIN_LOCATION_ACCURACY
-                || settings.getLocationAccuracy() > GameSettings.MAX_LOCATION_ACCURACY)){
-
-            throw new IllegalArgumentException("Vicinity accuracy must be from " + GameSettings.MIN_LOCATION_ACCURACY
-                    +" to " + GameSettings.MAX_LOCATION_ACCURACY + "metres.");
-        }
     }
     public void startGame(String roomCode, long playerId) {
         Room room = getRoom(roomCode);
-        if (room == null) throw new IllegalArgumentException("Room not found.");
-        if (room.getHost().getId() != playerId) throw new IllegalArgumentException("Only the host can start the game.");
-        if (room.getSettings() == null) throw new IllegalStateException("The host must save settings before starting the game.");
-        synchronized (room) { room.setStarted(true); }
+        if (room == null){
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Room not found");
+        }
+        room.startGame(playerId);
     }
     public void leaveRoom(String roomCode, long playerId) {
         Room room = getRoom(roomCode);

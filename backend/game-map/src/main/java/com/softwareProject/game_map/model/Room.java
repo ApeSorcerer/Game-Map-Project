@@ -3,13 +3,15 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import org.springframework.web.socket.WebSocketSession;
 
 
+
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class Room {
     private GameSettings settings;
-    private ArrayList<Player> players;
+    private final List<Player> players;
     private Player host;
     private RoomCode roomCode;
     private boolean started;
@@ -38,24 +40,88 @@ public class Room {
         return sessionsToPlayerSessions;
     }
     public Map<Long, Team> getTeams(){
-        return teams;
+        return Map.copyOf(teams);
     }
-    public void applySettings(GameSettings settings){
-        this.settings = settings;
+    public synchronized Team createTeam(String name) {
+        if (name == null || name.trim().isBlank()) {
+            throw new IllegalArgumentException("Team name is required");
+        }
+        boolean duplicateName = teams.values().stream().anyMatch(team -> team.getName().equalsIgnoreCase(name.trim()));
+        if (duplicateName) {
+            throw new IllegalArgumentException("A team with this name already exists");
+        }
+        long teamId = teams.keySet().stream().mapToLong(Long::longValue).max().orElse(0) + 1;
+        Team team = new Team(teamId, name);
+        teams.put(teamId, team);
+        return team;
+    }
+    public synchronized void assignPlayerToTeam(long playerId, long teamId){
+        Player player = getPlayer(playerId);
+
+        if (player == null){
+            throw new IllegalArgumentException("Player not found");
+        }
+        if (!teams.containsKey(teamId)){
+            throw new IllegalArgumentException("Team not found");
+        }
+        int teamSizeLimit = settings == null ? 0: settings.getTeamSize();
+        long currentSize = players.stream().filter(member -> member.getTeamId() == teamId).count();
+        if (player.getTeamId() != teamId && teamSizeLimit > 0 && currentSize >= teamSizeLimit){
+            throw new IllegalArgumentException("That team is full");
+        }
+        player.assignToTeam(teamId);
+    }
+    public synchronized void removePlayerFromTeam(long playerId){
+        Player player = getPlayer(playerId);
+        if (player == null){
+            throw new IllegalArgumentException("Player not found");
+        }
+        player.assignToTeam(0);
+    }
+    public synchronized void updateSettings(long playerId, GameSettings settings){
+        if (host.getId() != playerId){
+            throw new IllegalArgumentException("Only the host can change settings");
+        }
+        if (started){
+            throw new IllegalStateException("Settings cannot be changed after game starts");
+        }
+        if (settings == null){
+            throw new IllegalArgumentException("Settings are required");
+        }
+        settings.validate();
+        if (settings.getPlayerLimit() < players.size()){
+            throw new IllegalArgumentException("Player limit cannot be lower than current player count");
+        }
+        if (settings.getTeamSize() > 0){
+            for (Team team : teams.values()) {
+                long currentSize = players.stream().filter(player -> player.getTeamId() == team.getId()).count();
+                if (currentSize > settings.getTeamSize()){
+                    throw new IllegalArgumentException("Team size cannot be lower than the current membership of a team");
+                }
+            }
+        }
+        this.settings = new GameSettings(settings);
+    }
+    public synchronized void startGame(long playerId){
+        if (host.getId() != playerId){
+            throw new IllegalArgumentException("Only host can start game");
+        }
+        if (started){
+            throw new IllegalStateException("The game has already started");
+        }
+        if (settings == null){
+            throw new IllegalStateException("The host must save settings before starting the game");
+        }
+        started = true;
     }
     public boolean isStarted() {
         return started;
     }
-
-    public void setStarted(boolean started) {
-        this.started = started;
-    }
-
     public synchronized void addPlayer(Player player){
+        validatePlayer(player);
         if (players.stream().anyMatch(p -> p.getId() == player.getId())){
             return;
         }
-        validatePlayer(player);
         if (started && (settings == null || !settings.isLetPlayersJoinMidgame())) throw new IllegalStateException("Players cannot join after the game has started.");
         String normalizedName = player.getName().trim();
 
@@ -67,18 +133,20 @@ public class Room {
         players.add(player);
     }
     private static void validatePlayer(Player player) {
-        if (player == null
-                || player.getName() == null
-                || player.getName().trim().isBlank()
-                || player.getName().trim().length() > 24){
-            throw new IllegalArgumentException("Username must be 1 to 24 characters.");
+        if (player == null){
+            throw new IllegalArgumentException("Player is required");
         }
+        player.validate();
     }
     public synchronized void removePlayer(long playerId){
-        players.removeIf(p -> p.getId() == playerId);
+        Player player = getPlayer(playerId);
+        if (player == null){
+            throw new IllegalArgumentException("Player not found");
+        }
+        players.remove(player);
     }
     public GameSettings getSettings(){
-        return settings;
+        return settings == null ? null : new GameSettings(settings);
     }
     public String getRoomCode(){
         return roomCode.getCode();
@@ -86,8 +154,8 @@ public class Room {
     public Player getHost(){
         return host;
     }
-    public ArrayList<Player> getPlayers(){
-        return players;
+    public List<Player> getPlayers(){
+        return List.copyOf(players);
     }
     public Player getPlayer(long id){
         for (Player player : players) {

@@ -32,6 +32,23 @@ public class GameSettings {
     private int UAV_duration_seconds = 30;
     private int UAV_radius_meters = 250;
 
+    public GameSettings(){}
+    public GameSettings(GameSettings other){
+        if (other == null){
+            throw new IllegalArgumentException("Settings cannot be null");
+        }
+        this.locationVisibility = other.locationVisibility;
+        this.locationAccuracy = other.locationAccuracy;
+        this.playerLimit = other.playerLimit;
+        this.playersChooseTeams = other.playersChooseTeams;
+        this.teamSize = other.teamSize;
+        this.letPlayersJoinMidgame = other.letPlayersJoinMidgame;
+        this.allowPowerups = other.allowPowerups;
+        this.powerupsAllowed = new HashMap<>(other.powerupsAllowed);
+        this.UAV_cooldown_seconds = other.UAV_cooldown_seconds;
+        this.UAV_duration_seconds = other.UAV_duration_seconds;
+        this.UAV_radius_meters = other.UAV_radius_meters;
+    }
 
     public LocationVisibility getLocationVisibility() {
         return locationVisibility;
@@ -80,6 +97,29 @@ public class GameSettings {
     }
     public void setAllowedPowerups(Map<Powerup, Boolean> powerupsAllowed) {
         this.powerupsAllowed = powerupsAllowed == null ? new HashMap<>() : new HashMap<>(powerupsAllowed);
+    }
+    public void validate(){
+        if (playerLimit < MIN_PLAYERS  || playerLimit > MAX_PLAYERS){
+            throw new IllegalArgumentException("Player limit must be from " + MIN_PLAYERS + " to" + MAX_PLAYERS);
+        }
+        if (locationVisibility == null){
+            throw new IllegalArgumentException("Location visibility is required");
+        }
+        if (teamSize < 0  || teamSize > MAX_PLAYERS){
+            throw new IllegalArgumentException("Team size must be from 0 to " + MAX_PLAYERS);
+        }
+        if (UAV_cooldown_seconds < 0  || UAV_duration_seconds < 1  || UAV_radius_meters < 1) {
+            throw new IllegalArgumentException(
+                    "UAV settings must use positive duration and radius, and a non-negative cooldown"
+            );
+        }
+        if (locationVisibility == LocationVisibility.VICINITY && (!Double.isFinite(locationAccuracy)  || locationAccuracy < MIN_LOCATION_ACCURACY
+                || locationAccuracy > MAX_LOCATION_ACCURACY)) {
+            throw new IllegalArgumentException(
+                    "Vicinity accuracy must be from " + MIN_LOCATION_ACCURACY
+                            + " to " + MAX_LOCATION_ACCURACY + " metres"
+            );
+        }
     }
 
 

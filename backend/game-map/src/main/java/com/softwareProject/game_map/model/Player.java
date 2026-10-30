@@ -37,8 +37,13 @@ public class Player {
     public long getTeamId(){
         return teamId;
     }
-    public void setTeamId(long teamId){
+    void assignToTeam(long teamId){
         this.teamId = teamId;
+    }
+    public void validate(){
+        if (name == null || name.trim().isBlank() || name.trim().length() > 24){
+            throw new IllegalArgumentException("Username must be 1 to 24 characters");
+        }
     }
 
     // ---- power up methods
