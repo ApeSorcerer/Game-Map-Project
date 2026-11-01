@@ -1,43 +1,19 @@
 package com.softwareProject.game_map.service;
-import com.softwareProject.game_map.model.Room;
 import com.softwareProject.game_map.model.Team;
-import com.softwareProject.game_map.model.Player;
 import org.springframework.stereotype.Service;
 
 @Service
 public class TeamService {
+    private final RoomManager roomManager;
 
-     // Check if team exists, creates team and adds it to room map
-    public Team createTeam(Room room, String name){
-        long teamId = room.getTeams().size() +1;
-        if (room.getTeams().containsKey(teamId)){
-            throw new IllegalArgumentException("This team exists already.");
-        }
-        Team team = new Team(teamId, name);
-        room.getTeams().put(teamId,team);
-        return team;
+    public TeamService(RoomManager roomManager) { this.roomManager = roomManager; }
+    public Team createTeam(String roomCode, long playerId, String name){
+        return roomManager.createTeam(roomCode, playerId, name);
     }
-    // A player is accessed through room and assigned Team ID
-    public void assignPlayer(Room room, long playerId, long teamId){
-        Player player = room.getPlayer(playerId);
-
-        //DEBUG ---
-        System.out.println("Assigning player " + player.getName() + " to team " + room.getTeams().get(teamId).getName());
-        // -------
-        if (player == null){
-            throw new IllegalArgumentException("Player not found.");
-        }
-        if (!room.getTeams().containsKey(teamId)){
-            throw new IllegalArgumentException("Team not found");
-        }
-        player.setTeamId(teamId);
+    public void assignPlayer(String roomCode, long playerId, long teamId){
+        roomManager.assignPlayerToTeam(roomCode, playerId, teamId);
     }
-    // Removing player from team
-    public void removePlayer(Room room, long playerId){
-        Player player = room.getPlayer(playerId);
-        if (player == null){
-            throw new IllegalArgumentException("Player not found.");
-        }
-        player.setTeamId(0);
+    public void removePlayer(String roomCode, long playerId) {
+        roomManager.removePlayerFromTeam(roomCode, playerId);
     }
 }

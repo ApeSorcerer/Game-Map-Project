@@ -3,6 +3,17 @@ import { type GameSettings, type Player, type Room } from './types';
 // which input an error is about, so the screen can show it on that field
 export type ErrorField = 'name' | 'code' | 'settings';
 
+// Older backend builds serialize RoomCode as { code: "123456" }.
+export function normalizeRoom(room: Room): Room {
+  const value: unknown = room.roomCode;
+  const roomCode = typeof value === 'string'
+    ? value
+    : value && typeof value === 'object' && 'code' in value && typeof value.code === 'string'
+      ? value.code
+      : '';
+  return { ...room, roomCode };
+}
+
 export class ApiError extends Error {
   readonly field: ErrorField | null;
 
@@ -43,13 +54,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T | null> {
 }
 
 export function getRoom(roomCode: string): Promise<Room | null> {
-  return request<Room>(`/rooms/${encodeURIComponent(roomCode)}`);
+  return request<Room>(`/rooms/${encodeURIComponent(roomCode)}`).then(room => room && normalizeRoom(room));
 }
 
 export async function createRoom(host: Player): Promise<Room> {
   const room = await request<Room>('/rooms', { method: 'POST', body: JSON.stringify(host) });
   if (!room) throw new ApiError('The server did not return a room.');
-  return room;
+  return normalizeRoom(room);
 }
 
 // Resolves to the room and the player we are in it, which differs from `player` when rejoining.
@@ -59,7 +70,8 @@ export async function joinRoom(roomCode: string, player: Player): Promise<{ room
     body: JSON.stringify(player),
   });
   if (!room) throw new ApiError('The server did not return the room.');
-  return { room, player: room.players.find(existing => existing.id === player.id) ?? player };
+  const normalized = normalizeRoom(room);
+  return { room: normalized, player: normalized.players.find(existing => existing.id === player.id) ?? player };
 }
 
 export async function updateSettings(roomCode: string, playerId: number, settings: GameSettings): Promise<Room> {
@@ -68,7 +80,7 @@ export async function updateSettings(roomCode: string, playerId: number, setting
     body: JSON.stringify({ playerId, settings }),
   });
   if (!room) throw new ApiError('The server did not return the room.');
-  return room;
+  return normalizeRoom(room);
 }
 
 export function errorMessage(error: unknown): string {
