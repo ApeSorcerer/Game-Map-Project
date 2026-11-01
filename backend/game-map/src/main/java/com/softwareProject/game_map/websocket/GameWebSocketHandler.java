@@ -23,14 +23,17 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private final PowerupsService powerupsService;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final WebSocketMessageService webSocketMessageService;
+    private final RoomConnectionRegistry connections;
 
     public GameWebSocketHandler(RoomManager roomManager,LocationVisibilityService visibilityService, TeamService teamService,
-                                PowerupsService powerupsService, WebSocketMessageService webSocketMessageService) {
+                                PowerupsService powerupsService, WebSocketMessageService webSocketMessageService,
+                                RoomConnectionRegistry connections) {
         this.roomManager = roomManager;
         this.visibilityService = visibilityService;
         this.teamService = teamService;
         this.powerupsService = powerupsService;
         this.webSocketMessageService = webSocketMessageService;
+        this.connections = connections;
     }
 
 
@@ -84,13 +87,15 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         Room room = roomManager.getRoom(roomCode);
         if (room == null) return;
 
-        PlayerSession senderSession = room.getSessionsToPlayerSessions().get(session);
+        RoomConnectionRegistry.Connection senderSession = connections.get(session);
 
         if (senderSession == null) {
             return;
         }
 
-        long senderId = senderSession.getPlayer().getId();
+        long senderId = senderSession.playerId();
+        Player sender = room.getPlayer(senderId);
+        if (sender == null || !roomCode.equals(senderSession.roomCode())) return;
 
         JsonNode json = objectMapper.readTree(message.getPayload());
         String type = json.get("type").asText();
@@ -105,11 +110,12 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
                 //for every player in the session,check if that player
                 // is allowed to see the player we just recieved the location data from
-                for (PlayerSession playerSession : room.getSessions().values()){
-                    Player viewer = playerSession.getPlayer();
+                for (RoomConnectionRegistry.Connection playerSession : connections.getRoomConnections(roomCode)){
+                    Player viewer = room.getPlayer(playerSession.playerId());
+                    if (viewer == null) continue;
                     //if the visibility service determines that this player is allowed to see the player we
                     // recieved location update from, send the data to that player's session
-                    if (visibilityService.canSeePlayer(viewer, senderSession.getPlayer(), room.getSettings() )){
+                    if (visibilityService.canSeePlayer(roomCode, viewer, sender, room.getSettings() )){
 
                         LocationVisibility roomVisibility = room.getSettings().getLocationVisibility();
 
@@ -147,7 +153,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 if (room.getHost().getId() != senderId) {
                     throw new IllegalArgumentException("Host can only create teams.");
                 }
-                teamService.createTeam(room, teamName); // create and add team
+                teamService.createTeam(roomCode, senderId, teamName);
+                room = roomManager.getRoom(roomCode);
                 // Notifying players of room state changes
                 WebSocketMessage lobbyUpdate = new WebSocketMessage("LOBBY_UPDATE", room);
                 String lobbyJson = objectMapper.writeValueAsString(lobbyUpdate);
@@ -166,7 +173,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                         && (room.getSettings() == null || !room.getSettings().isPlayersChooseTeams())) {
                     throw new IllegalArgumentException("Players cannot choose their own teams in this game.");
                 }
-                teamService.assignPlayer(room, targetPlayerId, teamId);
+                teamService.assignPlayer(roomCode, targetPlayerId, teamId);
+                room = roomManager.getRoom(roomCode);
 
                 WebSocketMessage lobbyUpdate = new WebSocketMessage("LOBBY_UPDATE",room); // notify players
                 String lobbyJson = objectMapper.writeValueAsString(lobbyUpdate);
@@ -248,23 +256,12 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         //Debug statement
         System.out.println("Room Code :  " + roomCode + "\n Player ID: " + playerId);
 
-        PlayerSession playerSession = new PlayerSession(player, session);
-        room.getSessions().put(playerId, playerSession);
-        room.getSessionsToPlayerSessions().put(session, playerSession);
+        connections.register(roomCode, playerId, session);
     }
 
-    public void afterConnectionClosed(WebSocketSession session) throws Exception {
-        String path = session.getUri().getPath();
-        String[] parts = path.split("/");
-
-        String roomCode = parts[2];
-        Room room = roomManager.getRoom(roomCode);
-
-        if (room != null) {
-            Long playerId = room.getSessionsToPlayerSessions().get(session).getPlayer().getId();
-            room.getSessions().remove(playerId);
-            room.getSessionsToPlayerSessions().remove(session);
-        }
+    @Override
+    public void afterConnectionClosed(WebSocketSession session, org.springframework.web.socket.CloseStatus status) throws Exception {
+        connections.remove(session);
     }
     
     private PlayerLocationData approximateLocation(PlayerLocationData original, double radiusMeters) {

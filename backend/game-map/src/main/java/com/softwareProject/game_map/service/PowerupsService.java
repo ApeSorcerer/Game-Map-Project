@@ -22,11 +22,14 @@ public class PowerupsService {
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(2);
     private final WebSocketMessageService webSocketMessageService;
     private final ObjectMapper objectMapper;
+    private final UavStateRegistry uavStates;
 
-    public PowerupsService(RoomManager roomManager,  WebSocketMessageService webSocketMessageService,  ObjectMapper objectMapper) {
+    public PowerupsService(RoomManager roomManager,  WebSocketMessageService webSocketMessageService,  ObjectMapper objectMapper,
+                           UavStateRegistry uavStates) {
         this.roomManager = roomManager;
         this.webSocketMessageService = webSocketMessageService;
         this.objectMapper = objectMapper;
+        this.uavStates = uavStates;
     }
 
     public void attemptUsePowerup(long playerId, String roomCode, JsonNode data) {
@@ -69,7 +72,7 @@ public class PowerupsService {
     }
 
     private void activateUavForPlayer(Player player, String roomCode, GameSettings settings) {
-        int activationId = player.useUav(settings.getUAV_duration_seconds(), settings.getUAV_cooldown_seconds());
+        long activationId = uavStates.activate(roomCode, player.getId(), settings.getUAV_duration_seconds(), settings.getUAV_cooldown_seconds());
 
         if (activationId == -1) {
             throw new IllegalStateException("UAV is on cooldown or already active");
@@ -79,7 +82,7 @@ public class PowerupsService {
 
         //scheduler sets up to end the uav after the duration
         scheduler.schedule(() -> {
-                    boolean ended = player.deactivateUav(activationId);
+                    boolean ended = uavStates.end(roomCode, player.getId(), activationId);
 
                     if (ended) {
                         // TODO Send UAV_ENDED over WebSocket to the player

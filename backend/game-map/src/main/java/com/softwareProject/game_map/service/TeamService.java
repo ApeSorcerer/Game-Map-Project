@@ -1,19 +1,19 @@
 package com.softwareProject.game_map.service;
-import com.softwareProject.game_map.model.Room;
 import com.softwareProject.game_map.model.Team;
-import com.softwareProject.game_map.model.Player;
 import org.springframework.stereotype.Service;
 
 @Service
 public class TeamService {
+    private final RoomManager roomManager;
 
-    public Team createTeam(Room room, String name){
-        return room.createTeam(name);
+    public TeamService(RoomManager roomManager) { this.roomManager = roomManager; }
+    public Team createTeam(String roomCode, long playerId, String name){
+        return roomManager.createTeam(roomCode, playerId, name);
     }
-    public void assignPlayer(Room room, long playerId, long teamId){
-        room.assignPlayerToTeam(playerId,teamId);
+    public void assignPlayer(String roomCode, long playerId, long teamId){
+        roomManager.assignPlayerToTeam(roomCode, playerId, teamId);
     }
-    public void removePlayer(Room room, long playerId) {
-        room.removePlayerFromTeam(playerId);
+    public void removePlayer(String roomCode, long playerId) {
+        roomManager.removePlayerFromTeam(roomCode, playerId);
     }
 }

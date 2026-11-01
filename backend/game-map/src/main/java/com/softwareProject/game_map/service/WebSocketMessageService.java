@@ -1,9 +1,7 @@
 package com.softwareProject.game_map.service;
 
-import com.softwareProject.game_map.model.PlayerSession;
-import com.softwareProject.game_map.model.Room;
 import com.softwareProject.game_map.model.WebSocketMessage;
-import com.softwareProject.game_map.websocket.GameWebSocketHandler;
+import com.softwareProject.game_map.model.Room;
 import org.springframework.stereotype.Service;
 import org.springframework.web.socket.TextMessage;
 import tools.jackson.databind.ObjectMapper;
@@ -12,11 +10,11 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class WebSocketMessageService {
     private final ObjectMapper objectMapper;
-    private final RoomManager roomManager;
+    private final RoomConnectionRegistry connections;
 
-    public WebSocketMessageService(ObjectMapper objectMapper, RoomManager roomManager) {
+    public WebSocketMessageService(ObjectMapper objectMapper, RoomConnectionRegistry connections) {
         this.objectMapper = objectMapper;
-        this.roomManager = roomManager;
+        this.connections = connections;
     }
     public void broadcastLobbyUpdate(String roomCode, Room room) throws Exception {
         WebSocketMessage message = new WebSocketMessage("LOBBY_UPDATE", room);
@@ -26,30 +24,23 @@ public class WebSocketMessageService {
     }
     public void broadcastToRoom(String roomCode, TextMessage message) throws Exception {
 
-        Room room = roomManager.getRoom(roomCode);
-        if (room == null) return;
-
-        for (PlayerSession client : room.getSessions().values()) {
-            if (client.getSession().isOpen()) {
-                sendMessage(client, message);
+        for (RoomConnectionRegistry.Connection client : connections.getRoomConnections(roomCode)) {
+            if (client.session().isOpen()) {
+                sendMessage(client.session(), message);
             }
         }
     }
     public void sendToPlayer(String roomCode, long playerId, TextMessage message) throws Exception {
-        Room room = roomManager.getRoom(roomCode);
+        RoomConnectionRegistry.Connection client = connections.get(roomCode, playerId);
 
-        if (room == null) return;
-
-        PlayerSession client = room.getSessions().get(playerId);
-
-        if (client != null && client.getSession().isOpen()) {
-            sendMessage(client, message);
+        if (client != null && client.session().isOpen()) {
+            sendMessage(client.session(), message);
         }
     }
-    private void sendMessage(PlayerSession client, TextMessage message) throws Exception {
-        synchronized (client.getSession()) {
-            if (client.getSession().isOpen()) {
-                client.getSession().sendMessage(message);
+    private void sendMessage(org.springframework.web.socket.WebSocketSession session, TextMessage message) throws Exception {
+        synchronized (session) {
+            if (session.isOpen()) {
+                session.sendMessage(message);
             }
         }
     }

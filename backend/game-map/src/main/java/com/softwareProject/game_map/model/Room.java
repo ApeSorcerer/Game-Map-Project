@@ -1,13 +1,7 @@
 package com.softwareProject.game_map.model;
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import org.springframework.web.socket.WebSocketSession;
-
-
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 public class Room {
     private GameSettings settings;
@@ -16,12 +10,7 @@ public class Room {
     private RoomCode roomCode;
     private boolean started;
 
-    @JsonIgnore
-    private Map<Long, PlayerSession> sessions = new ConcurrentHashMap<>();
-    @JsonIgnore
-    private Map<WebSocketSession, PlayerSession> sessionsToPlayerSessions = new ConcurrentHashMap<>();
-
-    private Map<Long, Team> teams = new ConcurrentHashMap<>();
+    private Map<Long, Team> teams = new java.util.concurrent.ConcurrentHashMap<>();
 
     public Room(Player host, RoomCode roomCode){
         validatePlayer(host);
@@ -34,7 +23,6 @@ public class Room {
 
     }
 
-    /** Reconstitutes persisted aggregate state without applying room-creation defaults. */
     public static Room restore(Player host, RoomCode roomCode, List<Player> players,
                                Map<Long, Team> teams, GameSettings settings, boolean started) {
         if (host == null || roomCode == null || players == null || teams == null) {
@@ -46,16 +34,10 @@ public class Room {
         if (room.players.stream().noneMatch(player -> player.getId() == host.getId())) {
             room.players.add(host);
         }
-        room.teams = new ConcurrentHashMap<>(teams);
+        room.teams = new java.util.concurrent.ConcurrentHashMap<>(teams);
         room.settings = settings == null ? null : new GameSettings(settings);
         room.started = started;
         return room;
-    }
-    public Map<Long, PlayerSession> getSessions() { //id to socket session
-        return sessions;
-    }
-    public Map<WebSocketSession, PlayerSession> getSessionsToPlayerSessions() {
-        return sessionsToPlayerSessions;
     }
     public Map<Long, Team> getTeams(){
         return Map.copyOf(teams);

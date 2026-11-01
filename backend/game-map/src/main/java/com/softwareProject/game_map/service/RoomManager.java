@@ -1,7 +1,7 @@
 package com.softwareProject.game_map.service;
 
 import com.softwareProject.game_map.model.*;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 import java.security.SecureRandom;
 
@@ -15,9 +15,13 @@ public class RoomManager {
     private static final SecureRandom secureRandom = new SecureRandom();
 
     private final GameSessionRepository roomRepository;
+    private final RoomConnectionRegistry connections;
+    private final UavStateRegistry uavStates;
 
-    public RoomManager(GameSessionRepository roomRepository) {
+    public RoomManager(GameSessionRepository roomRepository, RoomConnectionRegistry connections, UavStateRegistry uavStates) {
         this.roomRepository = roomRepository;
+        this.connections = connections;
+        this.uavStates = uavStates;
     }
     public Room createRoom(Player host){
         RoomCode thisCode = generateRoomCode();
@@ -50,6 +54,25 @@ public class RoomManager {
         roomRepository.save(room);
         return room;
     }
+    public Team createTeam(String roomCode, long playerId, String name) {
+        Room room = getRoomOrThrow(roomCode);
+        if (room.getHost().getId() != playerId) throw new IllegalArgumentException("Host can only create teams.");
+        Team team = room.createTeam(name);
+        roomRepository.save(room);
+        return team;
+    }
+    public Room assignPlayerToTeam(String roomCode, long playerId, long teamId) {
+        Room room = getRoomOrThrow(roomCode);
+        room.assignPlayerToTeam(playerId, teamId);
+        roomRepository.save(room);
+        return room;
+    }
+    public Room removePlayerFromTeam(String roomCode, long playerId) {
+        Room room = getRoomOrThrow(roomCode);
+        room.removePlayerFromTeam(playerId);
+        roomRepository.save(room);
+        return room;
+    }
     private Room getRoomOrThrow(String roomCode) {
         Room room = getRoom(roomCode);
         if (room == null) {
@@ -71,9 +94,13 @@ public class RoomManager {
         }
         if (room.getHost().getId() == playerId) {
             roomRepository.deleteByRoomCode(new RoomCode(roomCode));
+            connections.removeRoom(roomCode);
+            uavStates.removeRoom(roomCode);
         } else {
             room.removePlayer(playerId);
             roomRepository.save(room);
+            connections.removePlayer(roomCode, playerId);
+            uavStates.removePlayer(roomCode, playerId);
         }
     }
     //will generate a random 6 digit code, cryptographically secure, and will regenerate if code is already used
