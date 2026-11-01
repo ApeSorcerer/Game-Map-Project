@@ -33,6 +33,24 @@ public class Room {
         players.add(host);
 
     }
+
+    /** Reconstitutes persisted aggregate state without applying room-creation defaults. */
+    public static Room restore(Player host, RoomCode roomCode, List<Player> players,
+                               Map<Long, Team> teams, GameSettings settings, boolean started) {
+        if (host == null || roomCode == null || players == null || teams == null) {
+            throw new IllegalArgumentException("Persisted room state is incomplete");
+        }
+        Room room = new Room(host, roomCode);
+        room.players.clear();
+        room.players.addAll(players);
+        if (room.players.stream().noneMatch(player -> player.getId() == host.getId())) {
+            room.players.add(host);
+        }
+        room.teams = new ConcurrentHashMap<>(teams);
+        room.settings = settings == null ? null : new GameSettings(settings);
+        room.started = started;
+        return room;
+    }
     public Map<Long, PlayerSession> getSessions() { //id to socket session
         return sessions;
     }
