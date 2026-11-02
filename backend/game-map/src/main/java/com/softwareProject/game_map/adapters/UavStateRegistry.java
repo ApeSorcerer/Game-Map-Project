@@ -1,4 +1,4 @@
-package com.softwareProject.game_map.adapters.persistence;
+package com.softwareProject.game_map.adapters;
 
 import org.springframework.stereotype.Service;
 import java.time.Instant;

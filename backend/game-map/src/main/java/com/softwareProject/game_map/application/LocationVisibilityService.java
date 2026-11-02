@@ -2,7 +2,7 @@ package com.softwareProject.game_map.application;
 
 import com.softwareProject.game_map.domain.model.GameSettings;
 import com.softwareProject.game_map.domain.model.Player;
-import com.softwareProject.game_map.adapters.persistence.UavStateRegistry;
+import com.softwareProject.game_map.adapters.UavStateRegistry;
 import org.springframework.stereotype.Service;
 
 @Service

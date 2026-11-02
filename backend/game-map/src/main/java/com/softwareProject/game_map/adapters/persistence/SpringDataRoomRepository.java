@@ -1,4 +1,4 @@
-package com.softwareProject.game_map.domain.repository;
+package com.softwareProject.game_map.adapters.persistence;
 
 import com.softwareProject.game_map.adapters.persistence.entities.RoomJpaEntity;
 import org.springframework.data.jpa.repository.JpaRepository;

@@ -1,4 +1,4 @@
-package com.softwareProject.game_map.controller;
+package com.softwareProject.game_map.adapters.http;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;

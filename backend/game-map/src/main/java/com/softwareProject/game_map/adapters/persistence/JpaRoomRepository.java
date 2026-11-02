@@ -5,7 +5,6 @@ import com.softwareProject.game_map.domain.model.Room;
 import com.softwareProject.game_map.domain.model.RoomCode;
 import com.softwareProject.game_map.adapters.persistence.entities.RoomJpaEntity;
 import com.softwareProject.game_map.adapters.persistence.mapper.RoomPersistenceMapper;
-import com.softwareProject.game_map.domain.repository.SpringDataRoomRepository;
 
 import org.springframework.stereotype.Repository;
 

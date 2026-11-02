@@ -3,7 +3,7 @@ package com.softwareProject.game_map.application;
 import com.softwareProject.game_map.adapters.websocket.RoomConnectionRegistry;
 import com.softwareProject.game_map.domain.model.*;
 import com.softwareProject.game_map.domain.repository.RoomRepository;
-import com.softwareProject.game_map.adapters.persistence.UavStateRegistry;
+import com.softwareProject.game_map.adapters.UavStateRegistry;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 import java.security.SecureRandom;

@@ -1,4 +1,4 @@
-package com.softwareProject.game_map.adapters;
+package com.softwareProject.game_map.adapters.http;
 
 import com.softwareProject.game_map.domain.model.GameSettings;
 
