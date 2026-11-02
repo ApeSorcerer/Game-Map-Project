@@ -4,8 +4,18 @@ import com.softwareProject.game_map.model.*;
 import org.springframework.stereotype.Component;
 import java.util.*;
 
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+
 @Component
 public class RoomPersistenceMapper {
+
+    private final ObjectMapper objectMapper;
+
+    public RoomPersistenceMapper(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+    }
+
     public RoomJpaEntity toEntity(Room room) {
         RoomJpaEntity entity = new RoomJpaEntity();
         entity.setRoomCode(room.getRoomCode());
@@ -49,6 +59,7 @@ public class RoomPersistenceMapper {
         e.setAllowPowerups(s.isAllowPowerups()); e.setPowerupsAllowed(s.getAllowedPowerups());
         e.setUavCooldownSeconds(s.getUAV_cooldown_seconds()); e.setUavDurationSeconds(s.getUAV_duration_seconds());
         e.setUavRadiusMeters(s.getUAV_radius_meters());
+        e.setBoundaryJson(boundaryToJson(s.getBoundary())); //saves boundary as JSON
         return e;
     }
 
@@ -61,6 +72,26 @@ public class RoomPersistenceMapper {
         s.setAllowPowerups(e.isAllowPowerups()); s.setAllowedPowerups(e.getPowerupsAllowed());
         s.setUAV_cooldown_seconds(e.getUavCooldownSeconds()); s.setUAV_duration_seconds(e.getUavDurationSeconds());
         s.setUAV_radius_meters(e.getUavRadiusMeters());
+        s.setBoundary(boundaryFromJson(e.getBoundaryJson())); // rebuilds boundary from JSON
         return s;
+    }
+
+    // keeps the type so it knows what to rebuild later
+    private String boundaryToJson(GameBoundary boundary) {
+        if (boundary == null) return null;
+        try{ 
+            return objectMapper.writerFor(GameBoundary.class).writeValueAsString(boundary);
+        } catch (JacksonException ex) {
+            throw new IllegalStateException("Couldn't save game boundary", ex);
+        }
+    }
+
+    private GameBoundary boundaryFromJson(String json) {
+        if (json == null || json.isBlank()) return null;
+        try {
+            return objectMapper.readValue(json, GameBoundary.class);
+        }catch (JacksonException ex) {
+            throw new IllegalStateException("Could not load game boundary", ex);
+        }
     }
 }

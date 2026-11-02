@@ -41,6 +41,7 @@ public class GameSettings {
             throw new IllegalArgumentException("Settings cannot be null");
         }
         this.locationVisibility = other.locationVisibility;
+        this.boundary = other.boundary;
         this.locationAccuracy = other.locationAccuracy;
         this.playerLimit = other.playerLimit;
         this.playersChooseTeams = other.playersChooseTeams;
