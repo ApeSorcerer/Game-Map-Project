@@ -27,8 +27,11 @@ import {
   type Powerup,
   type GameSettings,
   type LocationVisibility,
+  type GameBoundary,
 } from '../types';
 import type { GameSession } from '../useGameSession';
+import { BoundaryEditor } from '../components/BoundaryEditor';
+
 
 type Props = Pick<
   GameSession,
@@ -312,6 +315,7 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
   const [visibility, setVisibility] = useState<LocationVisibility>(initial.locationVisibility);
   // kept as text so the field can be cleared while typing
   const [limit, setLimit] = useState(String(initial.playerLimit));
+  const [boundary, setBoundary] = useState<GameBoundary | null>(initial.boundary);
   const [locationAccuracy, setLocationAccuracy] = useState(String(initial.locationAccuracy));
   const [playersChooseTeams, setPlayersChooseTeams] = useState(initial.playersChooseTeams);
   const [teamSize, setTeamSize] = useState(String(initial.teamSize));
@@ -323,6 +327,7 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
   const [uavRadius, setUavRadius] = useState(String(initial.UAV_radius_meters));
   const changed = visibility !== initial.locationVisibility
     || Number(limit) !== initial.playerLimit
+    || JSON.stringify(boundary) !== JSON.stringify(initial.boundary)
     || Number(locationAccuracy) !== initial.locationAccuracy
     || playersChooseTeams !== initial.playersChooseTeams
     || Number(teamSize) !== initial.teamSize
@@ -334,6 +339,7 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
     || Number(uavRadius) !== initial.UAV_radius_meters;
   // unsaved defaults can be saved too, but they don't hold up starting the game
   const dirty = !saved || changed;
+
 
   useEffect(() => {
     onChangedChange(changed);
@@ -351,6 +357,7 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
           void onSave({
             locationVisibility: visibility,
             playerLimit: Number(limit),
+            boundary,
             locationAccuracy: Number(locationAccuracy),
             playersChooseTeams,
             teamSize: Number(teamSize),
@@ -402,6 +409,8 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
           disabled={busy}
           required
         />
+
+
         <SelectField label="Midgame joining" hint="Allow players to enter after the game starts."
           value={letPlayersJoinMidgame ? 'allowed' : 'closed'} disabled={busy}
           onValueChange={value => setLetPlayersJoinMidgame(value === 'allowed')}
@@ -445,6 +454,9 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
           disabled={busy}
           required
         />
+        
+        <BoundaryEditor value={boundary} onChange={setBoundary} disabled={busy} />
+
         {!saved && <p className="-mt-1 text-sm text-ink-3">These are the default settings.</p>}
         {error && (
           <Alert variant="error">

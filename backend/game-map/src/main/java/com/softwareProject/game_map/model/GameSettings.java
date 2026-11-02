@@ -13,8 +13,11 @@ public class GameSettings {
     public static final int DEFAULT_PLAYER_LIMIT = 10;
     // ----------------------------------
     private LocationVisibility locationVisibility;
+
+
+    private GameBoundary boundary;
     private double locationAccuracy = 100;
-    //private GameBoundary boundary;
+    
     private int playerLimit = 10;
     private boolean playersChooseTeams = true;
     private int teamSize;
@@ -65,6 +68,15 @@ public class GameSettings {
     public void setPlayerLimit(int playerLimit) {
         this.playerLimit = playerLimit;
     }
+
+    public GameBoundary getBoundary() {
+        return boundary;
+    }
+
+    public void setBoundary(GameBoundary boundary) {
+        this.boundary = boundary;
+    }
+    
     public double getLocationAccuracy() {
         return locationAccuracy;
     }

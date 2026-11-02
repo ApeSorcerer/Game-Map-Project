@@ -35,12 +35,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T | null> {
   }
   if (!response.ok) {
     const body = await response.text();
-    let message = `The server rejected the request (${response.status}).`;
+
+    let message = `The server rejected this request (${response.status}).`
     if (body) {
       try {
         const details = JSON.parse(body) as { message?: string; detail?: string };
         message = details.message ?? details.detail ?? message;
-      } catch { /* use the status fallback for an unstructured error response */ }
+      } catch {
+        //not JSON: backend controller sends plain text reasons for errors e.g., "Player area too small".
+        if (response.status >= 400 && response.status < 500) message = body;
+      }
     }
     throw new ApiError(message);
   }

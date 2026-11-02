@@ -15,9 +15,16 @@ export const VISIBILITY_LABELS: Record<LocationVisibility, string> = {
   NONE: 'Each player can only see their own position'
 };
 
+export type GeoPoint = { lat: number; lng: number };
+// Circle or Polygon
+export type GameBoundary =
+  | { type: 'CIRCLE'; center: GeoPoint; radiusMeters: number }
+  | { type: 'POLYGON'; points: GeoPoint[] };
+
 export type GameSettings = {
   locationVisibility: LocationVisibility;
   playerLimit: number;
+  boundary: GameBoundary | null;
   locationAccuracy: number;
   playersChooseTeams: boolean;
   teamSize: number;
@@ -47,6 +54,7 @@ export type Room = {
 export const DEFAULT_SETTINGS: GameSettings = {
   locationVisibility: 'EXACT',
   playerLimit: 10,
+  boundary: null,
   locationAccuracy: 100,
   playersChooseTeams: true,
   teamSize: 0,
@@ -68,8 +76,8 @@ export type PlayerLocation = {
   lat: number;
   lng: number;
   accuracy: number;
-  receivedAt: number;
   approximate?: boolean;
+  receivedAt: number;
 };
 
 
