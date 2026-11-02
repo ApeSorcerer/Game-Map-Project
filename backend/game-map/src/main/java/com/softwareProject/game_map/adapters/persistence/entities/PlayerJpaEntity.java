@@ -11,7 +11,7 @@ public class PlayerJpaEntity {
     @Enumerated(EnumType.STRING) private PlayerRole role;
     @Column(name = "team_id", nullable = false) private long teamId;
     @ManyToOne(fetch = FetchType.LAZY, optional = false) @JoinColumn(name = "room_id", nullable = false) private RoomJpaEntity room;
-    protected PlayerJpaEntity() {}
+    public PlayerJpaEntity() {}
     public long getPlayerId() { return playerId; }
     public void setPlayerId(long v) { playerId = v; }
     public String getName() { return name; }

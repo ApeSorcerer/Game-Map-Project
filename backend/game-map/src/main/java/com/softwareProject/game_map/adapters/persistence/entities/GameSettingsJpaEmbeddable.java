@@ -29,7 +29,7 @@ public class GameSettingsJpaEmbeddable {
     @Column(name = "allowed", nullable = false)
     private Map<Powerup, Boolean> powerupsAllowed = new HashMap<>();
 
-    protected GameSettingsJpaEmbeddable() {}
+    public GameSettingsJpaEmbeddable() {}
     public LocationVisibility getLocationVisibility() { return locationVisibility; }
     public void setLocationVisibility(LocationVisibility v) { locationVisibility = v; }
     public double getLocationAccuracy() { return locationAccuracy; }

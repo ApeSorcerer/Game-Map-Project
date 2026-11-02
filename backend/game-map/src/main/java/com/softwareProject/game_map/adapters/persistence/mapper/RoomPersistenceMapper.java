@@ -40,18 +40,31 @@ public class RoomPersistenceMapper {
     }
 
     public Room toDomain(RoomJpaEntity entity) {
-        List<Player> players = entity.getPlayers().stream().map(p -> {
-            Player player = new Player(p.getPlayerId(), p.getName());
-            player.setRole(p.getRole());
-            player.restoreTeamId(p.getTeamId());
-            return player;
-        }).toList();
-        Player host = players.stream().filter(p -> p.getId() == entity.getHostPlayerId()).findFirst()
+        List<Player> players = entity.getPlayers().stream()
+                .map(p -> Player.reconstitute(
+                        p.getPlayerId(),
+                        p.getName(),
+                        p.getRole(),
+                        p.getTeamId()
+                )).toList();
+
+        Player host = players.stream()
+                .filter(p -> p.getId() == entity.getHostPlayerId())
+                .findFirst()
                 .orElseThrow(() -> new IllegalStateException("Persisted room host is missing"));
+
         Map<Long, Team> teams = new HashMap<>();
+
         entity.getTeams().forEach(t -> teams.put(t.getTeamId(), new Team(t.getTeamId(), t.getName())));
-        return Room.restore(host, new RoomCode(entity.getRoomCode()), players, teams,
-                toDomain(entity.getSettings()), entity.isStarted());
+
+        return Room.restore(
+                host,
+                new RoomCode(entity.getRoomCode()),
+                players,
+                teams,
+                toDomain(entity.getSettings()),
+                entity.isStarted()
+        );
     }
 
     private GameSettingsJpaEmbeddable toEntity(GameSettings s) {

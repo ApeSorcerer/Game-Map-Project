@@ -8,7 +8,7 @@ public class TeamJpaEntity {
     @Column(name = "team_id", nullable = false) private long teamId;
     @Column(nullable = false) private String name;
     @ManyToOne(fetch = FetchType.LAZY, optional = false) @JoinColumn(name = "room_id", nullable = false) private RoomJpaEntity room;
-    protected TeamJpaEntity() {}
+    public TeamJpaEntity() {}
     public long getTeamId() { return teamId; }
     public void setTeamId(long v) { teamId = v; }
     public String getName() { return name; }

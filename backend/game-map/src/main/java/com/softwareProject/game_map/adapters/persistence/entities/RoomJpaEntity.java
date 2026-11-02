@@ -26,7 +26,7 @@ public class RoomJpaEntity {
     @Column(name = "host_player_id", nullable = false)
     private long hostPlayerId;
 
-    protected RoomJpaEntity() {}
+    public RoomJpaEntity() {}
     public String getId() { return roomCode; }
     public String getRoomCode() { return roomCode; }
     public void setRoomCode(String roomCode) { this.roomCode = roomCode; }
