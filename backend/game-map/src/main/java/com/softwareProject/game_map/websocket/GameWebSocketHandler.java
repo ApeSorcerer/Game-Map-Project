@@ -23,14 +23,16 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private final PowerupsService powerupsService;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final WebSocketMessageService webSocketMessageService;
+    private final WebSocketSessionManager webSocketSessionManager;
 
     public GameWebSocketHandler(RoomManager roomManager,LocationVisibilityService visibilityService, TeamService teamService,
-                                PowerupsService powerupsService, WebSocketMessageService webSocketMessageService) {
+                                PowerupsService powerupsService, WebSocketMessageService webSocketMessageService,WebSocketSessionManager webSocketSessionManager) {
         this.roomManager = roomManager;
         this.visibilityService = visibilityService;
         this.teamService = teamService;
         this.powerupsService = powerupsService;
         this.webSocketMessageService = webSocketMessageService;
+        this.webSocketSessionManager = webSocketSessionManager;
     }
 
 
@@ -84,7 +86,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         Room room = roomManager.getRoom(roomCode);
         if (room == null) return;
 
-        PlayerSession senderSession = room.getSessionsToPlayerSessions().get(session);
+        PlayerSession senderSession = webSocketSessionManager.getSession(session);
 
         if (senderSession == null) {
             return;
@@ -105,7 +107,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
                 //for every player in the session,check if that player
                 // is allowed to see the player we just recieved the location data from
-                for (PlayerSession playerSession : room.getSessions().values()){
+                for (PlayerSession playerSession : webSocketSessionManager.getRoomSessions(roomCode)){
                     Player viewer = playerSession.getPlayer();
                     //if the visibility service determines that this player is allowed to see the player we
                     // recieved location update from, send the data to that player's session
@@ -248,9 +250,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         //Debug statement
         System.out.println("Room Code :  " + roomCode + "\n Player ID: " + playerId);
 
-        PlayerSession playerSession = new PlayerSession(player, session);
-        room.getSessions().put(playerId, playerSession);
-        room.getSessionsToPlayerSessions().put(session, playerSession);
+        webSocketSessionManager.addSession(roomCode,player,session);
     }
 
     public void afterConnectionClosed(WebSocketSession session) throws Exception {
@@ -258,13 +258,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         String[] parts = path.split("/");
 
         String roomCode = parts[2];
-        Room room = roomManager.getRoom(roomCode);
-
-        if (room != null) {
-            Long playerId = room.getSessionsToPlayerSessions().get(session).getPlayer().getId();
-            room.getSessions().remove(playerId);
-            room.getSessionsToPlayerSessions().remove(session);
-        }
+        webSocketSessionManager.removeSession(roomCode, session);
     }
     
     private PlayerLocationData approximateLocation(PlayerLocationData original, double radiusMeters) {

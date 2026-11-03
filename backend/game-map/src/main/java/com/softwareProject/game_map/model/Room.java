@@ -1,5 +1,6 @@
 package com.softwareProject.game_map.model;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.softwareProject.game_map.websocket.PlayerSession;
 import org.springframework.web.socket.WebSocketSession;
 
 
@@ -16,11 +17,6 @@ public class Room {
     private RoomCode roomCode;
     private boolean started;
 
-    @JsonIgnore
-    private Map<Long, PlayerSession> sessions = new ConcurrentHashMap<>();
-    @JsonIgnore
-    private Map<WebSocketSession, PlayerSession> sessionsToPlayerSessions = new ConcurrentHashMap<>();
-
     private Map<Long, Team> teams = new ConcurrentHashMap<>();
 
     public Room(Player host, RoomCode roomCode){
@@ -32,12 +28,6 @@ public class Room {
         this.settings.setLocationVisibility(LocationVisibility.EXACT);
         players.add(host);
 
-    }
-    public Map<Long, PlayerSession> getSessions() { //id to socket session
-        return sessions;
-    }
-    public Map<WebSocketSession, PlayerSession> getSessionsToPlayerSessions() {
-        return sessionsToPlayerSessions;
     }
     public Map<Long, Team> getTeams(){
         return Map.copyOf(teams);

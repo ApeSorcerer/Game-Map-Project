@@ -20,7 +20,7 @@ public class RoomManager {
     Map<RoomCode, Room> rooms; // RoomCode value to room
 
     public RoomManager() {
-        rooms = new ConcurrentHashMap<>();;
+        rooms = new ConcurrentHashMap<>();
     }
     public Room createRoom(Player host){
         RoomCode thisCode = generateRoomCode();

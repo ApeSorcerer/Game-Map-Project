@@ -1,5 +1,6 @@
-package com.softwareProject.game_map.model;
+package com.softwareProject.game_map.websocket;
 
+import com.softwareProject.game_map.model.Player;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 
