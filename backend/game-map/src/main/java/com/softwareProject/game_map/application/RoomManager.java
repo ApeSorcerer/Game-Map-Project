@@ -62,7 +62,7 @@ public class RoomManager {
     public Team createTeam(String roomCode, long playerId, String name) {
         Room room = getRoomOrThrow(roomCode);
         if (room.getHost().getId() != playerId) throw new IllegalArgumentException("Host can only create teams.");
-        Team team = room.createTeam(name);
+        Team team = room.createTeam(playerId, name);
         roomRepository.save(room);
         return team;
     }
