@@ -6,6 +6,7 @@ public class Player {
     PlayerRole role;
     long teamId;
 
+
     public Player(long id, String name) {
         this.id = id;
         this.name = name;
@@ -20,13 +21,22 @@ public class Player {
     public String getName() {
         return name;
     }
+    public PlayerRole getRole() { return role; }
+    public void setRole(PlayerRole role) { this.role = role; }
     public void setName(String name) {
         this.name = name;
     }
     public long getTeamId(){
         return teamId;
     }
-    public void setTeamId(long teamId){
+    void assignToTeam(long teamId){
         this.teamId = teamId;
     }
+    public void restoreTeamId(long teamId) { this.teamId = teamId; }
+    public void validate(){
+        if (name == null || name.trim().isBlank() || name.trim().length() > 24){
+            throw new IllegalArgumentException("Username must be 1 to 24 characters");
+        }
+    }
+
 }

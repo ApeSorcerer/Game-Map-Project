@@ -160,15 +160,18 @@ export function useGameSession() {
 
   const onSocketMessage = useEffectEvent((message: SocketMessage) => {
     switch (message.type) {
-      case 'LOBBY_UPDATE':
-        if (message.data?.roomCode !== roomCode) break;
+      case 'LOBBY_UPDATE': {
+        if (!message.data) break;
+        const updatedRoom = api.normalizeRoom(message.data);
+        if (updatedRoom.roomCode !== roomCode) break;
         // e.g. we left from another tab with the same session
-        if (myId !== null && !message.data.players.some(p => p.id === myId)) {
+        if (myId !== null && !updatedRoom.players.some(p => p.id === myId)) {
           resetToHome('You are no longer in this room.');
           break;
         }
-        setRoom(message.data);
+        setRoom(updatedRoom);
         break;
+      }
       case 'GAME_START':
         if (room && message.from === room.host.id) {
           // take the settings from the start message so location sharing never runs on stale settings
@@ -336,7 +339,9 @@ export function useGameSession() {
   };
 
   const assignTeam = (playerId: number, teamId: number) => {
-    if (!isHost) return showError('Only the host can assign teams.');
+    if (!isHost && (!me || playerId !== me.id || !room || !roomSettings(room).playersChooseTeams)) {
+      return showError('You can only choose your own team when player team selection is enabled.');
+    }
     if (!send({ type: 'JOIN_TEAM', data: { teamId, playerId } })) {
       showError('Not connected to the game server. Reconnect and try again.');
       return;

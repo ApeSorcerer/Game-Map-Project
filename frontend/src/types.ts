@@ -15,9 +15,30 @@ export const VISIBILITY_LABELS: Record<LocationVisibility, string> = {
   NONE: 'Each player can only see their own position'
 };
 
+export type GeoPoint = { lat: number; lng: number };
+// Circle or Polygon
+export type GameBoundary =
+  | { type: 'CIRCLE'; center: GeoPoint; radiusMeters: number }
+  | { type: 'POLYGON'; points: GeoPoint[] };
+
 export type GameSettings = {
   locationVisibility: LocationVisibility;
   playerLimit: number;
+  boundary: GameBoundary | null;
+  locationAccuracy: number;
+  playersChooseTeams: boolean;
+  teamSize: number;
+  letPlayersJoinMidgame: boolean;
+  allowPowerups: boolean;
+  allowedPowerups: Record<Powerup, boolean>;
+  UAV_cooldown_seconds: number;
+  UAV_duration_seconds: number;
+  UAV_radius_meters: number;
+};
+
+export type Powerup = 'UAV' | 'SeekAndDestroy' | 'StormBomb' | 'Lie';
+export const POWERUP_LABELS: Record<Powerup, string> = {
+  UAV: 'UAV', SeekAndDestroy: 'Seek and destroy', StormBomb: 'Storm bomb', Lie: 'Decoy location',
 };
 
 export type Room = {
@@ -33,16 +54,29 @@ export type Room = {
 export const DEFAULT_SETTINGS: GameSettings = {
   locationVisibility: 'EXACT',
   playerLimit: 10,
+  boundary: null,
+  locationAccuracy: 100,
+  playersChooseTeams: true,
+  teamSize: 0,
+  letPlayersJoinMidgame: false,
+  allowPowerups: false,
+  allowedPowerups: { UAV: false, SeekAndDestroy: false, StormBomb: false, Lie: false },
+  UAV_cooldown_seconds: 300,
+  UAV_duration_seconds: 30,
+  UAV_radius_meters: 250,
 };
 
-export const PLAYER_LIMIT_MIN = 2;
+export const PLAYER_LIMIT_MIN = 1;
 export const PLAYER_LIMIT_MAX = 50;
+export const LOCATION_ACCURACY_MIN = 1;
+export const LOCATION_ACCURACY_MAX = 500;
 
 export type PlayerLocation = {
   playerId: number;
   lat: number;
   lng: number;
   accuracy: number;
+  approximate?: boolean;
   receivedAt: number;
 };
 

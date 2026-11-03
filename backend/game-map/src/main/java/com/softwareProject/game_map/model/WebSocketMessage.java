@@ -1,7 +1,5 @@
 package com.softwareProject.game_map.model;
 
-import org.springframework.web.socket.WebSocketSession;
-
 public class WebSocketMessage {
     private String type;
     private Object data;

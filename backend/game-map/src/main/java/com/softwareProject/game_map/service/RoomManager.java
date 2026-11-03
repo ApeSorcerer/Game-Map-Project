@@ -1,103 +1,118 @@
 package com.softwareProject.game_map.service;
-// Manager is for room logic
 
-import com.softwareProject.game_map.model.GameSettings;
-import com.softwareProject.game_map.model.Player;
-import com.softwareProject.game_map.model.Room;
+import com.softwareProject.game_map.model.*;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
-
 import java.security.SecureRandom;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import com.softwareProject.game_map.model.LocationVisibility;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 
 @Service
+@Transactional
 public class RoomManager {
     private static final SecureRandom secureRandom = new SecureRandom();
 
-    Map<String, Room> rooms; //key to value pairs, java version of dict. String is room code
+    private final GameSessionRepository roomRepository;
+    private final RoomConnectionRegistry connections;
+    private final UavStateRegistry uavStates;
 
-    public RoomManager() {
-        rooms = new ConcurrentHashMap<>();;
+    public RoomManager(GameSessionRepository roomRepository, RoomConnectionRegistry connections, UavStateRegistry uavStates) {
+        this.roomRepository = roomRepository;
+        this.connections = connections;
+        this.uavStates = uavStates;
     }
     public Room createRoom(Player host){
-        String thisCode = generateRoomCode();
+        RoomCode thisCode = generateRoomCode();
         Room thisRoom = new Room(host, thisCode);
 
-        rooms.put(thisCode, thisRoom);
+        roomRepository.save(thisRoom);
         return thisRoom;
     }
 
+    @Transactional(readOnly = true)
     public Room getRoom(String roomCode){
-        return rooms.get(roomCode);
-        //TODO invalid code error protection, this is just prototype so it doesnt matter for now
+        try {
+            return roomRepository.findByRoomCode(new RoomCode(roomCode)).orElse(null);
+        } catch (IllegalArgumentException invalidCode) {
+            return null;
+        }
     }
 
     public Room joinRoom(String roomCode, Player player){
-        Room room = getRoom(roomCode);
-        if (room == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Room not found.");
-        }
-        synchronized (room) { room.addPlayer(player); }
+        Room room = getRoomOrThrow(roomCode);
+        room.addPlayer(player);
+
+        roomRepository.save(room);
         return room;
     }
     public Room updateSettings(String roomCode, long playerId, GameSettings settings){
-        Room room = rooms.get(roomCode);
+
+        Room room = getRoomOrThrow(roomCode);
+        room.updateSettings(playerId,settings);
+        roomRepository.save(room);
+        return room;
+    }
+    public Team createTeam(String roomCode, long playerId, String name) {
+        Room room = getRoomOrThrow(roomCode);
+        if (room.getHost().getId() != playerId) throw new IllegalArgumentException("Host can only create teams.");
+        Team team = room.createTeam(name);
+        roomRepository.save(room);
+        return team;
+    }
+    public Room assignPlayerToTeam(String roomCode, long playerId, long teamId) {
+        Room room = getRoomOrThrow(roomCode);
+        room.assignPlayerToTeam(playerId, teamId);
+        roomRepository.save(room);
+        return room;
+    }
+    public Room removePlayerFromTeam(String roomCode, long playerId) {
+        Room room = getRoomOrThrow(roomCode);
+        room.removePlayerFromTeam(playerId);
+        roomRepository.save(room);
+        return room;
+    }
+    private Room getRoomOrThrow(String roomCode) {
+        Room room = getRoom(roomCode);
         if (room == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Room not found.");
         }
-        if (room.getHost().getId() != playerId) throw new IllegalArgumentException("Only the host can change settings.");
-        if (room.isStarted()) throw new IllegalStateException("Settings cannot be changed after the game starts.");
-        validateSettings(settings);
-        synchronized (room) {
-            if (settings.getPlayerLimit() < room.getPlayers().size()) throw new IllegalArgumentException("Player limit cannot be lower than the current player count.");
-            room.applySettings(settings);
-        }
-
         return room;
     }
-    public void validateSettings(GameSettings settings) {
-        if (settings == null) throw new IllegalArgumentException("Settings are required.");
-        if (settings.getPlayerLimit() < GameSettings.MIN_PLAYERS || settings.getPlayerLimit() > GameSettings.MAX_PLAYERS){
-            throw new IllegalArgumentException("Player limit must be from " + GameSettings.MIN_PLAYERS+ " to " + GameSettings.MAX_PLAYERS);
-        }
-        if (settings.getLocationVisibility() == null) throw new IllegalArgumentException("Location visibility is required.");
-        if (settings.getLocationVisibility() == LocationVisibility.VICINITY
-                && (!Double.isFinite(settings.getLocationAccuracy())
-                || settings.getLocationAccuracy() < GameSettings.MIN_LOCATION_ACCURACY
-                || settings.getLocationAccuracy() > GameSettings.MAX_LOCATION_ACCURACY)){
-
-            throw new IllegalArgumentException("Vicinity accuracy must be from " + GameSettings.MIN_LOCATION_ACCURACY
-                    +" to " + GameSettings.MAX_LOCATION_ACCURACY + "metres.");
-        }
-    }
     public void startGame(String roomCode, long playerId) {
-        Room room = getRoom(roomCode);
-        if (room == null) throw new IllegalArgumentException("Room not found.");
-        if (room.getHost().getId() != playerId) throw new IllegalArgumentException("Only the host can start the game.");
-        if (room.getSettings() == null) throw new IllegalStateException("The host must save settings before starting the game.");
-        synchronized (room) { room.setStarted(true); }
+        Room room = getRoomOrThrow(roomCode);
+
+        room.startGame(playerId);
+
+        roomRepository.save(room);
     }
     public void leaveRoom(String roomCode, long playerId) {
         Room room = getRoom(roomCode);
-        if (room == null) return;
-        if (room.getHost().getId() == playerId) rooms.remove(roomCode, room);
-        else synchronized (room) { room.removePlayer(playerId); }
+        if (room == null) {
+            return;
+        }
+        if (room.getHost().getId() == playerId) {
+            roomRepository.deleteByRoomCode(new RoomCode(roomCode));
+            connections.removeRoom(roomCode);
+            uavStates.removeRoom(roomCode);
+        } else {
+            room.removePlayer(playerId);
+            roomRepository.save(room);
+            connections.removePlayer(roomCode, playerId);
+            uavStates.removePlayer(roomCode, playerId);
+        }
     }
     //will generate a random 6 digit code, cryptographically secure, and will regenerate if code is already used
-    private String generateRoomCode(){
-
+    private RoomCode generateRoomCode(){
         String stringified;
         do{
             int number = secureRandom.nextInt(900000) + 100000;
             stringified = String.valueOf(number);
-        } while(rooms.containsKey(stringified));
+        } while(roomRepository.existsByRoomCode(new RoomCode(stringified)));
 
-        return stringified;
+        RoomCode roomCode = new RoomCode(stringified);
+        return roomCode;
     }
 
 }

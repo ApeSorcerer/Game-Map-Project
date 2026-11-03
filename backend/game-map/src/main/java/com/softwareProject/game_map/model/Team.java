@@ -5,6 +5,12 @@ public class Team {
     private String name;
 
     public Team(long id, String name){
+        if (id <= 0){
+            throw new IllegalArgumentException("Team ID must be positive");
+        }
+        if (name == null){
+            throw new IllegalArgumentException("Team name is required");
+        }
         this.id = id;
         this.name = name;
     }
