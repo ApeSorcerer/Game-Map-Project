@@ -7,11 +7,11 @@ import org.springframework.stereotype.Service;
 @Service
 public class TeamService {
 
-    public Team createTeam(Room room, String name){
-        return room.createTeam(name);
+    public Team createTeam(Room room, long playerId, String name){
+        return room.createTeam(playerId,name);
     }
-    public void assignPlayer(Room room, long playerId, long teamId){
-        room.assignPlayerToTeam(playerId,teamId);
+    public void assignPlayer(Room room, long senderId, long playerId, long teamId){
+        room.assignPlayerToTeam(senderId,playerId,teamId);
     }
     public void removePlayer(Room room, long playerId) {
         room.removePlayerFromTeam(playerId);

@@ -1,7 +1,9 @@
 package com.softwareProject.game_map.service;
 
 import com.softwareProject.game_map.model.GameSettings;
+import com.softwareProject.game_map.model.LocationVisibility;
 import com.softwareProject.game_map.model.Player;
+import com.softwareProject.game_map.model.PlayerLocationData;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -22,6 +24,7 @@ public class LocationVisibilityService {
                 if (viewer.getTeamId()==target.getTeamId() && viewer.getTeamId()!=0){
                     return true;
                 }
+                return false;
             case NONE:
                 if (viewer.isUavActive() && viewer.getId() != target.getId()){
                     return true;
@@ -31,5 +34,46 @@ public class LocationVisibilityService {
                 return false;
         }
     }
+    public boolean isValidLocation(double lat, double lng, double accuracy){
+        return Double.isFinite(lat)
+                && Double.isFinite(lng)
+                && Double.isFinite(accuracy)
+                && lat >= -90 && lat <= 90
+                && lng >= -180 && lng <= 180;
+    }
+    private static final double METERS_PER_DEGREE_LAT = 111320.0;
 
+    public PlayerLocationData approximateLocation(PlayerLocationData original, double radiusMeters) {
+
+        PlayerLocationData approximate = new PlayerLocationData();
+
+        approximate.setPlayerId(original.getPlayerId());
+
+        // Pick a random point within the configured radius
+        double angle = Math.random() * 2 * Math.PI;
+        double distance = Math.sqrt(Math.random()) * radiusMeters;
+
+        // Convert the random distance from metres to latitude/longitude
+        double latOffset = distance * Math.cos(angle) / METERS_PER_DEGREE_LAT;
+
+        double metersPerDegreeLng =
+                METERS_PER_DEGREE_LAT * Math.cos(Math.toRadians(original.getLat()));
+
+        double lngOffset = distance * Math.sin(angle) / metersPerDegreeLng;
+
+        approximate.setLat(original.getLat() + latOffset);
+        approximate.setLng(original.getLng() + lngOffset);
+
+        // Tell the frontend the radius of the possible area
+        approximate.setAccuracy(radiusMeters);
+        approximate.setApproximate(true);
+
+        return approximate;
+    }
+    public PlayerLocationData getVisibleLocation(PlayerLocationData data, GameSettings settings){
+        if (settings.getLocationVisibility() == LocationVisibility.VICINITY){
+            return approximateLocation(data,settings.getLocationAccuracy());
+        }
+        return data;
+    }
 }

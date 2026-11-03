@@ -1,0 +1,40 @@
+package com.softwareProject.game_map.model;
+
+public class PlayerLocationData{
+    private long playerId;
+    private double lat;
+    private double lng;
+    private double accuracy;
+    private boolean approximate; //whether or not vicinity is selected visibility
+
+    public long getPlayerId() {
+        return playerId;
+    }
+    public void setPlayerId(long playerId) {
+        this.playerId = playerId;
+    }
+    public double getLat() {
+        return lat;
+    }
+    public void setLat(double lat) {
+        this.lat = lat;
+    }
+    public double getLng() {
+        return lng;
+    }
+    public void setLng(double lng) {
+        this.lng = lng;
+    }
+    public double getAccuracy() {
+        return accuracy;
+    }
+    public void setAccuracy(double accuracy) {
+        this.accuracy = accuracy;
+    }
+    public boolean getApproximate() {
+        return approximate;
+    }
+    public void setApproximate(boolean approximate) {
+        this.approximate = approximate;
+    }
+}
