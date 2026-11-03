@@ -209,6 +209,16 @@ public class Room {
         }
         this.settings = new GameSettings(settings);
     }
+    public void validatePowerupAllowed(Powerup powerup) {
+
+        if (!settings.arePowerupsAllowed()) {
+            throw new IllegalStateException("Powerups are not allowed in this game");
+        }
+
+        if (!Boolean.TRUE.equals(settings.getAllowedPowerups().get(powerup))) {
+            throw new IllegalArgumentException("This powerup is not allowed in this game");
+        }
+    }
     public synchronized void startGame(long playerId){
         if (host.getId() != playerId){
             throw new IllegalArgumentException("Only host can start game");

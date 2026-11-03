@@ -6,4 +6,8 @@ public interface PowerupStateRepository {
     void removePlayer(String roomCode, long playerId);
 
     void removeRoom(String roomCode);
+
+    long activate(String roomCode, long playerId, int duration, int cooldown);
+
+    boolean end(String roomCode, long playerId, long activation);
 }

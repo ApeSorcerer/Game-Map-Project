@@ -21,7 +21,8 @@ public class RoomController {
 
     //recieves create request:
     @PostMapping
-    public Room createRoom(@RequestBody Player player) {
+    public Room createRoom(@RequestBody PlayerRequest request) {
+        Player player = new Player(request.id(), request.name());
         return roomManager.createRoom(player);
     }
 
@@ -31,8 +32,13 @@ public class RoomController {
     }
 
     @PostMapping("/{roomCode}/join")
-    public Room joinRoom(@PathVariable String roomCode, @RequestBody Player player) throws Exception{
-        Room room = roomManager.joinRoom(roomCode,player);
+    public Room joinRoom(
+            @PathVariable String roomCode,
+            @RequestBody PlayerRequest request
+    ) throws Exception {
+        Player player = new Player(request.id(), request.name());
+
+        Room room = roomManager.joinRoom(roomCode, player);
         webSocketMessageService.broadcastLobbyUpdate(roomCode, room);
         return room;
     }

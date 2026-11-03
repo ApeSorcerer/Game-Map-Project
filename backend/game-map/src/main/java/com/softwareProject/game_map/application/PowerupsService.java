@@ -1,124 +1,110 @@
 package com.softwareProject.game_map.application;
 
-
 import com.softwareProject.game_map.application.commands.UsePowerupCommand;
-import com.softwareProject.game_map.domain.model.GameSettings;
+import com.softwareProject.game_map.application.ports.PowerupStateRepository;
+import com.softwareProject.game_map.application.ports.PowerupNotificationPort;
+import com.softwareProject.game_map.application.ports.TaskScheduler;
 import com.softwareProject.game_map.domain.model.Player;
 import com.softwareProject.game_map.domain.model.Powerup;
 import com.softwareProject.game_map.domain.model.Room;
-import com.softwareProject.game_map.adapters.UavStateRegistry;
-import com.softwareProject.game_map.adapters.websocket.WebSocketMessageService;
-import jakarta.annotation.PreDestroy;
+
 import org.springframework.stereotype.Service;
-import org.springframework.web.socket.TextMessage;
 
-import tools.jackson.databind.ObjectMapper;
-
-import java.util.HashMap;
-import java.util.Map;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
+import java.time.Duration;
 
 @Service
 public class PowerupsService {
+
     private final RoomManager roomManager;
-    private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(2);
-    private final WebSocketMessageService webSocketMessageService; 
-    private final ObjectMapper objectMapper; // BAD
-    private final UavStateRegistry uavStates;
+    private final PowerupStateRepository uavStates;
+    private final PowerupNotificationPort notificationPort;
+    private final TaskScheduler taskScheduler;
 
-
-    public PowerupsService(RoomManager roomManager,  WebSocketMessageService webSocketMessageService,  ObjectMapper objectMapper,
-                           UavStateRegistry uavStates) {
+    public PowerupsService(
+            RoomManager roomManager,
+            PowerupStateRepository uavStates,
+            PowerupNotificationPort notificationPort,
+            TaskScheduler taskScheduler
+    ) {
         this.roomManager = roomManager;
-        this.webSocketMessageService = webSocketMessageService;
-        this.objectMapper = objectMapper;
         this.uavStates = uavStates;
+        this.notificationPort = notificationPort;
+        this.taskScheduler = taskScheduler;
     }
 
     public void usePowerup(UsePowerupCommand command) {
+
         String roomCode = command.roomCode();
+
         Room room = roomManager.getRoom(roomCode);
 
         if (room == null) {
             throw new IllegalArgumentException("Room not found");
         }
 
-        GameSettings settings = room.getSettings();
-
-        if (!settings.arePowerupsAllowed()) {
-            throw new IllegalStateException("Powerups are not allowed in this game");
-        }
-
-        long playerId = command.playerId();
         Powerup powerup = command.powerup();
 
-        if (!Boolean.TRUE.equals(settings.getAllowedPowerups().get(powerup))) {
-            throw new IllegalArgumentException("This power up is not allowed in this game");
-        }
+        // Domain validates whether this powerup is allowed.
+        room.validatePowerupAllowed(powerup);
 
-        Player player = room.getPlayer(playerId);
+        Player player = room.getPlayer(command.playerId());
 
         if (player == null) {
             throw new IllegalArgumentException("Player not found");
         }
 
         switch (powerup) {
-            case UAV -> activateUavForPlayer(player, roomCode, settings);
+            case UAV -> activateUavForPlayer(player, roomCode, room);
         }
     }
 
-    private void activateUavForPlayer(Player player, String roomCode, GameSettings settings) {
-        long activationId = uavStates.activate(roomCode, player.getId(), settings.getUAV_duration_seconds(), settings.getUAV_cooldown_seconds());
+    private void activateUavForPlayer(
+            Player player,
+            String roomCode,
+            Room room
+    ) {
 
-        if (activationId == -1) {
-            throw new IllegalStateException("UAV is on cooldown or already active");
-        }
+        int duration = room.getSettings().getUAV_duration_seconds();
+        int cooldown = room.getSettings().getUAV_cooldown_seconds();
 
-        int duration = settings.getUAV_duration_seconds();
-
-        //scheduler sets up to end the uav after the duration
-        scheduler.schedule(() -> {
-                    boolean ended = uavStates.end(roomCode, player.getId(), activationId);
-
-                    if (ended) {
-                        // TODO Send UAV_ENDED over WebSocket to the player
-                        //  who activated this uav. Figure out a way to revoke
-                        //  visibility of 'stale' locations as soon as uav ends.
-                        Map<String, Object> response = new HashMap<>();
-                        response.put("type", "POWERUP_ENDED");
-                        response.put("powerUpType", Powerup.UAV.name());
-                        response.put("cooldown", settings.getUAV_cooldown_seconds());
-
-                        try {
-                            String json = objectMapper.writeValueAsString(response);
-                            webSocketMessageService.sendToPlayer(roomCode, player.getId(), new TextMessage(json));
-                        } catch (Exception e) {
-                            throw new RuntimeException("Failed to send POWERUP_ENDED to player", e);
-                        }
-                    }
-                },
+        long activationId = uavStates.activate(
+                roomCode,
+                player.getId(),
                 duration,
-                TimeUnit.SECONDS
+                cooldown
         );
 
-        Map<String, Object> response = new HashMap<>();
-        response.put("type", "POWERUP_RESULT");
-        response.put("success", true);
-        response.put("powerUpType", Powerup.UAV.name());
-        response.put("durationSeconds", duration);
-
-        try {
-            String json = objectMapper.writeValueAsString(response);
-            webSocketMessageService.sendToPlayer(roomCode, player.getId(), new TextMessage(json));
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to send POWERUP_RESULT to player", e);
+        if (activationId == -1) {
+            throw new IllegalStateException(
+                    "UAV is on cooldown or already active"
+            );
         }
-    }
-    @PreDestroy
-    public void shutdownScheduler() {
-        scheduler.shutdown();
-    }
 
+        // Schedule the UAV to end after its configured duration.
+        taskScheduler.schedule(() -> {
+
+            boolean ended = uavStates.end(
+                    roomCode,
+                    player.getId(),
+                    activationId
+            );
+
+            if (ended) {
+                notificationPort.powerupEnded(
+                        roomCode,
+                        player.getId(),
+                        Powerup.UAV,
+                        cooldown
+                );
+            }
+
+        }, Duration.ofSeconds(duration));
+
+        notificationPort.powerupActivated(
+                roomCode,
+                player.getId(),
+                Powerup.UAV,
+                duration
+        );
+    }
 }

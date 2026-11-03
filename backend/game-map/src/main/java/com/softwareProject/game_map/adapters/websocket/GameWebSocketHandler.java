@@ -175,7 +175,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     );
                     return;
                 }
-                
+
                 UsePowerupCommand command = new UsePowerupCommand(
                         roomCode,
                         senderId,
@@ -184,7 +184,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
                 try {
                     powerupsService.usePowerup(command);
-                } catch (Error e) {
+                } catch (IllegalArgumentException | IllegalStateException e) {
                     Map<String, Object> response = new HashMap<>();
                     response.put("type", "POWERUP_RESULT");
                     response.put("success", false);
