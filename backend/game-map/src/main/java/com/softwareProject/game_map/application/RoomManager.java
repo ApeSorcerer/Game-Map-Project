@@ -1,9 +1,11 @@
 package com.softwareProject.game_map.application;
 
-import com.softwareProject.game_map.adapters.websocket.RoomConnectionRegistry;
+
 import com.softwareProject.game_map.domain.model.*;
 import com.softwareProject.game_map.domain.repository.RoomRepository;
-import com.softwareProject.game_map.adapters.UavStateRegistry;
+import com.softwareProject.game_map.application.ports.ConnectionRegistry; // now uses interface instead of implementation
+import com.softwareProject.game_map.application.ports.PowerupStateRepository;// now uses interface instead of implementation
+
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 import java.security.SecureRandom;
@@ -18,10 +20,10 @@ public class RoomManager {
     private static final SecureRandom secureRandom = new SecureRandom();
 
     private final RoomRepository roomRepository;
-    private final RoomConnectionRegistry connections;
-    private final UavStateRegistry uavStates;
+    private final ConnectionRegistry connections;
+    private final PowerupStateRepository uavStates;
 
-    public RoomManager(RoomRepository roomRepository, RoomConnectionRegistry connections, UavStateRegistry uavStates) {
+    public RoomManager(RoomRepository roomRepository, ConnectionRegistry connections, PowerupStateRepository uavStates) {
         this.roomRepository = roomRepository;
         this.connections = connections;
         this.uavStates = uavStates;

@@ -1,5 +1,6 @@
 package com.softwareProject.game_map.adapters.websocket;
 
+import com.softwareProject.game_map.application.ports.ConnectionRegistry;
 import org.springframework.stereotype.Service;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
@@ -8,7 +9,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 // Process-local live socket connections, deliberately outside the Room aggregate.
 @Service
-public class RoomConnectionRegistry {
+public class RoomConnectionRegistry implements ConnectionRegistry {
     public record Connection(String roomCode, long playerId, WebSocketSession originalSession, WebSocketSession session) {}
     private final Map<String, Map<Long, Connection>> byRoom = new ConcurrentHashMap<>();
     private final Map<WebSocketSession, Connection> bySession = new ConcurrentHashMap<>();

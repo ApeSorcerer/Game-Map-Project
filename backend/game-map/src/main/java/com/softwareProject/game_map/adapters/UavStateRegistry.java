@@ -1,5 +1,6 @@
 package com.softwareProject.game_map.adapters;
 
+import com.softwareProject.game_map.application.ports.PowerupStateRepository;
 import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.concurrent.ConcurrentHashMap;
@@ -9,7 +10,7 @@ import java.util.concurrent.atomic.AtomicLong;
 // not sure how to change when we add more power ups. one of these registries for each one or one power up registry for
 // all of them? Worth thinking about for optimization
 @Service
-public class UavStateRegistry {
+public class UavStateRegistry implements PowerupStateRepository {
     public record Key(String roomCode, long playerId) {}
 
     private static final class State {
@@ -43,6 +44,10 @@ public class UavStateRegistry {
         state.expiresAt = null;
         return true;
     }
-    public void removePlayer(String roomCode, long playerId) { states.remove(new Key(roomCode, playerId)); }
-    public void removeRoom(String roomCode) { states.keySet().removeIf(k -> k.roomCode().equals(roomCode)); }
+    public void removePlayer(String roomCode, long playerId) {
+        states.remove(new Key(roomCode, playerId));
+    }
+    public void removeRoom(String roomCode) {
+        states.keySet().removeIf(k -> k.roomCode().equals(roomCode));
+    }
 }

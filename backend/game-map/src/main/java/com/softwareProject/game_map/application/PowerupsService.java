@@ -22,8 +22,8 @@ import java.util.concurrent.TimeUnit;
 public class PowerupsService {
     private final RoomManager roomManager;
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(2);
-    private final WebSocketMessageService webSocketMessageService;
-    private final ObjectMapper objectMapper;
+    private final WebSocketMessageService webSocketMessageService; 
+    private final ObjectMapper objectMapper; // BAD
     private final UavStateRegistry uavStates;
 
     public PowerupsService(RoomManager roomManager,  WebSocketMessageService webSocketMessageService,  ObjectMapper objectMapper,
