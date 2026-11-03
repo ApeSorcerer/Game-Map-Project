@@ -4,8 +4,10 @@ import com.softwareProject.game_map.application.LocationVisibilityService;
 import com.softwareProject.game_map.application.PowerupsService;
 import com.softwareProject.game_map.application.RoomManager;
 import com.softwareProject.game_map.application.TeamService;
+import com.softwareProject.game_map.application.commands.UsePowerupCommand;
 import com.softwareProject.game_map.domain.model.Player;
 import com.softwareProject.game_map.domain.model.PlayerLocationData;
+import com.softwareProject.game_map.domain.model.Powerup;
 import com.softwareProject.game_map.domain.model.Room;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.TextMessage;
@@ -38,6 +40,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         this.webSocketMessageService = webSocketMessageService;
         this.connections = connections;
     }
+
 
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message) throws Exception {
@@ -145,10 +148,43 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     }
                     return;
                 }
+
                 JsonNode powerupInfo = json.get("data");
+
+                Powerup powerup = null;
+                boolean badFlag = false;
                 try {
-                    powerupsService.attemptUsePowerup(senderId, roomCode, powerupInfo);
-                } catch (IllegalArgumentException | IllegalStateException e) {
+                    powerup = Powerup.valueOf(powerupInfo.get("powerupType").asText());
+                } catch (IllegalArgumentException | NullPointerException e) {
+                    badFlag = true;
+                }
+                if (powerup == null) {
+                    badFlag = true;
+                }
+
+                if (badFlag) {
+                    Map<String, Object> response = new HashMap<>();
+                    response.put("type", "POWERUP_RESULT");
+                    response.put("success", false);
+                    response.put("message", "Invalid or missing powerup type");
+
+                    webSocketMessageService.sendToPlayer(
+                            roomCode,
+                            senderId,
+                            new TextMessage(objectMapper.writeValueAsString(response))
+                    );
+                    return;
+                }
+                
+                UsePowerupCommand command = new UsePowerupCommand(
+                        roomCode,
+                        senderId,
+                        powerup
+                );
+
+                try {
+                    powerupsService.usePowerup(command);
+                } catch (Error e) {
                     Map<String, Object> response = new HashMap<>();
                     response.put("type", "POWERUP_RESULT");
                     response.put("success", false);

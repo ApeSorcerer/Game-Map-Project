@@ -1,5 +1,7 @@
 package com.softwareProject.game_map.application;
 
+
+import com.softwareProject.game_map.application.commands.UsePowerupCommand;
 import com.softwareProject.game_map.domain.model.GameSettings;
 import com.softwareProject.game_map.domain.model.Player;
 import com.softwareProject.game_map.domain.model.Powerup;
@@ -9,7 +11,7 @@ import com.softwareProject.game_map.adapters.websocket.WebSocketMessageService;
 import jakarta.annotation.PreDestroy;
 import org.springframework.stereotype.Service;
 import org.springframework.web.socket.TextMessage;
-import tools.jackson.databind.JsonNode;
+
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.HashMap;
@@ -26,6 +28,7 @@ public class PowerupsService {
     private final ObjectMapper objectMapper; // BAD
     private final UavStateRegistry uavStates;
 
+
     public PowerupsService(RoomManager roomManager,  WebSocketMessageService webSocketMessageService,  ObjectMapper objectMapper,
                            UavStateRegistry uavStates) {
         this.roomManager = roomManager;
@@ -34,7 +37,8 @@ public class PowerupsService {
         this.uavStates = uavStates;
     }
 
-    public void attemptUsePowerup(long playerId, String roomCode, JsonNode data) {
+    public void usePowerup(UsePowerupCommand command) {
+        String roomCode = command.roomCode();
         Room room = roomManager.getRoom(roomCode);
 
         if (room == null) {
@@ -47,16 +51,8 @@ public class PowerupsService {
             throw new IllegalStateException("Powerups are not allowed in this game");
         }
 
-        if (data == null || !data.has("powerupType")) {
-            throw new IllegalArgumentException("Missing powerupType in request payload");
-        }
-
-        Powerup powerup;
-        try {
-            powerup = Powerup.valueOf(data.get("powerupType").asText());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("Invalid powerup type");
-        }
+        long playerId = command.playerId();
+        Powerup powerup = command.powerup();
 
         if (!Boolean.TRUE.equals(settings.getAllowedPowerups().get(powerup))) {
             throw new IllegalArgumentException("This power up is not allowed in this game");
