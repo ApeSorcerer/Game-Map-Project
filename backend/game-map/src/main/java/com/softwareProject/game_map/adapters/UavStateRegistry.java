@@ -34,6 +34,7 @@ public class UavStateRegistry implements PowerupStateRepository {
         state.cooldownExpiresAt = state.expiresAt.plusSeconds(cooldown);
         return activation;
     }
+    @Override
     public synchronized boolean isActive(String roomCode, long playerId) {
         State state = states.get(new Key(roomCode, playerId));
         return state != null && state.expiresAt != null && Instant.now().isBefore(state.expiresAt);

@@ -41,6 +41,7 @@ public class GameSettings {
             throw new IllegalArgumentException("Settings cannot be null");
         }
         this.locationVisibility = other.locationVisibility;
+        // Boundaries are immutable value objects, so sharing this reference is safe.
         this.boundary = other.boundary;
         this.locationAccuracy = other.locationAccuracy;
         this.playerLimit = other.playerLimit;
@@ -75,6 +76,8 @@ public class GameSettings {
     }
 
     public void setBoundary(GameBoundary boundary) {
+        String error = BoundaryValidator.validate(boundary);
+        if (error != null) throw new IllegalArgumentException(error);
         this.boundary = boundary;
     }
     
@@ -105,13 +108,15 @@ public class GameSettings {
     public boolean arePowerupsAllowed() {
         return allowPowerups;
     }
-    public HashMap<Powerup, Boolean>  getAllowedPowerups() {
-        return powerupsAllowed;
+    public Map<Powerup, Boolean> getAllowedPowerups() {
+        return Map.copyOf(powerupsAllowed);
     }
     public void setAllowedPowerups(Map<Powerup, Boolean> powerupsAllowed) {
         this.powerupsAllowed = powerupsAllowed == null ? new HashMap<>() : new HashMap<>(powerupsAllowed);
     }
     public void validate(){
+        String boundaryError = BoundaryValidator.validate(boundary);
+        if (boundaryError != null) throw new IllegalArgumentException(boundaryError);
         if (playerLimit < MIN_PLAYERS  || playerLimit > MAX_PLAYERS){
             throw new IllegalArgumentException("Player limit must be from " + MIN_PLAYERS + " to" + MAX_PLAYERS);
         }

@@ -37,7 +37,7 @@ public class BoundaryValidator {
 
         //check radius is in valid range
         double r = c.getRadiusMeters();
-        if(r < MIN_RADIUS || r > MAX_RADIUS ){
+        if(!Double.isFinite(r) || r < MIN_RADIUS || r > MAX_RADIUS ){
             return "Radius must be between " + (int) MIN_RADIUS + " and " + (int) MAX_RADIUS + " metres.";
         }
         return null;

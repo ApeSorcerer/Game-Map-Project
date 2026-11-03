@@ -1,13 +1,14 @@
 package com.softwareProject.game_map.domain.model;
 
-public class GeoPoint {
-    private double lat;
-    private double lng;
-
-    //Jackson calls to get a blank object, then uses setters
-    public GeoPoint(){}
+public final class GeoPoint {
+    private final double lat;
+    private final double lng;
 
     public GeoPoint(double lat, double lng) {
+        if (!Double.isFinite(lat) || lat < -90 || lat > 90
+                || !Double.isFinite(lng) || lng < -180 || lng > 180) {
+            throw new IllegalArgumentException("Coordinates must be within valid latitude and longitude ranges");
+        }
         this.lat = lat;
         this.lng = lng;
     }
@@ -15,15 +16,7 @@ public class GeoPoint {
     public double getLat() {
         return lat;
     }
-    public void setLat(double lat){
-        this.lat = lat;
-    }
     public double getLng(){
         return lng;
     }
-    public void setLng(double lng){
-        this.lng = lng;
-    }
-
-    
 }

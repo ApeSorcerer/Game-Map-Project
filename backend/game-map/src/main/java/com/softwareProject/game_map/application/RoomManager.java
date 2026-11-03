@@ -10,8 +10,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 import java.security.SecureRandom;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 
 @Service
@@ -61,14 +59,13 @@ public class RoomManager {
     }
     public Team createTeam(String roomCode, long playerId, String name) {
         Room room = getRoomOrThrow(roomCode);
-        if (room.getHost().getId() != playerId) throw new IllegalArgumentException("Host can only create teams.");
         Team team = room.createTeam(playerId, name);
         roomRepository.save(room);
         return team;
     }
-    public Room assignPlayerToTeam(String roomCode, long playerId, long teamId) {
+    public Room assignPlayerToTeam(String roomCode, long senderId, long playerId, long teamId) {
         Room room = getRoomOrThrow(roomCode);
-        room.assignPlayerToTeam(playerId, teamId);
+        room.assignPlayerToTeam(senderId, playerId, teamId);
         roomRepository.save(room);
         return room;
     }
@@ -81,7 +78,7 @@ public class RoomManager {
     private Room getRoomOrThrow(String roomCode) {
         Room room = getRoom(roomCode);
         if (room == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Room not found.");
+            throw new RoomNotFoundException(roomCode);
         }
         return room;
     }

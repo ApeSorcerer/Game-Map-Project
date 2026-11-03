@@ -94,10 +94,6 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 JsonNode teamData = json.get("data");
                 String teamName = teamData.get("name").asText();
 
-                // host only creates teams
-                if (room.getHost().getId() != senderId) {
-                    throw new IllegalArgumentException("Host can only create teams.");
-                }
                 teamService.createTeam(roomCode, senderId, teamName);
                 room = roomManager.getRoom(roomCode);
                 // Notifying players of room state changes
@@ -109,14 +105,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 JsonNode teamData = json.get("data");
                 long teamId = teamData.get("teamId").asLong();
                 long targetPlayerId = teamData.has("playerId") ? teamData.get("playerId").asLong() : senderId;
-                if (targetPlayerId != senderId && room.getHost().getId() != senderId) {
-                    throw new IllegalArgumentException("Only the host can assign other players.");
-                }
-                if (targetPlayerId == senderId && room.getHost().getId() != senderId
-                        && (room.getSettings() == null || !room.getSettings().isPlayersChooseTeams())) {
-                    throw new IllegalArgumentException("Players cannot choose their own teams in this game.");
-                }
-                teamService.assignPlayer(roomCode, targetPlayerId, teamId);
+                teamService.assignPlayer(roomCode, senderId, targetPlayerId, teamId);
                 room = roomManager.getRoom(roomCode);
 
                 webSocketMessageService.broadcastLobbyUpdate(roomCode,room);

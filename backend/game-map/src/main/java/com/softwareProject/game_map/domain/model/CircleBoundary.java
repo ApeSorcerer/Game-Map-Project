@@ -1,11 +1,15 @@
 package com.softwareProject.game_map.domain.model;
 
-public class CircleBoundary implements GameBoundary {
-    private GeoPoint center;
-    private double radiusMeters;
+public final class CircleBoundary implements GameBoundary {
+    private final GeoPoint center;
+    private final double radiusMeters;
 
-    // For jackson
-    public CircleBoundary(){}
+    public CircleBoundary(GeoPoint center, double radiusMeters) {
+        this.center = center;
+        this.radiusMeters = radiusMeters;
+        String error = BoundaryValidator.validate(this);
+        if (error != null) throw new IllegalArgumentException(error);
+    }
 
     @Override 
     public boolean containsCoordinates(GeoPoint point) {
@@ -28,14 +32,7 @@ public class CircleBoundary implements GameBoundary {
     public GeoPoint getCenter() {
         return center;
     }
-    public void setCenter(GeoPoint center) {
-        this.center = center;
-    }
-
     public double getRadiusMeters() {
         return radiusMeters;
-    }
-    public void setRadiusMeters(double radiusMeters){
-        this.radiusMeters = radiusMeters;
     }
 }

@@ -4,13 +4,13 @@ import com.softwareProject.game_map.domain.model.GameSettings;
 import com.softwareProject.game_map.domain.model.LocationVisibility;
 import com.softwareProject.game_map.domain.model.Player;
 import com.softwareProject.game_map.domain.model.PlayerLocationData;
-import com.softwareProject.game_map.adapters.UavStateRegistry;
+import com.softwareProject.game_map.application.ports.PowerupStateRepository;
 import org.springframework.stereotype.Service;
 
 @Service
 public class LocationVisibilityService {
-    private final UavStateRegistry uavStates;
-    public LocationVisibilityService(UavStateRegistry uavStates) { this.uavStates = uavStates; }
+    private final PowerupStateRepository uavStates;
+    public LocationVisibilityService(PowerupStateRepository uavStates) { this.uavStates = uavStates; }
 
     public boolean canSeePlayer(String roomCode, Player viewer, Player target, GameSettings settings) {
         switch (settings.getLocationVisibility()) {

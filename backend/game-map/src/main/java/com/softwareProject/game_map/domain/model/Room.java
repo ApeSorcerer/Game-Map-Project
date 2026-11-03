@@ -160,7 +160,7 @@ public class Room {
         if (!isHost && senderId != playerId){
             throw new IllegalArgumentException("Only the host can assign other players");
         }
-        if (!isHost && !settings.isPlayersChooseTeams()){
+        if (!isHost && (settings == null || !settings.isPlayersChooseTeams())){
             throw new IllegalArgumentException("Players cannot choose their own teams");
         }
         Player player = getPlayer(playerId);

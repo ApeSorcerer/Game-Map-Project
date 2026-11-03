@@ -6,10 +6,18 @@ import java.util.List;
 //                  fewer than 3 points,
 //                  a player exactly on edge.
 
-public class PolygonBoundary implements GameBoundary {
-    private List<GeoPoint> points;
+public final class PolygonBoundary implements GameBoundary {
+    private final List<GeoPoint> points;
 
-    public PolygonBoundary() {}
+    public PolygonBoundary(List<GeoPoint> points) {
+        if (points == null) throw new IllegalArgumentException("Polygon points are required");
+        if (points.stream().anyMatch(java.util.Objects::isNull)) {
+            throw new IllegalArgumentException("Polygon points cannot contain null values");
+        }
+        this.points = List.copyOf(points);
+        String error = BoundaryValidator.validate(this);
+        if (error != null) throw new IllegalArgumentException(error);
+    }
 
     // Ray casting: draw a line from the point out to the east and count,
     // how many edges it crosses. odd = inside, even = outside.
@@ -34,10 +42,6 @@ public class PolygonBoundary implements GameBoundary {
     }
 
     public List<GeoPoint> getPoints() {
-        return points;
-    }
-
-    public void setPoints(List<GeoPoint> points) {
-        this.points = points;
+        return List.copyOf(points);
     }
 }

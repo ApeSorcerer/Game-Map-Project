@@ -10,8 +10,8 @@ public class TeamService {
     public Team createTeam(String roomCode, long playerId, String name){
         return roomManager.createTeam(roomCode, playerId, name);
     }
-    public void assignPlayer(String roomCode, long playerId, long teamId){
-        roomManager.assignPlayerToTeam(roomCode, playerId, teamId);
+    public void assignPlayer(String roomCode, long senderId, long playerId, long teamId){
+        roomManager.assignPlayerToTeam(roomCode, senderId, playerId, teamId);
     }
     public void removePlayer(String roomCode, long playerId) {
         roomManager.removePlayerFromTeam(roomCode, playerId);
