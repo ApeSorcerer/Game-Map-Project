@@ -1,6 +1,7 @@
 package com.softwareProject.game_map.adapters;
 
 import com.softwareProject.game_map.application.ports.PowerupStateRepository;
+import com.softwareProject.game_map.domain.model.PlayerId;
 import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.concurrent.ConcurrentHashMap;
@@ -22,8 +23,8 @@ public class UavStateRegistry implements PowerupStateRepository {
     private final ConcurrentHashMap<Key, State> states = new ConcurrentHashMap<>();
     private final AtomicLong sequence = new AtomicLong();
 
-    public synchronized long activate(String roomCode, long playerId, int duration, int cooldown) {
-        Key key = new Key(roomCode, playerId);
+    public synchronized long activate(String roomCode, PlayerId playerId, int duration, int cooldown) {
+        Key key = new Key(roomCode, playerId.value());
         State state = states.computeIfAbsent(key, ignored -> new State());
         Instant now = Instant.now();
         if (state.expiresAt != null && now.isBefore(state.expiresAt)) return -1;
@@ -35,18 +36,18 @@ public class UavStateRegistry implements PowerupStateRepository {
         return activation;
     }
     @Override
-    public synchronized boolean isActive(String roomCode, long playerId) {
-        State state = states.get(new Key(roomCode, playerId));
+    public synchronized boolean isActive(String roomCode, PlayerId playerId) {
+        State state = states.get(new Key(roomCode, playerId.value()));
         return state != null && state.expiresAt != null && Instant.now().isBefore(state.expiresAt);
     }
-    public synchronized boolean end(String roomCode, long playerId, long activation) {
-        State state = states.get(new Key(roomCode, playerId));
+    public synchronized boolean end(String roomCode, PlayerId playerId, long activation) {
+        State state = states.get(new Key(roomCode, playerId.value()));
         if (state == null || state.activation != activation || state.expiresAt == null) return false;
         state.expiresAt = null;
         return true;
     }
-    public void removePlayer(String roomCode, long playerId) {
-        states.remove(new Key(roomCode, playerId));
+    public void removePlayer(String roomCode, PlayerId playerId) {
+        states.remove(new Key(roomCode, playerId.value()));
     }
     public void removeRoom(String roomCode) {
         states.keySet().removeIf(k -> k.roomCode().equals(roomCode));

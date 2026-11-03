@@ -24,16 +24,16 @@ public class RoomPersistenceMapper {
         RoomJpaEntity entity = new RoomJpaEntity();
         entity.setRoomCode(room.getRoomCode());
         entity.setStarted(room.isStarted());
-        entity.setHostPlayerId(room.getHost().getId());
+        entity.setHostPlayerId(room.getHost().getId().value());
         entity.setSettings(toEntity(room.getSettings()));
         for (Player player : room.getPlayers()) {
             PlayerJpaEntity child = new PlayerJpaEntity();
-            child.setPlayerId(player.getId()); child.setName(player.getName()); child.setRole(player.getRole()); child.setTeamId(player.getTeamId()); child.setRoom(entity);
+            child.setPlayerId(player.getId().value()); child.setName(player.getName()); child.setRole(player.getRole()); child.setTeamId(player.getTeamId().value()); child.setRoom(entity);
             entity.getPlayers().add(child);
         }
         for (Team team : room.getTeams().values()) {
             TeamJpaEntity child = new TeamJpaEntity();
-            child.setTeamId(team.getId()); child.setName(team.getName()); child.setRoom(entity);
+            child.setTeamId(team.getId().value()); child.setName(team.getName()); child.setRoom(entity);
             entity.getTeams().add(child);
         }
         return entity;
@@ -42,20 +42,23 @@ public class RoomPersistenceMapper {
     public Room toDomain(RoomJpaEntity entity) {
         List<Player> players = entity.getPlayers().stream()
                 .map(p -> Player.reconstitute(
-                        p.getPlayerId(),
+                        new PlayerId(p.getPlayerId()),
                         p.getName(),
                         p.getRole(),
-                        p.getTeamId()
+                        new TeamId(p.getTeamId())
                 )).toList();
 
         Player host = players.stream()
-                .filter(p -> p.getId() == entity.getHostPlayerId())
+                .filter(p -> p.getId().value() == entity.getHostPlayerId())
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("Persisted room host is missing"));
 
-        Map<Long, Team> teams = new HashMap<>();
+        Map<TeamId, Team> teams = new HashMap<>();
 
-        entity.getTeams().forEach(t -> teams.put(t.getTeamId(), new Team(t.getTeamId(), t.getName())));
+        entity.getTeams().forEach(t -> {
+            TeamId teamId = new TeamId(t.getTeamId());
+            teams.put(teamId, new Team(teamId, t.getName()));
+        });
 
         return Room.restore(
                 host,
@@ -70,7 +73,7 @@ public class RoomPersistenceMapper {
     private GameSettingsJpaEmbeddable toEntity(GameSettings s) {
         if (s == null) return null;
         GameSettingsJpaEmbeddable e = new GameSettingsJpaEmbeddable();
-        e.setLocationVisibility(s.getLocationVisibility()); e.setLocationAccuracy(s.getLocationAccuracy());
+        e.setLocationVisibility(s.getLocationVisibility()); e.setLocationAccuracy(s.getLocationAccuracy().meters());
         e.setPlayerLimit(s.getPlayerLimit()); e.setPlayersChooseTeams(s.isPlayersChooseTeams());
         e.setTeamSize(s.getTeamSize()); e.setLetPlayersJoinMidgame(s.isLetPlayersJoinMidgame());
         e.setAllowPowerups(s.isAllowPowerups()); e.setPowerupsAllowed(s.getAllowedPowerups());
@@ -83,7 +86,7 @@ public class RoomPersistenceMapper {
     private GameSettings toDomain(GameSettingsJpaEmbeddable e) {
         if (e == null) return null;
         GameSettings s = new GameSettings();
-        s.setLocationVisibility(e.getLocationVisibility()); s.setLocationAccuracy(e.getLocationAccuracy());
+        s.setLocationVisibility(e.getLocationVisibility()); s.setLocationAccuracy(new LocationAccuracy(e.getLocationAccuracy()));
         s.setPlayerLimit(e.getPlayerLimit()); s.setPlayersChooseTeams(e.isPlayersChooseTeams());
         s.setTeamSize(e.getTeamSize()); s.setLetPlayersJoinMidgame(e.isLetPlayersJoinMidgame());
         s.setAllowPowerups(e.isAllowPowerups()); s.setAllowedPowerups(e.getPowerupsAllowed());

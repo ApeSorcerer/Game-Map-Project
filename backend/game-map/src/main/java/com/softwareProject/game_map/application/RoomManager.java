@@ -57,7 +57,7 @@ public class RoomManager {
 
         return room;
     }
-    public Room updateSettings(String roomCode, long playerId, GameSettings settings){
+    public Room updateSettings(String roomCode, PlayerId playerId, GameSettings settings){
 
         Room room = getRoomOrThrow(roomCode);
         room.updateSettings(playerId,settings);
@@ -66,19 +66,19 @@ public class RoomManager {
 
         return room;
     }
-    public Team createTeam(String roomCode, long playerId, String name) {
+    public Team createTeam(String roomCode, PlayerId playerId, String name) {
         Room room = getRoomOrThrow(roomCode);
         Team team = room.createTeam(playerId, name);
         roomRepository.save(room);
         return team;
     }
-    public Room assignPlayerToTeam(String roomCode, long senderId, long playerId, long teamId) {
+    public Room assignPlayerToTeam(String roomCode, PlayerId senderId, PlayerId playerId, TeamId teamId) {
         Room room = getRoomOrThrow(roomCode);
         room.assignPlayerToTeam(senderId, playerId, teamId);
         roomRepository.save(room);
         return room;
     }
-    public Room removePlayerFromTeam(String roomCode, long playerId) {
+    public Room removePlayerFromTeam(String roomCode, PlayerId playerId) {
         Room room = getRoomOrThrow(roomCode);
         room.removePlayerFromTeam(playerId);
         roomRepository.save(room);
@@ -91,20 +91,20 @@ public class RoomManager {
         }
         return room;
     }
-    public void startGame(String roomCode, long playerId) {
+    public void startGame(String roomCode, PlayerId playerId) {
         Room room = getRoomOrThrow(roomCode);
 
         room.startGame(playerId);
 
         roomRepository.save(room);
     }
-    public void leaveRoom(String roomCode, long playerId) {
+    public void leaveRoom(String roomCode, PlayerId playerId) {
         Room room = getRoom(roomCode);
 
         if (room == null) {
             return;
         }
-        if (room.getHost().getId() == playerId) {
+        if (room.getHost().getId().equals(playerId)) {
             roomRepository.deleteByRoomCode(new RoomCode(roomCode));
             connections.removeRoom(roomCode);
             uavStates.removeRoom(roomCode);

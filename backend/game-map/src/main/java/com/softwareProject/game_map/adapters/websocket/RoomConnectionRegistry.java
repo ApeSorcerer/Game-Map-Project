@@ -1,6 +1,7 @@
 package com.softwareProject.game_map.adapters.websocket;
 
 import com.softwareProject.game_map.application.ports.ConnectionRegistry;
+import com.softwareProject.game_map.domain.model.PlayerId;
 import org.springframework.stereotype.Service;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
@@ -47,10 +48,11 @@ public class RoomConnectionRegistry implements ConnectionRegistry {
         }
         return connection;
     }
-    public void removePlayer(String roomCode, long playerId) {
+    public void removePlayer(String roomCode, PlayerId playerId) {
+        long numericPlayerId = playerId.value();
         Map<Long, Connection> room = byRoom.get(roomCode);
         if (room == null) return;
-        Connection c = room.remove(playerId);
+        Connection c = room.remove(numericPlayerId);
         if (c != null) { bySession.remove(c.originalSession()); bySession.remove(c.session()); }
         if (room.isEmpty()) byRoom.remove(roomCode, room);
     }

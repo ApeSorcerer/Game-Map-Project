@@ -3,6 +3,7 @@ package com.softwareProject.game_map.adapters.websocket;
 import tools.jackson.databind.ObjectMapper;
 import com.softwareProject.game_map.application.ports.PowerupNotificationPort;
 import com.softwareProject.game_map.domain.model.Powerup;
+import com.softwareProject.game_map.domain.model.PlayerId;
 import com.softwareProject.game_map.adapters.websocket.WebSocketMessageService;
 
 import org.springframework.stereotype.Component;
@@ -28,7 +29,7 @@ public class PowerupWebSocketAdapter implements PowerupNotificationPort {
     @Override
     public void powerupActivated(
             String roomCode,
-            long playerId,
+            PlayerId playerId,
             Powerup powerup,
             int durationSeconds
     ) {
@@ -46,7 +47,7 @@ public class PowerupWebSocketAdapter implements PowerupNotificationPort {
     @Override
     public void powerupEnded(
             String roomCode,
-            long playerId,
+            PlayerId playerId,
             Powerup powerup,
             int cooldownSeconds
     ) {
@@ -62,7 +63,7 @@ public class PowerupWebSocketAdapter implements PowerupNotificationPort {
 
     private void send(
             String roomCode,
-            long playerId,
+            PlayerId playerId,
             Map<String, Object> response
     ) {
         try {
@@ -70,7 +71,7 @@ public class PowerupWebSocketAdapter implements PowerupNotificationPort {
 
             webSocketMessageService.sendToPlayer(
                     roomCode,
-                    playerId,
+                    playerId.value(),
                     new TextMessage(json)
             );
 

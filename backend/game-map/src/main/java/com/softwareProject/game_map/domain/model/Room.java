@@ -13,7 +13,7 @@ public class Room {
     private RoomCode roomCode;
     private boolean started;
 
-    private Map<Long, Team> teams = new ConcurrentHashMap<>();
+    private Map<TeamId, Team> teams = new ConcurrentHashMap<>();
 
     public Room(Player host, RoomCode roomCode) {
         validatePlayer(host);
@@ -50,7 +50,7 @@ public class Room {
     }
     */
     public static Room restore(Player host, RoomCode roomCode, List<Player> players,
-                               Map<Long, Team> teams, GameSettings settings, boolean started) {
+                               Map<TeamId, Team> teams, GameSettings settings, boolean started) {
         if (host == null || roomCode == null || players == null || teams == null) {
             throw new IllegalArgumentException("Persisted room state is incomplete");
         }
@@ -60,7 +60,7 @@ public class Room {
         }
 
         // Validate players and ensure IDs and names are unique.
-        Map<Long, Player> playersById = new HashMap<>();
+        Map<PlayerId, Player> playersById = new HashMap<>();
         Map<String, Player> playersByName = new HashMap<>();
 
         for (Player player : players) {
@@ -85,13 +85,13 @@ public class Room {
         }
 
         // Validate teams and ensure their map keys match their IDs.
-        Map<Long, Team> validatedTeams = new HashMap<>();
+        Map<TeamId, Team> validatedTeams = new HashMap<>();
 
-        for (Map.Entry<Long, Team> entry : teams.entrySet()) {
-            Long teamId = entry.getKey();
+        for (Map.Entry<TeamId, Team> entry : teams.entrySet()) {
+            TeamId teamId = entry.getKey();
             Team team = entry.getValue();
 
-            if (teamId == null || team == null || teamId != team.getId()) {
+            if (teamId == null || team == null || !teamId.equals(team.getId())) {
                 throw new IllegalArgumentException("Invalid persisted team");
             }
 
@@ -102,7 +102,7 @@ public class Room {
 
         // Every player's team assignment must refer to an existing team.
         for (Player player : players) {
-            if (player.getTeamId() != 0 && !validatedTeams.containsKey(player.getTeamId())) {
+            if (player.getTeamId().isAssigned() && !validatedTeams.containsKey(player.getTeamId())) {
                 throw new IllegalArgumentException(
                         "Player is assigned to a team that does not exist"
                 );
@@ -136,11 +136,11 @@ public class Room {
         return room;
     }
 
-    public Map<Long, Team> getTeams(){
+    public Map<TeamId, Team> getTeams(){
         return Map.copyOf(teams);
     }
-    public synchronized Team createTeam(long playerId,String name) {
-        if (host.getId() != playerId) {
+    public synchronized Team createTeam(PlayerId playerId,String name) {
+        if (!host.getId().equals(playerId)) {
             throw new IllegalArgumentException("Only the host can create teams");
         }
         if (name == null || name.trim().isBlank()) {
@@ -150,14 +150,15 @@ public class Room {
         if (duplicateName) {
             throw new IllegalArgumentException("A team with this name already exists");
         }
-        long teamId = teams.keySet().stream().mapToLong(Long::longValue).max().orElse(0) + 1;
+        long nextId = teams.keySet().stream().mapToLong(TeamId::value).max().orElse(0) + 1;
+        TeamId teamId = new TeamId(nextId);
         Team team = new Team(teamId, name);
         teams.put(teamId, team);
         return team;
     }
-    public synchronized void assignPlayerToTeam(long senderId, long playerId, long teamId){
-        boolean isHost = host.getId() == senderId;
-        if (!isHost && senderId != playerId){
+    public synchronized void assignPlayerToTeam(PlayerId senderId, PlayerId playerId, TeamId teamId){
+        boolean isHost = host.getId().equals(senderId);
+        if (!isHost && !senderId.equals(playerId)){
             throw new IllegalArgumentException("Only the host can assign other players");
         }
         if (!isHost && (settings == null || !settings.isPlayersChooseTeams())){
@@ -172,21 +173,21 @@ public class Room {
             throw new IllegalArgumentException("Team not found");
         }
         int teamSizeLimit = settings == null ? 0: settings.getTeamSize();
-        long currentSize = players.stream().filter(member -> member.getTeamId() == teamId).count();
-        if (player.getTeamId() != teamId && teamSizeLimit > 0 && currentSize >= teamSizeLimit){
+        long currentSize = players.stream().filter(member -> member.getTeamId().equals(teamId)).count();
+        if (!player.getTeamId().equals(teamId) && teamSizeLimit > 0 && currentSize >= teamSizeLimit){
             throw new IllegalArgumentException("That team is full");
         }
         player.assignToTeam(teamId);
     }
-    public synchronized void removePlayerFromTeam(long playerId){
+    public synchronized void removePlayerFromTeam(PlayerId playerId){
         Player player = getPlayer(playerId);
         if (player == null){
             throw new IllegalArgumentException("Player not found");
         }
-        player.assignToTeam(0);
+        player.assignToTeam(TeamId.UNASSIGNED);
     }
-    public synchronized void updateSettings(long playerId, GameSettings settings){
-        if (host.getId() != playerId){
+    public synchronized void updateSettings(PlayerId playerId, GameSettings settings){
+        if (!host.getId().equals(playerId)){
             throw new IllegalArgumentException("Only the host can change settings");
         }
         if (started){
@@ -201,7 +202,7 @@ public class Room {
         }
         if (settings.getTeamSize() > 0){
             for (Team team : teams.values()) {
-                long currentSize = players.stream().filter(player -> player.getTeamId() == team.getId()).count();
+                long currentSize = players.stream().filter(player -> player.getTeamId().equals(team.getId())).count();
                 if (currentSize > settings.getTeamSize()){
                     throw new IllegalArgumentException("Team size cannot be lower than the current membership of a team");
                 }
@@ -219,8 +220,8 @@ public class Room {
             throw new IllegalArgumentException("This powerup is not allowed in this game");
         }
     }
-    public synchronized void startGame(long playerId){
-        if (host.getId() != playerId){
+    public synchronized void startGame(PlayerId playerId){
+        if (!host.getId().equals(playerId)){
             throw new IllegalArgumentException("Only host can start game");
         }
         if (started){
@@ -235,7 +236,7 @@ public class Room {
         return started;
     }
     public synchronized void addPlayer(Player player){
-        if (players.stream().anyMatch(p -> p.getId() == player.getId())){
+        if (players.stream().anyMatch(p -> p.getId().equals(player.getId()))){
             return;
         }
         if (started && (settings == null || !settings.isLetPlayersJoinMidgame())) throw new IllegalStateException("Players cannot join after the game has started.");
@@ -248,7 +249,7 @@ public class Room {
         if (players.size() >= limit) throw new IllegalStateException("That room is full.");
         players.add(player);
     }
-    public void validatePowerupUse(long playerId, Powerup powerup) {
+    public void validatePowerupUse(PlayerId playerId, Powerup powerup) {
         if (!started) {
             throw new IllegalStateException("Game has not started");
         }
@@ -259,14 +260,14 @@ public class Room {
 
         validatePowerupAllowed(powerup);
     }
-    public synchronized void removePlayer(long playerId){
+    public synchronized void removePlayer(PlayerId playerId){
         Player player = getPlayer(playerId);
         if (player == null){
             throw new IllegalArgumentException("Player not found");
         }
 
         //TODO add some mechanism for the host to end the game or transfer ownership of host perms
-        if (playerId == host.getId()) {
+        if (playerId.equals(host.getId())) {
             throw new IllegalArgumentException(
                     "The host cannot be removed from the room"
             );
@@ -285,9 +286,9 @@ public class Room {
     public List<Player> getPlayers(){
         return List.copyOf(players);
     }
-    public Player getPlayer(long id){
+    public Player getPlayer(PlayerId id){
         for (Player player : players) {
-            if (player.getId() == id) {
+            if (player.getId().equals(id)) {
                 return player;
             }
         }
@@ -299,7 +300,7 @@ public class Room {
         }
     }
     private static void validateTeamSizes(List<Player> players,
-                                          Map<Long, Team> teams, GameSettings settings) {
+                                          Map<TeamId, Team> teams, GameSettings settings) {
         int teamSizeLimit = settings.getTeamSize();
 
         if (teamSizeLimit <= 0) {
@@ -308,7 +309,7 @@ public class Room {
 
         for (Team team : teams.values()) {
             long currentSize = players.stream()
-                    .filter(player -> player.getTeamId() == team.getId())
+                    .filter(player -> player.getTeamId().equals(team.getId()))
                     .count();
 
             if (currentSize > teamSizeLimit) {

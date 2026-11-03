@@ -3,6 +3,7 @@ package com.softwareProject.game_map.adapters.http;
 
 import com.softwareProject.game_map.domain.model.Player;
 import com.softwareProject.game_map.domain.model.Room;
+import com.softwareProject.game_map.domain.model.PlayerId;
 import com.softwareProject.game_map.application.RoomManager;
 
 import org.springframework.web.bind.annotation.*;
@@ -20,7 +21,7 @@ public class RoomController {
     //recieves create request:
     @PostMapping
     public Room createRoom(@RequestBody PlayerRequest request) {
-        Player player = new Player(request.id(), request.name());
+        Player player = new Player(new PlayerId(request.id()), request.name());
         return roomManager.createRoom(player);
     }
 
@@ -34,7 +35,7 @@ public class RoomController {
             @PathVariable String roomCode,
             @RequestBody PlayerRequest request) {
 
-        Player player = new Player(request.id(), request.name());
+        Player player = new Player(new PlayerId(request.id()), request.name());
         return roomManager.joinRoom(roomCode, player);
     }
 
@@ -50,7 +51,7 @@ public class RoomController {
         }
         Room updatedRoom = roomManager.updateSettings(
                 roomCode,
-                request.getPlayerId(),
+                new PlayerId(request.getPlayerId()),
                 request.getSettings()
         );
         return ResponseEntity.ok(updatedRoom);
@@ -62,6 +63,6 @@ public class RoomController {
             @PathVariable String roomCode,
             @PathVariable long playerId) {
 
-        roomManager.leaveRoom(roomCode, playerId);
+        roomManager.leaveRoom(roomCode, new PlayerId(playerId));
     }
 }

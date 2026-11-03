@@ -1,13 +1,15 @@
 package com.softwareProject.game_map.application.ports;
 
-public interface PowerupStateRepository {
-    boolean isActive(String roomCode, long playerId);
+import com.softwareProject.game_map.domain.model.PlayerId;
 
-    void removePlayer(String roomCode, long playerId);
+public interface PowerupStateRepository {
+    boolean isActive(String roomCode, PlayerId playerId);
+
+    void removePlayer(String roomCode, PlayerId playerId);
 
     void removeRoom(String roomCode);
 
-    long activate(String roomCode, long playerId, int duration, int cooldown);
+    long activate(String roomCode, PlayerId playerId, int duration, int cooldown);
 
-    boolean end(String roomCode, long playerId, long activation);
+    boolean end(String roomCode, PlayerId playerId, long activation);
 }

@@ -1,11 +1,11 @@
 package com.softwareProject.game_map.domain.model;
 
 public class Team {
-    private long id;
+    private final TeamId id;
     private String name;
 
-    public Team(long id, String name){
-        if (id <= 0){
+    public Team(TeamId id, String name){
+        if (id == null || !id.isAssigned()){
             throw new IllegalArgumentException("Team ID must be positive");
         }
         if (name == null){
@@ -14,7 +14,7 @@ public class Team {
         this.id = id;
         this.name = name;
     }
-    public long getId(){
+    public TeamId getId(){
         return id;
     }
     public String getName() {

@@ -16,7 +16,7 @@ public class GameSettings {
 
 
     private GameBoundary boundary;
-    private double locationAccuracy = 100;
+    private LocationAccuracy locationAccuracy = new LocationAccuracy(100);
     
     private int playerLimit = 10;
     private boolean playersChooseTeams = true;
@@ -81,10 +81,13 @@ public class GameSettings {
         this.boundary = boundary;
     }
     
-    public double getLocationAccuracy() {
+    public LocationAccuracy getLocationAccuracy() {
         return locationAccuracy;
     }
-    public void setLocationAccuracy(double locationAccuracy) {
+    public void setLocationAccuracy(LocationAccuracy locationAccuracy) {
+        if (locationAccuracy == null) {
+            throw new IllegalArgumentException("Location accuracy is required");
+        }
         this.locationAccuracy = locationAccuracy;
     }
     public boolean isPlayersChooseTeams(){
@@ -131,8 +134,8 @@ public class GameSettings {
                     "UAV settings must use positive duration and radius, and a non-negative cooldown"
             );
         }
-        if (locationVisibility == LocationVisibility.VICINITY && (!Double.isFinite(locationAccuracy)  || locationAccuracy < MIN_LOCATION_ACCURACY
-                || locationAccuracy > MAX_LOCATION_ACCURACY)) {
+        if (locationVisibility == LocationVisibility.VICINITY && (locationAccuracy.meters() < MIN_LOCATION_ACCURACY
+                || locationAccuracy.meters() > MAX_LOCATION_ACCURACY)) {
             throw new IllegalArgumentException(
                     "Vicinity accuracy must be from " + MIN_LOCATION_ACCURACY
                             + " to " + MAX_LOCATION_ACCURACY + " metres"

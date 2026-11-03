@@ -1,16 +1,16 @@
 package com.softwareProject.game_map.domain.model;
 
 public class PlayerLocationData{
-    private long playerId;
+    private PlayerId playerId;
     private double lat;
     private double lng;
     private double accuracy;
     private boolean approximate; //whether or not vicinity is selected visibility
 
-    public long getPlayerId() {
+    public PlayerId getPlayerId() {
         return playerId;
     }
-    public void setPlayerId(long playerId) {
+    public void setPlayerId(PlayerId playerId) {
         this.playerId = playerId;
     }
     public double getLat() {

@@ -1,24 +1,27 @@
 package com.softwareProject.game_map.domain.model;
 
 public class Player {
-    private final long id;
+    private final PlayerId id;
     private final String name;
     private PlayerRole role;
-    private long teamId;
+    private TeamId teamId;
 
 
-    public Player(long id, String name) {
+    public Player(PlayerId id, String name) {
+        if (id == null) {
+            throw new IllegalArgumentException("Player ID is required");
+        }
         if (name == null || name.trim().isBlank() || name.trim().length() > 24){
             throw new IllegalArgumentException("Username must be 1 to 24 characters");
         }
         this.id = id;
         this.name = name;
         this.role = null;
-        this.teamId = 0;
+        this.teamId = TeamId.UNASSIGNED;
     }
-    private Player(long id, String name, PlayerRole role, long teamId) {
-        if (id <= 0) {
-            throw new IllegalArgumentException("Player ID must be positive");
+    private Player(PlayerId id, String name, PlayerRole role, TeamId teamId) {
+        if (id == null) {
+            throw new IllegalArgumentException("Player ID is required");
         }
 
         if (name == null || name.isBlank() || name.trim().length() > 24) {
@@ -27,8 +30,8 @@ public class Player {
             );
         }
 
-        if (teamId < 0) {
-            throw new IllegalArgumentException("Team ID cannot be negative");
+        if (teamId == null) {
+            throw new IllegalArgumentException("Team ID is required");
         }
 
         this.id = id;
@@ -37,16 +40,16 @@ public class Player {
         this.teamId = teamId;
     }
     public static Player reconstitute(
-            long id,
+            PlayerId id,
             String name,
             PlayerRole role,
-            long teamId
+            TeamId teamId
     ) {
         return new Player(id, name, role, teamId);
     }
 
     // -------- Getters --------
-    public long getId() {
+    public PlayerId getId() {
         return id;
     }
 
@@ -58,7 +61,7 @@ public class Player {
         return role;
     }
 
-    public long getTeamId() {
+    public TeamId getTeamId() {
         return teamId;
     }
 
@@ -68,9 +71,9 @@ public class Player {
      * Application services and adapters cannot call them directly.
      */
 
-    void assignToTeam(long teamId) {
-        if (teamId < 0) {
-            throw new IllegalArgumentException("Team ID cannot be negative");
+    void assignToTeam(TeamId teamId) {
+        if (teamId == null) {
+            throw new IllegalArgumentException("Team ID is required");
         }
 
         this.teamId = teamId;

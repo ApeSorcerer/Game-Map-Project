@@ -6,9 +6,11 @@ import com.softwareProject.game_map.application.RoomManager;
 import com.softwareProject.game_map.application.TeamService;
 import com.softwareProject.game_map.application.commands.UsePowerupCommand;
 import com.softwareProject.game_map.domain.model.Player;
+import com.softwareProject.game_map.domain.model.PlayerId;
 import com.softwareProject.game_map.domain.model.PlayerLocationData;
 import com.softwareProject.game_map.domain.model.Powerup;
 import com.softwareProject.game_map.domain.model.Room;
+import com.softwareProject.game_map.domain.model.TeamId;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -26,19 +28,20 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private final LocationVisibilityService visibilityService;
     private final TeamService teamService;
     private final PowerupsService powerupsService;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper;
     private final WebSocketMessageService webSocketMessageService;
     private final RoomConnectionRegistry connections;
 
     public GameWebSocketHandler(RoomManager roomManager,LocationVisibilityService visibilityService, TeamService teamService,
                                 PowerupsService powerupsService, WebSocketMessageService webSocketMessageService,
-                                RoomConnectionRegistry connections) {
+                                RoomConnectionRegistry connections, ObjectMapper objectMapper) {
         this.roomManager = roomManager;
         this.visibilityService = visibilityService;
         this.teamService = teamService;
         this.powerupsService = powerupsService;
         this.webSocketMessageService = webSocketMessageService;
         this.connections = connections;
+        this.objectMapper = objectMapper;
     }
 
 
@@ -59,7 +62,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             return;
         }
 
-        long senderId = senderSession.playerId();
+        PlayerId senderId = new PlayerId(senderSession.playerId());
         Player sender = room.getPlayer(senderId);
         if (sender == null || !roomCode.equals(senderSession.roomCode())) return;
 
@@ -79,7 +82,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 //for every player in the session,check if that player
                 // is allowed to see the player we just recieved the location data from
                 for (RoomConnectionRegistry.Connection playerSession : connections.getRoomConnections(roomCode)){
-                    Player viewer = room.getPlayer(playerSession.playerId());
+                    Player viewer = room.getPlayer(new PlayerId(playerSession.playerId()));
                     if (viewer == null) continue;
                     //if the visibility service determines that this player is allowed to see the player we
                     // recieved location update from, send the data to that player's session
@@ -89,7 +92,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                             Map<String, Object> response = new HashMap<>();
                             response.put("type", "PLAYER_LOCATION");
                             response.put("data", visibleLocation);
-                            webSocketMessageService.sendToPlayer(roomCode, viewer.getId(), new TextMessage(objectMapper.writeValueAsString(response)));
+                            webSocketMessageService.sendToPlayer(roomCode, viewer.getId().value(), new TextMessage(objectMapper.writeValueAsString(response)));
                     }
                 }
                 break;
@@ -106,8 +109,10 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             case "JOIN_TEAM": {
                 // Hosts can assign any player; other players can only choose for themselves.
                 JsonNode teamData = json.get("data");
-                long teamId = teamData.get("teamId").asLong();
-                long targetPlayerId = teamData.has("playerId") ? teamData.get("playerId").asLong() : senderId;
+                TeamId teamId = new TeamId(teamData.get("teamId").asLong());
+                PlayerId targetPlayerId = teamData.has("playerId")
+                        ? new PlayerId(teamData.get("playerId").asLong())
+                        : senderId;
                 teamService.assignPlayer(roomCode, senderId, targetPlayerId, teamId);
                 room = roomManager.getRoom(roomCode);
 
@@ -118,7 +123,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 roomManager.startGame(roomCode, senderId);
                 Map<String, Object> started = new HashMap<>();
                 started.put("type", "GAME_START");
-                started.put("from", senderId);
+                started.put("from", senderId.value());
                 started.put("settings", room.getSettings());
                 webSocketMessageService.broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(started)));
                 break;
@@ -127,7 +132,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 roomManager.leaveRoom(roomCode, senderId);
                 Map<String, Object> left = new HashMap<>();
                 left.put("type", "PLAYER_LEFT");
-                left.put("playerId", senderId);
+                left.put("playerId", senderId.value());
                 webSocketMessageService.broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(left)));
                 break;
             }
@@ -155,7 +160,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
                     webSocketMessageService.sendToPlayer(
                             roomCode,
-                            senderId,
+                            senderId.value(),
                             new TextMessage(objectMapper.writeValueAsString(response))
                     );
                     return;
@@ -177,7 +182,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
                     webSocketMessageService.sendToPlayer(
                             roomCode,
-                            senderId,
+                            senderId.value(),
                             new TextMessage(objectMapper.writeValueAsString(response))
                     );
                 }
@@ -198,7 +203,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
         //TODO Will require actual secure authentication later
         // Currently a client could technically fake the id
-        long playerId = Long.parseLong(parts[3]);
+        PlayerId playerId = new PlayerId(Long.parseLong(parts[3]));
 
         Room room = roomManager.getRoom(roomCode);
         if (room == null) return;
@@ -209,7 +214,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         //Debug statement
         System.out.println("Room Code :  " + roomCode + "\n Player ID: " + playerId);
 
-        connections.register(roomCode, playerId, session);
+        connections.register(roomCode, playerId.value(), session);
     }
 
     @Override
