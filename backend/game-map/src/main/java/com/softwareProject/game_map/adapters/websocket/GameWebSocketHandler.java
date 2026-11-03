@@ -129,40 +129,25 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 left.put("type", "PLAYER_LEFT");
                 left.put("playerId", senderId);
                 webSocketMessageService.broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(left)));
-                Room remaining = roomManager.getRoom(roomCode);
-                if (remaining != null) {
-                    WebSocketMessage update = new WebSocketMessage("LOBBY_UPDATE", remaining);
-                    webSocketMessageService.broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(update)));
-                }
                 break;
             }
-            case "USE_POWERUP": {
-                if (!room.isStarted()){
-                    Map<String, Object> response = new HashMap<>();
-                    response.put("type", "POWERUP_RESULT");
-                    response.put("success", false);
-                    try {
-                        webSocketMessageService.sendToPlayer(roomCode, senderId, new TextMessage(objectMapper.writeValueAsString(response)));
-                    } catch (Exception e) {
-                        throw new IllegalStateException("Game has not started yet", e);
-                    }
-                    return;
-                }
 
+            case "USE_POWERUP": {
                 JsonNode powerupInfo = json.get("data");
 
                 Powerup powerup = null;
-                boolean badFlag = false;
+
                 try {
-                    powerup = Powerup.valueOf(powerupInfo.get("powerupType").asText());
-                } catch (IllegalArgumentException | NullPointerException e) {
-                    badFlag = true;
-                }
-                if (powerup == null) {
-                    badFlag = true;
+                    if (powerupInfo != null && powerupInfo.hasNonNull("powerupType")) {
+                        powerup = Powerup.valueOf(
+                                powerupInfo.get("powerupType").asText()
+                        );
+                    }
+                } catch (IllegalArgumentException e) {
+                    // Invalid powerup type
                 }
 
-                if (badFlag) {
+                if (powerup == null) {
                     Map<String, Object> response = new HashMap<>();
                     response.put("type", "POWERUP_RESULT");
                     response.put("success", false);
@@ -189,12 +174,14 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     response.put("type", "POWERUP_RESULT");
                     response.put("success", false);
                     response.put("message", e.getMessage());
+
                     webSocketMessageService.sendToPlayer(
                             roomCode,
                             senderId,
                             new TextMessage(objectMapper.writeValueAsString(response))
                     );
                 }
+
                 break;
             }
             default:

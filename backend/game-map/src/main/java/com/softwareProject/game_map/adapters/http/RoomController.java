@@ -4,7 +4,7 @@ package com.softwareProject.game_map.adapters.http;
 import com.softwareProject.game_map.domain.model.Player;
 import com.softwareProject.game_map.domain.model.Room;
 import com.softwareProject.game_map.application.RoomManager;
-import com.softwareProject.game_map.adapters.websocket.WebSocketMessageService;
+
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.ResponseEntity;
 
@@ -13,10 +13,8 @@ import org.springframework.http.ResponseEntity;
 @RequestMapping("/rooms")
 public class RoomController {
     private final RoomManager roomManager;
-    private final WebSocketMessageService webSocketMessageService;
-    public RoomController(RoomManager roomManager,  WebSocketMessageService webSocketMessageService) {
+    public RoomController(RoomManager roomManager) {
         this.roomManager = roomManager;
-        this.webSocketMessageService = webSocketMessageService;
     }
 
     //recieves create request:
@@ -34,31 +32,36 @@ public class RoomController {
     @PostMapping("/{roomCode}/join")
     public Room joinRoom(
             @PathVariable String roomCode,
-            @RequestBody PlayerRequest request
-    ) throws Exception {
-        Player player = new Player(request.id(), request.name());
+            @RequestBody PlayerRequest request) {
 
-        Room room = roomManager.joinRoom(roomCode, player);
-        webSocketMessageService.broadcastLobbyUpdate(roomCode, room);
-        return room;
+        Player player = new Player(request.id(), request.name());
+        return roomManager.joinRoom(roomCode, player);
     }
 
 
     // ResponseEntity is a complete HTTP response (status code + body) instead of just room.
     @PutMapping("/{roomCode}/settings")
-    public ResponseEntity<?> updateSettings(@PathVariable String roomCode, @RequestBody UpdateSettingsRequest request) throws Exception{
+    public ResponseEntity<?> updateSettings(
+            @PathVariable String roomCode,
+            @RequestBody UpdateSettingsRequest request) {
 
         if (request.getSettings() == null) {
             return ResponseEntity.badRequest().body("No settings were sent");
         }
-        Room updatedRoom = roomManager.updateSettings(roomCode, request.getPlayerId(), request.getSettings());
-        webSocketMessageService.broadcastLobbyUpdate(roomCode, updatedRoom);
+        Room updatedRoom = roomManager.updateSettings(
+                roomCode,
+                request.getPlayerId(),
+                request.getSettings()
+        );
         return ResponseEntity.ok(updatedRoom);
     }
 
+
     @PostMapping("/{roomCode}/leave/{playerId}")
-    public void leaveRoom(@PathVariable String roomCode, @PathVariable long playerId) throws Exception {
+    public void leaveRoom(
+            @PathVariable String roomCode,
+            @PathVariable long playerId) {
+
         roomManager.leaveRoom(roomCode, playerId);
-        webSocketMessageService.broadcastLobbyUpdate(roomCode, roomManager.getRoom(roomCode));
     }
 }

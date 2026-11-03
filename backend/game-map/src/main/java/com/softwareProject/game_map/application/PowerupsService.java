@@ -45,13 +45,9 @@ public class PowerupsService {
         Powerup powerup = command.powerup();
 
         // Domain validates whether this powerup is allowed.
-        room.validatePowerupAllowed(powerup);
+        room.validatePowerupUse(command.playerId(), command.powerup());
 
         Player player = room.getPlayer(command.playerId());
-
-        if (player == null) {
-            throw new IllegalArgumentException("Player not found");
-        }
 
         switch (powerup) {
             case UAV -> activateUavForPlayer(player, roomCode, room);

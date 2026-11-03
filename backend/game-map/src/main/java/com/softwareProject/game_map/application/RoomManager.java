@@ -9,7 +9,7 @@ import com.softwareProject.game_map.application.ports.PowerupStateRepository;// 
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 import java.security.SecureRandom;
-
+import com.softwareProject.game_map.application.ports.RoomUpdateNotifier;
 
 
 @Service
@@ -21,10 +21,14 @@ public class RoomManager {
     private final ConnectionRegistry connections;
     private final PowerupStateRepository uavStates;
 
-    public RoomManager(RoomRepository roomRepository, ConnectionRegistry connections, PowerupStateRepository uavStates) {
+    private final RoomUpdateNotifier roomUpdateNotifier;
+
+    public RoomManager(RoomRepository roomRepository, ConnectionRegistry connections, PowerupStateRepository uavStates,
+                       RoomUpdateNotifier roomUpdateNotifier) {
         this.roomRepository = roomRepository;
         this.connections = connections;
         this.uavStates = uavStates;
+        this.roomUpdateNotifier = roomUpdateNotifier;
     }
     public Room createRoom(Player host){
         RoomCode thisCode = generateRoomCode();
@@ -48,6 +52,9 @@ public class RoomManager {
         room.addPlayer(player);
 
         roomRepository.save(room);
+        roomUpdateNotifier.notifyRoomUpdated(roomCode, room);
+
+
         return room;
     }
     public Room updateSettings(String roomCode, long playerId, GameSettings settings){
@@ -55,6 +62,8 @@ public class RoomManager {
         Room room = getRoomOrThrow(roomCode);
         room.updateSettings(playerId,settings);
         roomRepository.save(room);
+        roomUpdateNotifier.notifyRoomUpdated(roomCode, room);
+
         return room;
     }
     public Team createTeam(String roomCode, long playerId, String name) {
@@ -91,6 +100,7 @@ public class RoomManager {
     }
     public void leaveRoom(String roomCode, long playerId) {
         Room room = getRoom(roomCode);
+
         if (room == null) {
             return;
         }
@@ -103,6 +113,7 @@ public class RoomManager {
             roomRepository.save(room);
             connections.removePlayer(roomCode, playerId);
             uavStates.removePlayer(roomCode, playerId);
+            roomUpdateNotifier.notifyRoomUpdated(roomCode, room);
         }
     }
     //will generate a random 6 digit code, cryptographically secure, and will regenerate if code is already used

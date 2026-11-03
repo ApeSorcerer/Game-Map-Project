@@ -248,7 +248,17 @@ public class Room {
         if (players.size() >= limit) throw new IllegalStateException("That room is full.");
         players.add(player);
     }
+    public void validatePowerupUse(long playerId, Powerup powerup) {
+        if (!started) {
+            throw new IllegalStateException("Game has not started");
+        }
 
+        if (getPlayer(playerId) == null) {
+            throw new IllegalArgumentException("Player not found");
+        }
+
+        validatePowerupAllowed(powerup);
+    }
     public synchronized void removePlayer(long playerId){
         Player player = getPlayer(playerId);
         if (player == null){
