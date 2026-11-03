@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class Room {
     private GameSettings settings;
@@ -12,7 +13,7 @@ public class Room {
     private RoomCode roomCode;
     private boolean started;
 
-    private Map<Long, Team> teams = new HashMap<>();
+    private Map<Long, Team> teams = new ConcurrentHashMap<>();
 
     public Room(Player host, RoomCode roomCode) {
         validatePlayer(host);
@@ -138,7 +139,10 @@ public class Room {
     public Map<Long, Team> getTeams(){
         return Map.copyOf(teams);
     }
-    public synchronized Team createTeam(String name) {
+    public synchronized Team createTeam(long playerId,String name) {
+        if (host.getId() != playerId) {
+            throw new IllegalArgumentException("Only the host can create teams");
+        }
         if (name == null || name.trim().isBlank()) {
             throw new IllegalArgumentException("Team name is required");
         }
@@ -151,7 +155,14 @@ public class Room {
         teams.put(teamId, team);
         return team;
     }
-    public synchronized void assignPlayerToTeam(long playerId, long teamId){
+    public synchronized void assignPlayerToTeam(long senderId, long playerId, long teamId){
+        boolean isHost = host.getId() == senderId;
+        if (!isHost && senderId != playerId){
+            throw new IllegalArgumentException("Only the host can assign other players");
+        }
+        if (!isHost && !settings.isPlayersChooseTeams()){
+            throw new IllegalArgumentException("Players cannot choose their own teams");
+        }
         Player player = getPlayer(playerId);
 
         if (player == null){
