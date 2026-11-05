@@ -2,6 +2,9 @@
 package com.softwareProject.game_map.service;
 
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -10,10 +13,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.softwareProject.game_map.model.DefaultGamePresets;
 import com.softwareProject.game_map.model.GamePreset;
 import com.softwareProject.game_map.model.GamePresetRepository;
 import com.softwareProject.game_map.model.GameSettings;
-import com.softwareProject.game_map.model.LocationVisibility;
 
 @Service
 @Transactional
@@ -25,41 +28,42 @@ public class GamePresetService {
         this.presetRepository = presetRepository;
     }
 
-    // Add default presets when application starts
+    // Sync default presets with the catalogue when application starts
     @EventListener(ApplicationReadyEvent.class)
-    public void createDefaultPresets() {
+    public void syncDefaultPresets() {
 
-        GameSettings casual = new GameSettings();
-        casual.setLocationVisibility(LocationVisibility.VICINITY);
-        casual.setLocationAccuracy(250);
-        casual.setPlayerLimit(10);
-        casual.setPlayersChooseTeams(true);
-        casual.setTeamSize(5);
+        List<GamePreset> defaults = DefaultGamePresets.all();
 
-        saveDefault("Casual", casual);
-
-        GameSettings competitive = new GameSettings();
-        competitive.setLocationVisibility(LocationVisibility.EXACT);
-        competitive.setLocationAccuracy(50);
-        competitive.setPlayerLimit(20);
-        competitive.setPlayersChooseTeams(false);
-        competitive.setTeamSize(4);
-
-        saveDefault("Competitive", competitive);
+        defaults.forEach(this::saveDefault);
+        removeRetiredDefaults(defaults);
     }
 
-    private void saveDefault(String name, GameSettings settings) {
+    // Create the default, or refresh its settings while keeping its ID
+    private void saveDefault(GamePreset preset) {
 
-        if (!presetRepository.defaultExists(name)) {
-            GamePreset preset = new GamePreset(
-                    null,
-                    name,
-                    null,
-                    settings
-            );
+        Long existingId = presetRepository
+                .findDefaultByName(preset.getName())
+                .map(GamePreset::getId)
+                .orElse(null);
 
-            presetRepository.save(preset);
-        }
+        presetRepository.save(new GamePreset(
+                existingId,
+                preset.getName(),
+                null,
+                preset.getSettings()
+        ));
+    }
+
+    // Delete stored defaults that are no longer in the catalogue
+    private void removeRetiredDefaults(List<GamePreset> defaults) {
+
+        Set<String> currentNames = defaults.stream()
+                .map(GamePreset::getName)
+                .collect(Collectors.toSet());
+
+        presetRepository.findDefaults().stream()
+                .filter(stored -> !currentNames.contains(stored.getName()))
+                .forEach(stored -> presetRepository.deleteById(stored.getId()));
     }
 
     // Get default presets
@@ -95,6 +99,29 @@ public class GamePresetService {
     @Transactional(readOnly = true)
     public List<GamePreset> getPresetsByHost(String hostId) {
         return presetRepository.findByHostId(hostId);
+    }
+
+    // Get every stored preset, default and custom (admin use)
+    @Transactional(readOnly = true)
+    public List<GamePreset> getAllPresets() {
+        return presetRepository.findAll();
+    }
+
+    // Get every preset a host can use: defaults first, then their own
+    @Transactional(readOnly = true)
+    public List<GamePreset> getAvailablePresets(String hostId) {
+
+        if (hostId == null || hostId.isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Host ID is required"
+            );
+        }
+
+        return Stream.concat(
+                presetRepository.findDefaults().stream(),
+                presetRepository.findByHostId(hostId).stream()
+        ).toList();
     }
 
     // Get preset by ID
