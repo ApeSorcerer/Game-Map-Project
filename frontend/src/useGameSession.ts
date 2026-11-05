@@ -18,6 +18,7 @@ import {
   type PlayerLocation,
   type Room,
   type SocketMessage,
+  type StormState,
 } from './types';
 
 export type View = 'restoring' | 'home' | 'join' | 'lobby' | 'game';
@@ -30,6 +31,9 @@ const LOCATION_HEARTBEAT_MS = 10_000;
 // VICINITY players are snapped to a grid of this size (about 220 m north-south)
 //const VICINITY_GRID_DEG = 0.002;
 //const VICINITY_RADIUS_M = 250;
+
+// the latest storm state and how far the server's clock is ahead of ours (serverNow − Date.now())
+export type StormSync = { state: StormState; clockOffset: number };
 
 function validateName(raw: string): string {
   const name = raw.trim();
@@ -63,6 +67,7 @@ export function useGameSession() {
   const [connection, setConnection] = useState<ConnectionStatus>('disconnected');
   const [connectAttempt, setConnectAttempt] = useState(0);
   const [locations, setLocations] = useState<Record<number, PlayerLocation>>({});
+  const [storm, setStorm] = useState<StormSync | null>(null);
 
   const socketRef = useRef<WebSocket | null>(null);
   // last fix from this device and when we last shared it
@@ -81,6 +86,7 @@ export function useGameSession() {
     setRoom(null);
     setMe(null);
     setLocations({});
+    setStorm(null);
     latestCoords.current = null;
     setConnection('disconnected');
     setFailure(message === null ? null : { message, field: null });
@@ -183,6 +189,10 @@ export function useGameSession() {
         if (message.data.playerId !== myId) {
           setLocations(prev => ({ ...prev, [message.data.playerId]: { ...message.data, receivedAt: Date.now() } }));
         }
+        break;
+      case 'STORM_STATE':
+        // the offset ignores network latency, so countdowns can be off by a few hundred ms
+        if (message.data) setStorm({ state: message.data, clockOffset: message.data.serverNow - Date.now() });
         break;
       case 'PLAYER_LEFT':
         setLocations(prev => {
@@ -300,6 +310,7 @@ export function useGameSession() {
     setRoom(joined);
     setMe(player);
     setLocations({});
+    setStorm(null);
     latestCoords.current = null;
     lastSentAt.current = 0;
     setView(joined.started ? 'game' : 'lobby');
@@ -402,6 +413,7 @@ export function useGameSession() {
     errorField,
     connection,
     locations,
+    storm,
     createRoom,
     joinRoom,
     saveSettings,

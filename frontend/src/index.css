@@ -121,6 +121,11 @@
   --color-contour: #d7b48c;
   --color-course: #b0207a;
 
+  /* Storm: violet, apart from the course magenta the play-area outline uses. */
+  --color-storm: #6a3fc8;
+  --color-storm-soft: #ece5fb;
+  --color-storm-strong: #4b2596;
+
   /* Type: hyperlegible body and digits, expanded grotesk for signage-style display. */
   --font-sans: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, monospace;
@@ -193,6 +198,10 @@
 
     --color-contour: #5c4631;
     --color-course: #e061ad;
+
+    --color-storm: #a58bff;
+    --color-storm-soft: #241a3d;
+    --color-storm-strong: #c9b8ff;
 
     --shadow-lift: 0 0 0 1px rgb(237 242 238 / 0.08);
     --shadow-float: 0 0 0 1px rgb(237 242 238 / 0.1), 0 8px 24px rgb(0 0 0 / 0.55);

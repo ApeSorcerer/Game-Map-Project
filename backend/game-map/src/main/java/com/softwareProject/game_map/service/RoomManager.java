@@ -4,6 +4,7 @@ import com.softwareProject.game_map.model.*;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 import java.security.SecureRandom;
+import java.time.Clock;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -17,11 +18,14 @@ public class RoomManager {
     private final GameSessionRepository roomRepository;
     private final RoomConnectionRegistry connections;
     private final UavStateRegistry uavStates;
+    private final Clock clock;
 
-    public RoomManager(GameSessionRepository roomRepository, RoomConnectionRegistry connections, UavStateRegistry uavStates) {
+    public RoomManager(GameSessionRepository roomRepository, RoomConnectionRegistry connections, UavStateRegistry uavStates,
+                       Clock clock) {
         this.roomRepository = roomRepository;
         this.connections = connections;
         this.uavStates = uavStates;
+        this.clock = clock;
     }
     public Room createRoom(Player host){
         RoomCode thisCode = generateRoomCode();
@@ -83,7 +87,7 @@ public class RoomManager {
     public void startGame(String roomCode, long playerId) {
         Room room = getRoomOrThrow(roomCode);
 
-        room.startGame(playerId);
+        room.startGame(playerId, clock.millis(), secureRandom.nextLong());
 
         roomRepository.save(room);
     }

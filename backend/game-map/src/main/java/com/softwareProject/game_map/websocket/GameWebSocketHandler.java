@@ -24,16 +24,18 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final WebSocketMessageService webSocketMessageService;
     private final RoomConnectionRegistry connections;
+    private final StormService stormService;
 
     public GameWebSocketHandler(RoomManager roomManager,LocationVisibilityService visibilityService, TeamService teamService,
                                 PowerupsService powerupsService, WebSocketMessageService webSocketMessageService,
-                                RoomConnectionRegistry connections) {
+                                RoomConnectionRegistry connections, StormService stormService) {
         this.roomManager = roomManager;
         this.visibilityService = visibilityService;
         this.teamService = teamService;
         this.powerupsService = powerupsService;
         this.webSocketMessageService = webSocketMessageService;
         this.connections = connections;
+        this.stormService = stormService;
     }
 
 
@@ -44,6 +46,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         private double lng;
         private double accuracy;
         private boolean approximate; //whether or not vicinity is selected visibility
+        private boolean inStorm; //caught by the storm, so revealed exactly to everyone
 
         public long getPlayerId() {
             return playerId;
@@ -74,6 +77,12 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         }
         public void setApproximate(boolean approximate) {
             this.approximate = approximate;
+        }
+        public boolean getInStorm() {
+            return inStorm;
+        }
+        public void setInStorm(boolean inStorm) {
+            this.inStorm = inStorm;
         }
     }
     @Override
@@ -107,6 +116,16 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 PlayerLocationData data = objectMapper.treeToValue(dataNode, PlayerLocationData.class);
                 data.setPlayerId(senderId); //ignore client supplied id and set to session id - prevents malicious id faking
                 if (!Double.isFinite(data.getLat()) || !Double.isFinite(data.getLng()) || !Double.isFinite(data.getAccuracy()) || data.getLat() < -90 || data.getLat() > 90 || data.getLng() < -180 || data.getLng() > 180) break;
+                data.setApproximate(false);
+                // the storm's penalty: anyone caught in it is shown exactly to everyone, whatever the visibility setting
+                data.setInStorm(stormService.isInStorm(room, new GeoPoint(data.getLat(), data.getLng()), data.getAccuracy()));
+                if (data.getInStorm()) {
+                    Map<String, Object> revealed = new HashMap<>();
+                    revealed.put("type", "PLAYER_LOCATION");
+                    revealed.put("data", data);
+                    webSocketMessageService.broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(revealed)));
+                    break;
+                }
 
                 //for every player in the session,check if that player
                 // is allowed to see the player we just recieved the location data from
@@ -183,11 +202,13 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             case "GAME_START": {
                 if (room.getHost().getId() != senderId) break;
                 roomManager.startGame(roomCode, senderId);
+                room = roomManager.getRoom(roomCode);
                 Map<String, Object> started = new HashMap<>();
                 started.put("type", "GAME_START");
                 started.put("from", senderId);
                 started.put("settings", room.getSettings());
                 webSocketMessageService.broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(started)));
+                stormService.onGameStarted(room);
                 break;
             }
             case "PLAYER_LEFT": {
@@ -197,6 +218,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 left.put("playerId", senderId);
                 webSocketMessageService.broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(left)));
                 Room remaining = roomManager.getRoom(roomCode);
+                if (remaining == null) stormService.stop(roomCode);
                 if (remaining != null) {
                     WebSocketMessage update = new WebSocketMessage("LOBBY_UPDATE", remaining);
                     webSocketMessageService.broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(update)));
@@ -231,6 +253,9 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 }
                 break;
             }
+            case "STORM_STATE":
+                // only the server announces the storm; relaying this would let a client fake it
+                break;
             default:
                 webSocketMessageService.broadcastToRoom(roomCode, message);
                 break;
@@ -257,6 +282,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         System.out.println("Room Code :  " + roomCode + "\n Player ID: " + playerId);
 
         connections.register(roomCode, playerId, session);
+        stormService.onPlayerConnected(room, playerId);
     }
 
     @Override

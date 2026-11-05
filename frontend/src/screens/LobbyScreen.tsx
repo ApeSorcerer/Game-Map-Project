@@ -15,6 +15,7 @@ import { Card, CardAction, CardEyebrow, CardHeader, CardTitle } from '../compone
 import { Spinner } from '../components/ui/spinner';
 import { TextField } from '../components/TextField';
 import { playerColors } from '../lib/playerColor';
+import { describeTimeline, finalRadiusLimit, matchingPace, stormTimingOf } from '../lib/storm';
 import { cn } from '../lib/utils';
 import { roomLink } from '../session';
 import {
@@ -22,9 +23,15 @@ import {
   LOCATION_ACCURACY_MIN,
   PLAYER_LIMIT_MAX,
   PLAYER_LIMIT_MIN,
+  STORM_FINAL_RADIUS_MIN,
+  STORM_PACES,
+  STORM_PHASES_MAX,
+  STORM_PHASES_MIN,
   VISIBILITY_LABELS,
   POWERUP_LABELS,
   type Powerup,
+  type StormPace,
+  type StormTiming,
   type GameSettings,
   type LocationVisibility,
   type GameBoundary,
@@ -160,6 +167,8 @@ export default function LobbyScreen(props: Props) {
                 <Setting term="Powerups">{settings.allowPowerups ? 'Enabled' : 'Disabled'}</Setting>
                 {settings.allowPowerups && <Setting term="Allowed powerups">{Object.entries(settings.allowedPowerups).filter(([, enabled]) => enabled).map(([powerup]) => POWERUP_LABELS[powerup as Powerup]).join(', ') || 'None'}</Setting>}
                 {settings.allowPowerups && settings.allowedPowerups.UAV && <Setting term="UAV duration / cooldown / radius">{settings.UAV_duration_seconds}s / {settings.UAV_cooldown_seconds}s / {settings.UAV_radius_meters}m</Setting>}
+                <Setting term="Storm">{settings.stormEnabled ? 'Enabled' : 'Disabled'}</Setting>
+                {settings.stormEnabled && <StormSummary settings={settings} />}
               </dl>
             </section>
           </Card>
@@ -291,6 +300,22 @@ function ActionBar({ children }: { children: ReactNode }) {
   );
 }
 
+function StormSummary({ settings }: { settings: GameSettings }) {
+  const timing = stormTimingOf(settings);
+  const pace = matchingPace(timing);
+  return (
+    <>
+      <Setting term="Storm pace">{pace ? STORM_PACES[pace].label : 'Custom'}</Setting>
+      <Setting term="Shrinks / final zone radius">
+        <span className="font-mono tabular-nums">
+          {settings.stormPhases} / {settings.stormFinalRadiusMeters} m
+        </span>
+      </Setting>
+      <Setting term="Storm timeline">{describeTimeline(timing, settings.stormPhases)}</Setting>
+    </>
+  );
+}
+
 function Setting({ term, children }: { term: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5 rounded-control bg-sunken px-3.5 py-3">
@@ -325,6 +350,11 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
   const [uavCooldown, setUavCooldown] = useState(String(initial.UAV_cooldown_seconds));
   const [uavDuration, setUavDuration] = useState(String(initial.UAV_duration_seconds));
   const [uavRadius, setUavRadius] = useState(String(initial.UAV_radius_meters));
+  const [stormEnabled, setStormEnabled] = useState(initial.stormEnabled);
+  // the pace sets these together; saved values that match no pace show as Custom
+  const [stormTiming, setStormTiming] = useState<StormTiming>(() => stormTimingOf(initial));
+  const [stormPhases, setStormPhases] = useState(String(initial.stormPhases));
+  const [stormFinalRadius, setStormFinalRadius] = useState(String(initial.stormFinalRadiusMeters));
   const changed = visibility !== initial.locationVisibility
     || Number(limit) !== initial.playerLimit
     || JSON.stringify(boundary) !== JSON.stringify(initial.boundary)
@@ -336,7 +366,11 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
     || Object.keys(allowedPowerups).some(key => allowedPowerups[key as Powerup] !== initial.allowedPowerups[key as Powerup])
     || Number(uavCooldown) !== initial.UAV_cooldown_seconds
     || Number(uavDuration) !== initial.UAV_duration_seconds
-    || Number(uavRadius) !== initial.UAV_radius_meters;
+    || Number(uavRadius) !== initial.UAV_radius_meters
+    || stormEnabled !== initial.stormEnabled
+    || (Object.keys(stormTiming) as (keyof StormTiming)[]).some(key => stormTiming[key] !== initial[key])
+    || Number(stormPhases) !== initial.stormPhases
+    || Number(stormFinalRadius) !== initial.stormFinalRadiusMeters;
   // unsaved defaults can be saved too, but they don't hold up starting the game
   const dirty = !saved || changed;
 
@@ -347,6 +381,18 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
   // the form remounts after every save; don't leave the lobby thinking there are edits
   useEffect(() => () => onChangedChange(false), [onChangedChange]);
   const minLimit = PLAYER_LIMIT_MIN;
+  const pace = matchingPace(stormTiming);
+  // the server keeps the final zone well inside the play area
+  const radiusLimit = finalRadiusLimit(boundary);
+  const maxFinalRadius = Math.max(STORM_FINAL_RADIUS_MIN, radiusLimit);
+  // estimate from what's typed, kept in range while the field is mid-edit
+  const phasesForEstimate = Math.min(STORM_PHASES_MAX, Math.max(STORM_PHASES_MIN, Number.parseInt(stormPhases, 10) || initial.stormPhases));
+
+  // the storm needs a play area to shrink inside, so removing the area turns it off
+  function changeBoundary(next: GameBoundary | null) {
+    setBoundary(next);
+    if (!next) setStormEnabled(false);
+  }
 
   return (
     <Card asChild className="max-h-[min(75dvh,48rem)] gap-5 overflow-y-auto overscroll-contain">
@@ -367,6 +413,10 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
             UAV_cooldown_seconds: Number(uavCooldown),
             UAV_duration_seconds: Number(uavDuration),
             UAV_radius_meters: Number(uavRadius),
+            stormEnabled,
+            ...stormTiming,
+            stormPhases: Number(stormPhases),
+            stormFinalRadiusMeters: Number(stormFinalRadius),
           });
         }}
       >
@@ -455,7 +505,65 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
           required
         />
         
-        <BoundaryEditor value={boundary} onChange={setBoundary} disabled={busy} />
+        <BoundaryEditor value={boundary} onChange={changeBoundary} disabled={busy} />
+
+        <SelectField
+          label="Storm"
+          hint={
+            boundary
+              ? 'A safe zone that shrinks over time. Anyone caught outside it is shown to everyone.'
+              : 'Pick a play area above to use the storm.'
+          }
+          value={stormEnabled ? 'enabled' : 'disabled'}
+          disabled={busy || !boundary}
+          onValueChange={value => setStormEnabled(value === 'enabled')}
+          options={[{ value: 'disabled', label: 'Disabled' }, { value: 'enabled', label: 'Enabled' }]}
+        />
+        {stormEnabled && (
+          <>
+            <SelectField<StormPace | 'CUSTOM'>
+              label="Storm pace"
+              hint="How long the storm waits before and between shrinks, and how fast it closes."
+              value={pace ?? 'CUSTOM'}
+              disabled={busy}
+              onValueChange={value => {
+                if (value !== 'CUSTOM') setStormTiming(STORM_PACES[value].timing);
+              }}
+              options={[
+                ...(Object.keys(STORM_PACES) as StormPace[]).map(value => ({ value, label: STORM_PACES[value].label })),
+                // only listed so saved timings that match no pace still have a name; it can't be picked
+                ...(pace ? [] : [{ value: 'CUSTOM' as const, label: 'Custom', disabled: true }]),
+              ]}
+            />
+            <NumberStepper
+              label="Number of shrinks"
+              hint={`${STORM_PHASES_MIN} to ${STORM_PHASES_MAX}. After the last one the final zone keeps moving.`}
+              min={STORM_PHASES_MIN}
+              max={STORM_PHASES_MAX}
+              step={1}
+              value={stormPhases}
+              onChange={setStormPhases}
+              disabled={busy}
+              required
+            />
+            <NumberStepper
+              label="Final zone radius"
+              hint={
+                radiusLimit < STORM_FINAL_RADIUS_MIN
+                  ? 'This play area is too small for the storm. Make it bigger.'
+                  : `${STORM_FINAL_RADIUS_MIN} to ${maxFinalRadius} metres${boundary ? ' for this play area' : ''}.`
+              }
+              min={STORM_FINAL_RADIUS_MIN}
+              max={maxFinalRadius}
+              step={5}
+              value={stormFinalRadius}
+              onChange={setStormFinalRadius}
+              disabled={busy}
+              required
+            />
+            <p className="-mt-1 text-sm text-ink-3">{describeTimeline(stormTiming, phasesForEstimate)}.</p>
+          </>
+        )}
 
         {!saved && <p className="-mt-1 text-sm text-ink-3">These are the default settings.</p>}
         {error && (

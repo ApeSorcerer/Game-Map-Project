@@ -18,6 +18,17 @@ public class GameSettingsJpaEmbeddable {
     private int uavCooldownSeconds;
     private int uavDurationSeconds;
     private int uavRadiusMeters;
+    // JSON of the GameBoundary (type CIRCLE or POLYGON), null when no play area is drawn
+    @Column(columnDefinition = "text") private String boundaryJson;
+    // wrapper types: ddl-auto adds these as nullable columns, so rows from before storm mode hold nulls
+    private Boolean stormEnabled;
+    private Integer stormPhases;
+    private Integer stormGraceSeconds;
+    private Integer stormHoldSeconds;
+    private Integer stormShrinkSeconds;
+    private Integer stormMovePauseSeconds;
+    private Double stormSpeedMps;
+    private Double stormFinalRadiusMeters;
 
     @ElementCollection
     @CollectionTable(name = "room_allowed_powerups", joinColumns = @JoinColumn(name = "room_id"))
@@ -47,6 +58,24 @@ public class GameSettingsJpaEmbeddable {
     public void setUavDurationSeconds(int v) { uavDurationSeconds = v; }
     public int getUavRadiusMeters() { return uavRadiusMeters; }
     public void setUavRadiusMeters(int v) { uavRadiusMeters = v; }
+    public String getBoundaryJson() { return boundaryJson; }
+    public void setBoundaryJson(String v) { boundaryJson = v; }
+    public Boolean getStormEnabled() { return stormEnabled; }
+    public void setStormEnabled(Boolean v) { stormEnabled = v; }
+    public Integer getStormPhases() { return stormPhases; }
+    public void setStormPhases(Integer v) { stormPhases = v; }
+    public Integer getStormGraceSeconds() { return stormGraceSeconds; }
+    public void setStormGraceSeconds(Integer v) { stormGraceSeconds = v; }
+    public Integer getStormHoldSeconds() { return stormHoldSeconds; }
+    public void setStormHoldSeconds(Integer v) { stormHoldSeconds = v; }
+    public Integer getStormShrinkSeconds() { return stormShrinkSeconds; }
+    public void setStormShrinkSeconds(Integer v) { stormShrinkSeconds = v; }
+    public Integer getStormMovePauseSeconds() { return stormMovePauseSeconds; }
+    public void setStormMovePauseSeconds(Integer v) { stormMovePauseSeconds = v; }
+    public Double getStormSpeedMps() { return stormSpeedMps; }
+    public void setStormSpeedMps(Double v) { stormSpeedMps = v; }
+    public Double getStormFinalRadiusMeters() { return stormFinalRadiusMeters; }
+    public void setStormFinalRadiusMeters(Double v) { stormFinalRadiusMeters = v; }
     public Map<Powerup, Boolean> getPowerupsAllowed() { return powerupsAllowed; }
     public void setPowerupsAllowed(Map<Powerup, Boolean> v) { powerupsAllowed = v == null ? new HashMap<>() : new HashMap<>(v); }
 }

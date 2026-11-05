@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 
 import { ConnectionStatus } from './components/ConnectionStatus';
 import { ControlFlag } from './components/ControlFlag';
-import { ChevronDownIcon, CrosshairIcon, ExitIcon, LocationOffIcon, UsersIcon } from './components/icons';
+import { ChevronDownIcon, CrosshairIcon, ExitIcon, HeadingIcon, LocationOffIcon, UsersIcon, ZoneIcon } from './components/icons';
 import { PlayerAvatar } from './components/PlayerAvatar';
 import { RoomCode } from './components/RoomCode';
 import { Badge } from './components/ui/badge';
@@ -14,13 +14,15 @@ import { Card } from './components/ui/card';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './components/ui/collapsible';
 import { Separator } from './components/ui/separator';
 import { Spinner } from './components/ui/spinner';
+import { drawBoundary } from './lib/boundary';
 import { cn } from './lib/utils';
 import { playerColors } from './lib/playerColor';
-import { VISIBILITY_LABELS, type GameSettings, type Player, type PlayerLocation } from './types';
+import { formatClock, isAnimating, sameCircle, stormMaskLatLngs, stormStatus, zoneAt } from './lib/storm';
+import { VISIBILITY_LABELS, type GameBoundary, type GameSettings, type Player, type PlayerLocation, type StormSegmentKind } from './types';
 import { useGeolocation, type GeolocationState } from './useGeolocation';
-import type { GameSession } from './useGameSession';
+import type { GameSession, StormSync } from './useGameSession';
 
-type Props = Pick<GameSession, 'connection' | 'locations' | 'leave' | 'reconnect' | 'reportPosition'> & {
+type Props = Pick<GameSession, 'connection' | 'locations' | 'storm' | 'leave' | 'reconnect' | 'reportPosition'> & {
   room: NonNullable<GameSession['room']>;
   me: NonNullable<GameSession['me']>;
   settings: GameSettings;
@@ -61,6 +63,15 @@ const STALE_AFTER_MS = 45_000;
 const MARKER_EDGE = '#fff';
 // below this zoom other players' permanent labels pile into an unreadable heap, so they hide
 const LABELS_MIN_ZOOM = 12;
+
+// Map panes under the players (overlayPane is 400): the storm mask, then the play area and next zone on it.
+// Paths in their own pane get their own renderer, so redrawing the mask never lifts it over a marker.
+const STORM_PANE = 'storm';
+const ZONES_PANE = 'zones';
+// how often a shrinking or moving zone is redrawn (once a second with reduced motion)
+const STORM_FRAME_MS = 250;
+// another player's "in the storm" ring sits just outside their 8 px dot
+const STORM_RING_RADIUS = 13;
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -103,9 +114,11 @@ function hudPadding(
   return { paddingTopLeft: [margin, top], paddingBottomRight: [margin, bottom] };
 }
 
-function ActiveGame({ room, me, settings, connection, locations, leave, reconnect, reportPosition }: Props) {
+function ActiveGame({ room, me, settings, connection, locations, storm, leave, reconnect, reportPosition }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const boundaryLayerRef = useRef<L.LayerGroup | null>(null);
+  const stormLayerRef = useRef<L.LayerGroup | null>(null);
   const selfLayerRef = useRef<L.LayerGroup | null>(null);
   const othersLayerRef = useRef<L.LayerGroup | null>(null);
   const topBarRef = useRef<HTMLDivElement>(null);
@@ -138,6 +151,10 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
       attribution: '&copy; OpenStreetMap contributors',
     }).addTo(map);
     mapRef.current = map;
+    map.createPane(STORM_PANE).style.zIndex = '340';
+    map.createPane(ZONES_PANE).style.zIndex = '350';
+    stormLayerRef.current = L.layerGroup().addTo(map);
+    boundaryLayerRef.current = L.layerGroup().addTo(map);
     selfLayerRef.current = L.layerGroup().addTo(map);
     othersLayerRef.current = L.layerGroup().addTo(map);
     return () => {
@@ -152,6 +169,58 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
     const interval = setInterval(() => setNow(Date.now()), 10_000);
     return () => clearInterval(interval);
   }, []);
+
+  // the host's play area, as an outline so it doesn't tint the map
+  useEffect(() => {
+    const layer = boundaryLayerRef.current;
+    if (!layer) return;
+    drawBoundary(layer, settings.boundary, { pane: ZONES_PANE, fillOpacity: 0, interactive: false });
+  }, [settings.boundary]);
+
+  // The storm: everything outside the zone is tinted, and the zone it is heading to is dashed.
+  // A shrink or move redraws by updating the same two layers, not by making new ones each frame.
+  useEffect(() => {
+    const layer = stormLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    if (!storm) return;
+    const { state, clockOffset } = storm;
+    const color = token('--color-storm', '#6a3fc8');
+    const serverNow = () => Date.now() + clockOffset;
+    const zone = zoneAt(state.segment, serverNow());
+    const mask = L.polygon(stormMaskLatLngs(zone), {
+      pane: STORM_PANE,
+      interactive: false,
+      color,
+      weight: 2,
+      fillColor: color,
+      fillOpacity: 0.28,
+    }).addTo(layer);
+    const next = L.circle([state.next.center.lat, state.next.center.lng], {
+      pane: ZONES_PANE,
+      interactive: false,
+      radius: state.next.radiusMeters,
+      color,
+      weight: 2,
+      dashArray: '8 8',
+      fill: false,
+    });
+    const draw = (now: number) => {
+      const current = zoneAt(state.segment, now);
+      mask.setLatLngs(stormMaskLatLngs(current));
+      if (sameCircle(current, state.next)) layer.removeLayer(next);
+      else if (!layer.hasLayer(next)) next.addTo(layer);
+    };
+    draw(serverNow());
+    if (!isAnimating(state.segment)) return;
+    const interval = setInterval(() => {
+      const now = serverNow();
+      draw(now);
+      // the zone holds at `to` until the next state arrives
+      if (now >= state.segment.endsAt) clearInterval(interval);
+    }, prefersReducedMotion() ? 1000 : STORM_FRAME_MS);
+    return () => clearInterval(interval);
+  }, [storm]);
 
   // our own position
   useEffect(() => {
@@ -186,6 +255,8 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
       const opacity = stale ? 0.4 : 1;
       const color = colors[player.id];
       const at: L.LatLngExpression = [loc.lat, loc.lng];
+      // the server only flags positions it revealed because of the storm; a stale flag has lapsed
+      const inStorm = loc.inStorm === true && !stale;
       if (loc.approximate) {
         L.circle(at, {
           radius: loc.accuracy,
@@ -203,11 +274,14 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
           })
           .addTo(layer);
       } else {
+        if (inStorm) {
+          L.circleMarker(at, { radius: STORM_RING_RADIUS, color: token('--color-storm', '#6a3fc8'), weight: 3, fill: false, interactive: false }).addTo(layer);
+        }
         L.circleMarker(at, { radius: 8, color: MARKER_EDGE, weight: 3, fillColor: color, fillOpacity: opacity, opacity })
-          .bindTooltip(textLabel(player.name, color), {
+          .bindTooltip(textLabel(player.name, color, inStorm ? '(in the storm)' : undefined), {
             permanent: true,
             direction: 'top',
-            offset: [0, -8],
+            offset: [0, inStorm ? -STORM_RING_RADIUS : -8],
             className: 'other-label',
             opacity: stale ? 0.6 : 1,
           })
@@ -287,6 +361,7 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
             </Button>
           </div>
 
+          {storm && <StormHud storm={storm} boundary={settings.boundary} geo={geo} />}
           {connection === 'connecting' && (
             <Notice tone="info" icon={<Spinner size="sm" />} className="animate-fade-in-late">
               Connecting to the room…
@@ -401,6 +476,83 @@ function GeoNotice({ geo }: { geo: GeolocationState }) {
   return null;
 }
 
+// "120 m", "1.4 km": to the nearest 5 m close up, coarser further out
+function formatDistance(meters: number): string {
+  if (meters >= 1000) return `${(meters / 1000).toFixed(1)} km`;
+  const step = meters < 100 ? 5 : 10;
+  return `${Math.max(step, Math.round(meters / step) * step)} m`;
+}
+
+const stormChipText: Record<StormSegmentKind, string> = {
+  GRACE: 'Storm in',
+  SHRINK: 'Storm closing',
+  HOLD: 'Next shrink',
+  MOVE_HOLD: 'Zone moves in',
+  MOVE: 'Zone moving',
+};
+
+/** Countdown chip for the storm, and an alarm while our own fix is in it. Ticks on its own so the map doesn't re-render. */
+function StormHud({ storm, boundary, geo }: { storm: StormSync; boundary: GameBoundary | null; geo: GeolocationState }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const { state, clockOffset } = storm;
+  const { segment, phase, totalPhases } = state;
+  const serverNow = now + clockOffset;
+  // the shrink the countdown is about: the running one, or the one after this wait
+  const shrink = segment.kind === 'SHRINK' ? phase : segment.kind === 'HOLD' ? phase + 1 : null;
+  // the last fix even if tracking has since failed: that is the position the server judges us by
+  const coords = geo.status === 'waiting' ? undefined : geo.coords;
+  const danger = coords
+    ? stormStatus({ lat: coords.latitude, lng: coords.longitude }, coords.accuracy, zoneAt(segment, serverNow), boundary)
+    : null;
+
+  return (
+    <>
+      {/* a timer, not a live region: announcing every second would drown everything else out */}
+      <p
+        role="timer"
+        className="flex h-9 items-center gap-2 rounded-full bg-raised pr-3.5 pl-2.5 text-sm font-bold text-ink shadow-float"
+      >
+        <ZoneIcon className="size-5 shrink-0 text-storm" />
+        <span>
+          {stormChipText[segment.kind]}
+          {segment.kind !== 'MOVE' && <span className="font-mono tabular-nums"> {formatClock((segment.endsAt - serverNow) / 1000)}</span>}
+        </span>
+        {shrink !== null && (
+          <span className="font-mono text-ink-3 tabular-nums">
+            <span aria-hidden="true">
+              {shrink}/{totalPhases}
+            </span>
+            <span className="sr-only">
+              , shrink {shrink} of {totalPhases}
+            </span>
+          </span>
+        )}
+      </p>
+      {danger && (
+        <Notice
+          tone="alarm"
+          icon={
+            <HeadingIcon
+              className="size-5 text-alarm-strong"
+              // the map is always north-up, so the arrow points the way on screen too
+              style={{ transform: `rotate(${danger.bearing}deg)` }}
+            />
+          }
+        >
+          {/* only the lead is announced: the distance changes with every fix */}
+          <span role="alert">{danger.outsidePlayArea ? "You're outside the play area" : "You're in the storm"}</span> —{' '}
+          {formatDistance(danger.metersToSafety)} to safety, head {danger.heading}. Everyone can see you.
+        </Notice>
+      )}
+    </>
+  );
+}
+
 type PlayerSheetProps = {
   panelRef: RefObject<HTMLDivElement | null>;
   room: Props['room'];
@@ -447,6 +599,7 @@ function PlayerSheet({
     const loc = locations[player.id];
     if (!loc) return 'No position yet';
     if (now - loc.receivedAt > STALE_AFTER_MS) return 'Not updated for a while';
+    if (loc.inStorm) return 'In the storm';
     return loc.approximate ? 'Approximate area' : 'On the map';
   }
 

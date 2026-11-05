@@ -1,4 +1,6 @@
 package com.softwareProject.game_map.model;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -9,6 +11,9 @@ public class Room {
     private Player host;
     private RoomCode roomCode;
     private boolean started;
+    // set at game start when storm mode is on; the plan is regenerated from these, so they are never sent to clients
+    private Long stormSeed;
+    private Long stormStartedAt;
 
     private Map<Long, Team> teams = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -24,7 +29,8 @@ public class Room {
     }
 
     public static Room restore(Player host, RoomCode roomCode, List<Player> players,
-                               Map<Long, Team> teams, GameSettings settings, boolean started) {
+                               Map<Long, Team> teams, GameSettings settings, boolean started,
+                               Long stormSeed, Long stormStartedAt) {
         if (host == null || roomCode == null || players == null || teams == null) {
             throw new IllegalArgumentException("Persisted room state is incomplete");
         }
@@ -37,6 +43,8 @@ public class Room {
         room.teams = new java.util.concurrent.ConcurrentHashMap<>(teams);
         room.settings = settings == null ? null : new GameSettings(settings);
         room.started = started;
+        room.stormSeed = stormSeed;
+        room.stormStartedAt = stormStartedAt;
         return room;
     }
     public Map<Long, Team> getTeams(){
@@ -102,7 +110,7 @@ public class Room {
         }
         this.settings = new GameSettings(settings);
     }
-    public synchronized void startGame(long playerId){
+    public synchronized void startGame(long playerId, long nowMillis, long stormSeed){
         if (host.getId() != playerId){
             throw new IllegalArgumentException("Only host can start game");
         }
@@ -113,7 +121,20 @@ public class Room {
             throw new IllegalStateException("The host must save settings before starting the game");
         }
         started = true;
+        if (settings.isStormEnabled() && settings.getBoundary() != null) {
+            this.stormSeed = stormSeed;
+            this.stormStartedAt = nowMillis;
+        }
     }
+    /** True when this game runs a storm, i.e. it started with storm mode on. */
+    @JsonIgnore
+    public boolean hasStorm() {
+        return started && stormSeed != null && stormStartedAt != null;
+    }
+    @JsonIgnore
+    public Long getStormSeed() { return stormSeed; }
+    @JsonIgnore
+    public Long getStormStartedAt() { return stormStartedAt; }
     public boolean isStarted() {
         return started;
     }

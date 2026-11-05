@@ -6,6 +6,7 @@ import com.softwareProject.game_map.model.Player;
 import com.softwareProject.game_map.model.Room;
 import com.softwareProject.game_map.model.UpdateSettingsRequest;
 import com.softwareProject.game_map.service.RoomManager;
+import com.softwareProject.game_map.service.StormService;
 import com.softwareProject.game_map.service.WebSocketMessageService;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.HttpStatus;
@@ -19,9 +20,11 @@ import org.springframework.http.ResponseEntity;
 public class RoomController {
     private final RoomManager roomManager;
     private final WebSocketMessageService webSocketMessageService;
-    public RoomController(RoomManager roomManager,  WebSocketMessageService webSocketMessageService) {
+    private final StormService stormService;
+    public RoomController(RoomManager roomManager,  WebSocketMessageService webSocketMessageService, StormService stormService) {
         this.roomManager = roomManager;
         this.webSocketMessageService = webSocketMessageService;
+        this.stormService = stormService;
     }
 
     //recieves create request:
@@ -79,6 +82,8 @@ public class RoomController {
     @PostMapping("/{roomCode}/leave/{playerId}")
     public void leaveRoom(@PathVariable String roomCode, @PathVariable long playerId) throws Exception {
         roomManager.leaveRoom(roomCode, playerId);
-        webSocketMessageService.broadcastLobbyUpdate(roomCode, roomManager.getRoom(roomCode));
+        Room remaining = roomManager.getRoom(roomCode);
+        if (remaining == null) stormService.stop(roomCode);
+        webSocketMessageService.broadcastLobbyUpdate(roomCode, remaining);
     }
 }

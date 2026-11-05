@@ -14,6 +14,12 @@ public class RoomJpaEntity {
     @Column(nullable = false)
     private boolean started;
 
+    @Column(name = "storm_seed")
+    private Long stormSeed;
+
+    @Column(name = "storm_started_at")
+    private Long stormStartedAt;
+
     @Embedded
     private GameSettingsJpaEmbeddable settings;
 
@@ -32,6 +38,10 @@ public class RoomJpaEntity {
     public void setRoomCode(String roomCode) { this.roomCode = roomCode; }
     public boolean isStarted() { return started; }
     public void setStarted(boolean started) { this.started = started; }
+    public Long getStormSeed() { return stormSeed; }
+    public void setStormSeed(Long stormSeed) { this.stormSeed = stormSeed; }
+    public Long getStormStartedAt() { return stormStartedAt; }
+    public void setStormStartedAt(Long stormStartedAt) { this.stormStartedAt = stormStartedAt; }
     public GameSettingsJpaEmbeddable getSettings() { return settings; }
     public void setSettings(GameSettingsJpaEmbeddable settings) { this.settings = settings; }
     public List<PlayerJpaEntity> getPlayers() { return players; }

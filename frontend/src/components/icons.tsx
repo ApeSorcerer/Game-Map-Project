@@ -179,3 +179,22 @@ export function MapPinIcon(props: IconProps) {
     </Icon>
   )
 }
+
+/** The storm's safe zone: a closing ring around a circle. */
+export function ZoneIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="9" strokeDasharray="3.5 3" />
+      <circle cx="12" cy="12" r="4" />
+    </Icon>
+  )
+}
+
+/** Points north; rotate it to show a heading. */
+export function HeadingIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 3 19 20l-7-4-7 4z" />
+    </Icon>
+  )
+}
