@@ -2,6 +2,8 @@ package com.softwareProject.game_map.service;
 
 import com.softwareProject.game_map.model.WebSocketMessage;
 import com.softwareProject.game_map.model.Room;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.socket.TextMessage;
 import tools.jackson.databind.ObjectMapper;
@@ -9,6 +11,7 @@ import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class WebSocketMessageService {
+    private static final Logger log = LoggerFactory.getLogger(WebSocketMessageService.class);
     private final ObjectMapper objectMapper;
     private final RoomConnectionRegistry connections;
 
@@ -26,7 +29,12 @@ public class WebSocketMessageService {
 
         for (RoomConnectionRegistry.Connection client : connections.getRoomConnections(roomCode)) {
             if (client.session().isOpen()) {
-                sendMessage(client.session(), message);
+                // one dead phone connection must not stop everyone after it from getting the message
+                try {
+                    sendMessage(client.session(), message);
+                } catch (Exception e) {
+                    log.warn("Could not send to player {} in room {}", client.playerId(), roomCode, e);
+                }
             }
         }
     }

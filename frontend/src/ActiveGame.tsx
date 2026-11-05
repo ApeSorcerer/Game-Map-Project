@@ -1,6 +1,6 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 
 import { ConnectionStatus } from './components/ConnectionStatus';
@@ -114,7 +114,7 @@ function hudPadding(
   return { paddingTopLeft: [margin, top], paddingBottomRight: [margin, bottom] };
 }
 
-function ActiveGame({ room, me, settings, connection, locations, storm, leave, reconnect, reportPosition }: Props) {
+function ActiveGame({ room, me, settings, connection, locations: received, storm, leave, reconnect, reportPosition }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const boundaryLayerRef = useRef<L.LayerGroup | null>(null);
@@ -126,6 +126,15 @@ function ActiveGame({ room, me, settings, connection, locations, storm, leave, r
   const sheetRef = useRef<HTMLDivElement>(null);
   const centeredRef = useRef(false);
   const [now, setNow] = useState(() => Date.now());
+  // A storm reveal shows a player whatever the visibility setting. Once it goes stale, drop it rather than
+  // keep their exact spot on the map for good (with visibility NONE, nothing would ever replace it).
+  const locations = useMemo(() => {
+    const kept: typeof received = {};
+    for (const [id, loc] of Object.entries(received)) {
+      if (!loc.inStorm || now - loc.receivedAt <= STALE_AFTER_MS) kept[Number(id)] = loc;
+    }
+    return kept;
+  }, [received, now]);
 
   const geo = useGeolocation(reportPosition);
   const myCoords = geo.status === 'waiting' ? undefined : geo.coords;
@@ -188,7 +197,7 @@ function ActiveGame({ room, me, settings, connection, locations, storm, leave, r
     const color = token('--color-storm', '#6a3fc8');
     const serverNow = () => Date.now() + clockOffset;
     const zone = zoneAt(state.segment, serverNow());
-    const mask = L.polygon(stormMaskLatLngs(zone), {
+    const mask = L.polygon(stormMaskLatLngs(zone, settings.boundary), {
       pane: STORM_PANE,
       interactive: false,
       color,
@@ -207,7 +216,7 @@ function ActiveGame({ room, me, settings, connection, locations, storm, leave, r
     });
     const draw = (now: number) => {
       const current = zoneAt(state.segment, now);
-      mask.setLatLngs(stormMaskLatLngs(current));
+      mask.setLatLngs(stormMaskLatLngs(current, settings.boundary));
       if (sameCircle(current, state.next)) layer.removeLayer(next);
       else if (!layer.hasLayer(next)) next.addTo(layer);
     };
@@ -220,7 +229,7 @@ function ActiveGame({ room, me, settings, connection, locations, storm, leave, r
       if (now >= state.segment.endsAt) clearInterval(interval);
     }, prefersReducedMotion() ? 1000 : STORM_FRAME_MS);
     return () => clearInterval(interval);
-  }, [storm]);
+  }, [storm, settings.boundary]);
 
   // our own position
   useEffect(() => {

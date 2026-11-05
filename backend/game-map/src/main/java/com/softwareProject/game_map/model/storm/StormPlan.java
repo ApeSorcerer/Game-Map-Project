@@ -197,9 +197,10 @@ public final class StormPlan {
         return new double[]{cx, cy}; // always valid: clearance(ck) >= rk >= r(k+1)
     }
 
-    // A spot 2r..6r away whose straight path keeps clearance >= r; then 0.5r..2r; else stay put.
+    // A spot 2r..6r away whose straight path keeps clearance >= r; then 0.5r..2r; then 0.05r..0.5r, for a final
+    // zone nearly as big as the play area (it can only shuffle a little); else stay put.
     private double[] moveTarget(double cx, double cy, double r) {
-        double[][] ranges = {{2, 6}, {0.5, 2}};
+        double[][] ranges = {{2, 6}, {0.5, 2}, {0.05, 0.5}};
         for (double[] range : ranges) {
             for (int i = 0; i < SAMPLE_TRIES; i++) {
                 double d = r * (range[0] + random.nextDouble() * (range[1] - range[0]));

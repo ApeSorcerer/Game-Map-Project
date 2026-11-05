@@ -192,7 +192,13 @@ export function useGameSession() {
         break;
       case 'STORM_STATE':
         // the offset ignores network latency, so countdowns can be off by a few hundred ms
-        if (message.data) setStorm({ state: message.data, clockOffset: message.data.serverNow - Date.now() });
+        // a reconnect's catch-up can arrive just after the broadcast of a newer segment; keep the newer one
+        if (message.data) {
+          const state = message.data;
+          setStorm(prev =>
+            prev && prev.state.segment.index > state.segment.index ? prev : { state, clockOffset: state.serverNow - Date.now() },
+          );
+        }
         break;
       case 'PLAYER_LEFT':
         setLocations(prev => {

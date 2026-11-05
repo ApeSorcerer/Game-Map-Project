@@ -36,6 +36,7 @@ public class StormService {
 
     private final RoomManager roomManager;
     private final WebSocketMessageService webSocketMessageService;
+    private final RoomConnectionRegistry connections;
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
@@ -44,9 +45,10 @@ public class StormService {
     private final Map<String, ScheduledFuture<?>> timers = new HashMap<>();
 
     public StormService(RoomManager roomManager, WebSocketMessageService webSocketMessageService,
-                        ObjectMapper objectMapper, Clock clock) {
+                        RoomConnectionRegistry connections, ObjectMapper objectMapper, Clock clock) {
         this.roomManager = roomManager;
         this.webSocketMessageService = webSocketMessageService;
+        this.connections = connections;
         this.objectMapper = objectMapper;
         this.clock = clock;
     }
@@ -108,6 +110,16 @@ public class StormService {
     }
 
     private void onSegmentEnded(String roomCode, StormSegment ended) {
+        synchronized (this) {
+            // stop() ran meanwhile, so the room is gone
+            if (!timers.containsKey(roomCode)) return;
+            // nobody is listening (e.g. everyone closed the app); the next player to connect restarts the timer
+            if (connections.getRoomConnections(roomCode).isEmpty()) {
+                timers.remove(roomCode);
+                plans.remove(roomCode);
+                return;
+            }
+        }
         Room room;
         try {
             room = roomManager.getRoom(roomCode);
@@ -130,8 +142,11 @@ public class StormService {
         // never look up a time before the boundary, in case the timer fired a hair early
         StormSegment current = plan.segmentAt(Math.max(clock.millis(), ended.endsAt()));
         synchronized (this) {
-            // stop() ran meanwhile, so the room is gone
-            if (!timers.containsKey(roomCode)) return;
+            // stop() ran meanwhile, so the room is gone; drop the plan planFor() may have cached again
+            if (!timers.containsKey(roomCode)) {
+                plans.remove(roomCode);
+                return;
+            }
             // the plan has a horizon (a week); past it nothing changes, so stop instead of firing in a loop
             if (current.endsAt() <= ended.endsAt()) {
                 timers.remove(roomCode);

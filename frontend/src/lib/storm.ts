@@ -154,9 +154,54 @@ export function circleLatLngs({ center, radiusMeters }: StormCircle): L.LatLngTu
   return points;
 }
 
-// rings for an L.polygon covering the world with the zone cut out of it: the storm
-export function stormMaskLatLngs(zone: StormCircle): L.LatLngTuple[][] {
-  return [WORLD, circleLatLngs(zone)];
+function boundaryLatLngs(boundary: GameBoundary): L.LatLngTuple[] {
+  return boundary.type === 'CIRCLE'
+    ? circleLatLngs({ center: boundary.center, radiusMeters: boundary.radiusMeters })
+    : boundary.points.map(p => [p.lat, p.lng] as L.LatLngTuple);
+}
+
+// which side of the line a -> b point p is on: positive left, negative right
+function side(a: L.LatLngTuple, b: L.LatLngTuple, p: L.LatLngTuple): number {
+  return (b[1] - a[1]) * (p[0] - a[0]) - (b[0] - a[0]) * (p[1] - a[1]);
+}
+
+// Sutherland–Hodgman: the part of `subject` (any simple polygon) inside the convex polygon `clip`
+function clipToConvex(subject: L.LatLngTuple[], clip: L.LatLngTuple[]): L.LatLngTuple[] {
+  // the centre of a convex polygon is inside it, so its side of any edge is the inside
+  const centre: L.LatLngTuple = [
+    clip.reduce((sum, p) => sum + p[0], 0) / clip.length,
+    clip.reduce((sum, p) => sum + p[1], 0) / clip.length,
+  ];
+  const sign = side(clip[0], clip[1], centre) >= 0 ? 1 : -1;
+  let output = subject;
+  for (let i = 0; i < clip.length && output.length > 0; i++) {
+    const a = clip[i];
+    const b = clip[(i + 1) % clip.length];
+    const input = output;
+    output = [];
+    for (let j = 0; j < input.length; j++) {
+      const p = input[j];
+      const q = input[(j + 1) % input.length];
+      const sp = sign * side(a, b, p);
+      const sq = sign * side(a, b, q);
+      if (sp >= 0) output.push(p);
+      if ((sp >= 0) !== (sq >= 0)) {
+        const t = sp / (sp - sq);
+        output.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+      }
+    }
+  }
+  return output;
+}
+
+// Rings for an L.polygon covering the world with the safe area cut out of it: the storm.
+// The safe area is the play area and the zone together, so ground outside a square play area but
+// inside the first (enclosing) circle is tinted too.
+export function stormMaskLatLngs(zone: StormCircle, boundary: GameBoundary | null): L.LatLngTuple[][] {
+  const circle = circleLatLngs(zone);
+  if (!boundary) return [WORLD, circle];
+  const safe = clipToConvex(boundaryLatLngs(boundary), circle);
+  return safe.length >= 3 ? [WORLD, safe] : [WORLD];
 }
 
 // ---- settings ---------------------------------------------------------------------------------

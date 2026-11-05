@@ -25,7 +25,9 @@ class StormPlanTest {
                 new Case("square", square(), 75),
                 new Case("triangle", triangle(), 60),
                 new Case("L-shape", lShape(), 50),
-                new Case("arrow", arrow(), 40));
+                new Case("arrow", arrow(), 40),
+                // the largest final radius validation allows (0.9 x inscribed), so the zone has little room to move
+                new Case("tight circle", circle(100), 90));
     }
 
     static GameSettings settings(GameBoundary boundary, int phases, int grace, double speed, double finalRadius) {
@@ -60,6 +62,18 @@ class StormPlanTest {
             s = plan.segmentAt(s.endsAt());
         }
         return out;
+    }
+
+    @Test
+    void finalZoneStillMovesWhenItNearlyFillsThePlayArea() {
+        for (long seed = 0; seed < SEEDS; seed++) {
+            StormPlan plan = StormPlan.create(seed, settings(circle(100), 1, 0, 1.0, 90), START);
+            List<StormSegment> moves = walk(plan).stream().filter(s -> s.kind() == SegmentKind.MOVE).toList();
+            long moved = moves.stream()
+                    .filter(s -> plan.geometry().distanceMeters(s.from().center(), s.to().center()) > 1)
+                    .count();
+            assertTrue(moved >= moves.size() * 0.9, "seed " + seed + ": only " + moved + " of " + moves.size() + " moves went anywhere");
+        }
     }
 
     @Test
