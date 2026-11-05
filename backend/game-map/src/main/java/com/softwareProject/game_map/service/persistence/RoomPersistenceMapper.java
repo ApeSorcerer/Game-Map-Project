@@ -1,8 +1,17 @@
 package com.softwareProject.game_map.service.persistence;
 
-import com.softwareProject.game_map.model.*;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 import org.springframework.stereotype.Component;
-import java.util.*;
+
+import com.softwareProject.game_map.model.GameBoundary;
+import com.softwareProject.game_map.model.GameSettings;
+import com.softwareProject.game_map.model.Player;
+import com.softwareProject.game_map.model.Room;
+import com.softwareProject.game_map.model.RoomCode;
+import com.softwareProject.game_map.model.Team;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -50,7 +59,7 @@ public class RoomPersistenceMapper {
                 toDomain(entity.getSettings()), entity.isStarted());
     }
 
-    private GameSettingsJpaEmbeddable toEntity(GameSettings s) {
+    GameSettingsJpaEmbeddable toEntity(GameSettings s) {
         if (s == null) return null;
         GameSettingsJpaEmbeddable e = new GameSettingsJpaEmbeddable();
         e.setLocationVisibility(s.getLocationVisibility()); e.setLocationAccuracy(s.getLocationAccuracy());
@@ -63,7 +72,7 @@ public class RoomPersistenceMapper {
         return e;
     }
 
-    private GameSettings toDomain(GameSettingsJpaEmbeddable e) {
+     GameSettings toDomain(GameSettingsJpaEmbeddable e) {
         if (e == null) return null;
         GameSettings s = new GameSettings();
         s.setLocationVisibility(e.getLocationVisibility()); s.setLocationAccuracy(e.getLocationAccuracy());

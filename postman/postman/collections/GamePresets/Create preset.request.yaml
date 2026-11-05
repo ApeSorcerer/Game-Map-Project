@@ -1,0 +1,30 @@
+$kind: http-request
+description: ""
+url: http://localhost:8081/api/presets
+method: POST
+body:
+  type: json
+  content: "    {\r
+
+    \        \"id\": null,\r
+
+    \        \"name\": \"NewTest DB Preset\",\r
+
+    \        \"hostId\": 1,\r
+
+    \        \"settings\": {\r
+
+    \            \"locationAccuracy\": 150.0,\r
+
+    \            \"locationVisibility\": \"TEAM_ONLY\",\r
+
+    \            \"playerLimit\": 12,\r
+
+    \            \"playersChooseTeams\": true,\r
+
+    \            \"teamSize\": 3\r
+
+    \        }\r
+
+    \    }"
+order: 1000

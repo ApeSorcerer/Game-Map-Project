@@ -1,32 +1,33 @@
 
 package com.softwareProject.game_map.service;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
 
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.softwareProject.game_map.model.GamePreset;
+import com.softwareProject.game_map.model.GamePresetRepository;
 import com.softwareProject.game_map.model.GameSettings;
 import com.softwareProject.game_map.model.LocationVisibility;
 
 @Service
+@Transactional
 public class GamePresetService {
 
-    private final ConcurrentHashMap<Long, GamePreset> presets =
-            new ConcurrentHashMap<>();
+    private final GamePresetRepository presetRepository;
 
-    private final AtomicLong nextId = new AtomicLong(1);
-
-    public GamePresetService() {
-        createDefaultPresets();
+    public GamePresetService(GamePresetRepository presetRepository) {
+        this.presetRepository = presetRepository;
     }
 
-    private void createDefaultPresets() {
+    // Add default presets when application starts
+    @EventListener(ApplicationReadyEvent.class)
+    public void createDefaultPresets() {
 
         GameSettings casual = new GameSettings();
         casual.setLocationVisibility(LocationVisibility.VICINITY);
@@ -48,25 +49,28 @@ public class GamePresetService {
     }
 
     private void saveDefault(String name, GameSettings settings) {
-        Long id = nextId.getAndIncrement();
-        presets.put(id, new GamePreset(id, name, null, settings));
-    }
 
-    // Retrieve all predefined presets
-    public List<GamePreset> getDefaultPresets() {
-        List<GamePreset> result = new ArrayList<>();
+        if (!presetRepository.defaultExists(name)) {
+            GamePreset preset = new GamePreset(
+                    null,
+                    name,
+                    null,
+                    settings
+            );
 
-        for (GamePreset preset : presets.values()) {
-            if (preset.getHostId() == null) {
-                result.add(preset);
-            }
+            presetRepository.save(preset);
         }
-
-        return result;
     }
 
-    // Create a custom preset
+    // Get default presets
+    @Transactional(readOnly = true)
+    public List<GamePreset> getDefaultPresets() {
+        return presetRepository.findDefaults();
+    }
+
+    // Create custom preset
     public GamePreset createPreset(GamePreset preset) {
+
         validatePreset(preset);
 
         if (preset.getHostId() == null ||
@@ -77,47 +81,36 @@ public class GamePresetService {
             );
         }
 
-        Long id = nextId.getAndIncrement();
-
-        GamePreset saved = new GamePreset(
-                id,
+        GamePreset newPreset = new GamePreset(
+                null,
                 preset.getName(),
                 preset.getHostId(),
                 copySettings(preset.getSettings())
         );
 
-        presets.put(id, saved);
-        return saved;
+        return presetRepository.save(newPreset);
     }
 
-    // Retrieve all presets for a particular host
+    // Get presets belonging to host
+    @Transactional(readOnly = true)
     public List<GamePreset> getPresetsByHost(String hostId) {
-        List<GamePreset> result = new ArrayList<>();
-
-        for (GamePreset preset : presets.values()) {
-            if (hostId.equals(preset.getHostId())) {
-                result.add(preset);
-            }
-        }
-
-        return result;
+        return presetRepository.findByHostId(hostId);
     }
 
-    // Retrieve a particular preset
+    // Get preset by ID
+    @Transactional(readOnly = true)
     public GamePreset getPreset(Long id) {
-        GamePreset preset = presets.get(id);
 
-        if (preset == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Preset not found"
-            );
-        }
-
-        return preset;
+        return presetRepository.findById(id)
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Preset not found"
+                        )
+                );
     }
 
-    // Update a hosts preset
+    // Update existing preset
     public GamePreset updatePreset(
             Long id, GamePreset updatedPreset) {
 
@@ -127,6 +120,13 @@ public class GamePresetService {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
                     "Default presets cannot be edited"
+            );
+        }
+
+        if (updatedPreset == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Preset is required"
             );
         }
 
@@ -140,12 +140,12 @@ public class GamePresetService {
                 copySettings(updatedPreset.getSettings())
         );
 
-        presets.put(id, saved);
-        return saved;
+        return presetRepository.save(saved);
     }
 
-    // Delete a hosts preset
+    // Delete custom preset
     public void deletePreset(Long id, String hostId) {
+
         GamePreset existing = getPreset(id);
 
         if (existing.getHostId() == null) {
@@ -156,10 +156,12 @@ public class GamePresetService {
         }
 
         checkHost(existing, hostId);
-        presets.remove(id);
+
+        presetRepository.deleteById(id);
     }
 
     private void checkHost(GamePreset preset, String hostId) {
+
         if (hostId == null ||
                 !hostId.equals(preset.getHostId())) {
             throw new ResponseStatusException(
@@ -170,6 +172,7 @@ public class GamePresetService {
     }
 
     private void validatePreset(GamePreset preset) {
+
         if (preset == null ||
                 preset.getName() == null ||
                 preset.getName().isBlank()) {
@@ -213,22 +216,19 @@ public class GamePresetService {
                     "Invalid team size"
             );
         }
+
+        try {
+            settings.validate();
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    ex.getMessage(),
+                    ex
+            );
+        }
     }
 
     private GameSettings copySettings(GameSettings original) {
-        GameSettings copy = new GameSettings();
-
-        copy.setLocationVisibility(
-                original.getLocationVisibility());
-        copy.setLocationAccuracy(
-                original.getLocationAccuracy());
-        copy.setPlayerLimit(
-                original.getPlayerLimit());
-        copy.setPlayersChooseTeams(
-                original.isPlayersChooseTeams());
-        copy.setTeamSize(
-                original.getTeamSize());
-
-        return copy;
+        return new GameSettings(original);
     }
 }
