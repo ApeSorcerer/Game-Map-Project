@@ -2,6 +2,7 @@
 package com.softwareProject.game_map.service.persistence;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -12,5 +13,5 @@ public interface SpringDataGamePresetRepository
 
     List<GamePresetJpaEntity> findByHostIdIsNull();
 
-    boolean existsByHostIdIsNullAndName(String name);
+    Optional<GamePresetJpaEntity> findByHostIdIsNullAndName(String name);
 }

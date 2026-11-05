@@ -31,6 +31,19 @@ public class GamePresetController {
         this.gamePresetService = gamePresetService;
     }
 
+    // GET /api/presets?hostId=...
+    @GetMapping
+    public List<GamePreset> getAvailablePresets(
+            @RequestParam String hostId) {
+        return gamePresetService.getAvailablePresets(hostId);
+    }
+
+    // GET /api/presets/all (admin use)
+    @GetMapping("/all")
+    public List<GamePreset> getAllPresets() {
+        return gamePresetService.getAllPresets();
+    }
+
     // GET /api/presets/defaults
     @GetMapping("/defaults")
     public List<GamePreset> getDefaultPresets() {

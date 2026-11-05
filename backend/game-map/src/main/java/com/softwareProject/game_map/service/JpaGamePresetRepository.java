@@ -46,6 +46,15 @@ public class JpaGamePresetRepository
     }
 
     @Override
+    public List<GamePreset> findAll() {
+
+        return jpaRepository.findAll()
+                .stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
     public List<GamePreset> findByHostId(String hostId) {
 
         return jpaRepository.findByHostId(hostId)
@@ -64,10 +73,11 @@ public class JpaGamePresetRepository
     }
 
     @Override
-    public boolean defaultExists(String name) {
+    public Optional<GamePreset> findDefaultByName(String name) {
 
         return jpaRepository
-                .existsByHostIdIsNullAndName(name);
+                .findByHostIdIsNullAndName(name)
+                .map(mapper::toDomain);
     }
 
     @Override

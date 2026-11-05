@@ -10,11 +10,13 @@ public interface GamePresetRepository {
 
     Optional<GamePreset> findById(Long id);
 
+    List<GamePreset> findAll();
+
     List<GamePreset> findByHostId(String hostId);
 
     List<GamePreset> findDefaults();
 
-    boolean defaultExists(String name);
+    Optional<GamePreset> findDefaultByName(String name);
 
     void deleteById(Long id);
 }
