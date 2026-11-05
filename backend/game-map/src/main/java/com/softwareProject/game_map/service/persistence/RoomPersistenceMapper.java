@@ -6,23 +6,18 @@ import java.util.Map;
 
 import org.springframework.stereotype.Component;
 
-import com.softwareProject.game_map.model.GameBoundary;
-import com.softwareProject.game_map.model.GameSettings;
 import com.softwareProject.game_map.model.Player;
 import com.softwareProject.game_map.model.Room;
 import com.softwareProject.game_map.model.RoomCode;
 import com.softwareProject.game_map.model.Team;
 
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
-
 @Component
 public class RoomPersistenceMapper {
 
-    private final ObjectMapper objectMapper;
+    private final GameSettingsPersistenceMapper settingsMapper;
 
-    public RoomPersistenceMapper(ObjectMapper objectMapper) {
-        this.objectMapper = objectMapper;
+    public RoomPersistenceMapper(GameSettingsPersistenceMapper settingsMapper) {
+        this.settingsMapper = settingsMapper;
     }
 
     public RoomJpaEntity toEntity(Room room) {
@@ -30,7 +25,7 @@ public class RoomPersistenceMapper {
         entity.setRoomCode(room.getRoomCode());
         entity.setStarted(room.isStarted());
         entity.setHostPlayerId(room.getHost().getId());
-        entity.setSettings(toEntity(room.getSettings()));
+        entity.setSettings(settingsMapper.toEmbeddable(room.getSettings()));
         for (Player player : room.getPlayers()) {
             PlayerJpaEntity child = new PlayerJpaEntity();
             child.setPlayerId(player.getId()); child.setName(player.getName()); child.setRole(player.getRole()); child.setTeamId(player.getTeamId()); child.setRoom(entity);
@@ -56,51 +51,6 @@ public class RoomPersistenceMapper {
         Map<Long, Team> teams = new HashMap<>();
         entity.getTeams().forEach(t -> teams.put(t.getTeamId(), new Team(t.getTeamId(), t.getName())));
         return Room.restore(host, new RoomCode(entity.getRoomCode()), players, teams,
-                toDomain(entity.getSettings()), entity.isStarted());
-    }
-
-    GameSettingsJpaEmbeddable toEntity(GameSettings s) {
-        if (s == null) return null;
-        GameSettingsJpaEmbeddable e = new GameSettingsJpaEmbeddable();
-        e.setLocationVisibility(s.getLocationVisibility()); e.setLocationAccuracy(s.getLocationAccuracy());
-        e.setPlayerLimit(s.getPlayerLimit()); e.setPlayersChooseTeams(s.isPlayersChooseTeams());
-        e.setTeamSize(s.getTeamSize()); e.setLetPlayersJoinMidgame(s.isLetPlayersJoinMidgame());
-        e.setAllowPowerups(s.isAllowPowerups()); e.setPowerupsAllowed(s.getAllowedPowerups());
-        e.setUavCooldownSeconds(s.getUAV_cooldown_seconds()); e.setUavDurationSeconds(s.getUAV_duration_seconds());
-        e.setUavRadiusMeters(s.getUAV_radius_meters());
-        e.setBoundaryJson(boundaryToJson(s.getBoundary())); //saves boundary as JSON
-        return e;
-    }
-
-     GameSettings toDomain(GameSettingsJpaEmbeddable e) {
-        if (e == null) return null;
-        GameSettings s = new GameSettings();
-        s.setLocationVisibility(e.getLocationVisibility()); s.setLocationAccuracy(e.getLocationAccuracy());
-        s.setPlayerLimit(e.getPlayerLimit()); s.setPlayersChooseTeams(e.isPlayersChooseTeams());
-        s.setTeamSize(e.getTeamSize()); s.setLetPlayersJoinMidgame(e.isLetPlayersJoinMidgame());
-        s.setAllowPowerups(e.isAllowPowerups()); s.setAllowedPowerups(e.getPowerupsAllowed());
-        s.setUAV_cooldown_seconds(e.getUavCooldownSeconds()); s.setUAV_duration_seconds(e.getUavDurationSeconds());
-        s.setUAV_radius_meters(e.getUavRadiusMeters());
-        s.setBoundary(boundaryFromJson(e.getBoundaryJson())); // rebuilds boundary from JSON
-        return s;
-    }
-
-    // keeps the type so it knows what to rebuild later
-    private String boundaryToJson(GameBoundary boundary) {
-        if (boundary == null) return null;
-        try{ 
-            return objectMapper.writerFor(GameBoundary.class).writeValueAsString(boundary);
-        } catch (JacksonException ex) {
-            throw new IllegalStateException("Couldn't save game boundary", ex);
-        }
-    }
-
-    private GameBoundary boundaryFromJson(String json) {
-        if (json == null || json.isBlank()) return null;
-        try {
-            return objectMapper.readValue(json, GameBoundary.class);
-        }catch (JacksonException ex) {
-            throw new IllegalStateException("Could not load game boundary", ex);
-        }
+                settingsMapper.toDomain(entity.getSettings()), entity.isStarted());
     }
 }

@@ -22,8 +22,8 @@ public class GameSettingsJpaEmbeddable {
     private int uavDurationSeconds;
     private int uavRadiusMeters;
 
+    // Collection table is owner-specific: each owning entity sets it via @AssociationOverride.
     @ElementCollection
-    @CollectionTable(name = "room_allowed_powerups", joinColumns = @JoinColumn(name = "room_id"))
     @MapKeyEnumerated(EnumType.STRING)
     @MapKeyColumn(name = "powerup")
     @Column(name = "allowed", nullable = false)

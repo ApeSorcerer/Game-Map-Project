@@ -15,6 +15,10 @@ public class RoomJpaEntity {
     private boolean started;
 
     @Embedded
+    @AssociationOverride(
+        name = "powerupsAllowed",
+        joinTable = @JoinTable(name = "room_allowed_powerups", joinColumns = @JoinColumn(name = "room_id"))
+    )
     private GameSettingsJpaEmbeddable settings;
 
     @OneToMany(mappedBy = "room", cascade = CascadeType.ALL, orphanRemoval = true)

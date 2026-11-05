@@ -1,12 +1,15 @@
 
 package com.softwareProject.game_map.service.persistence;
 
+import jakarta.persistence.AssociationOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
 import jakarta.persistence.Table;
 
 @Entity
@@ -24,7 +27,11 @@ public class GamePresetJpaEntity {
     private String hostId;
 
     @Embedded
-    private GamePresetJpaEmbeddable settings;
+    @AssociationOverride(
+        name = "powerupsAllowed",
+        joinTable = @JoinTable(name = "preset_allowed_powerups", joinColumns = @JoinColumn(name = "preset_id"))
+    )
+    private GameSettingsJpaEmbeddable settings;
 
     protected GamePresetJpaEntity() {
     }
@@ -53,11 +60,11 @@ public class GamePresetJpaEntity {
         this.hostId = hostId;
     }
 
-    public GamePresetJpaEmbeddable getSettings() {
+    public GameSettingsJpaEmbeddable getSettings() {
         return settings;
     }
 
-    public void setSettings(GamePresetJpaEmbeddable settings) {
+    public void setSettings(GameSettingsJpaEmbeddable settings) {
         this.settings = settings;
     }
 }
