@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 
+import { getDefaultPresets } from '../api';
 import { ConnectionStatus } from '../components/ConnectionStatus';
 import { ControlFlag } from '../components/ControlFlag';
 import { AlertIcon, CheckIcon, UsersIcon } from '../components/icons';
@@ -19,7 +20,6 @@ import { cn } from '../lib/utils';
 import { roomLink } from '../session';
 import {
   LOCATION_ACCURACY_MAX,
-  LOCATION_ACCURACY_MIN,
   PLAYER_LIMIT_MAX,
   PLAYER_LIMIT_MIN,
   VISIBILITY_LABELS,
@@ -28,6 +28,7 @@ import {
   type GameSettings,
   type LocationVisibility,
   type GameBoundary,
+  type GamePreset,
 } from '../types';
 import type { GameSession } from '../useGameSession';
 import { BoundaryEditor } from '../components/BoundaryEditor';
@@ -55,6 +56,7 @@ export default function LobbyScreen(props: Props) {
   const colors = playerColors(room.players);
   const playersTitleId = useId();
   const settingsTitleId = useId();
+  const presets = useDefaultPresets(isHost);
 
   return (
     // grid-cols-1 (minmax(0, 1fr)) so a long unbroken name truncates instead of widening the page on phones
@@ -130,6 +132,7 @@ export default function LobbyScreen(props: Props) {
           <SettingsForm
             key={JSON.stringify(settings)}
             initial={settings}
+            presets={presets}
             // the backend has no settings (and enforces no limit) until the host saves once
             saved={room.settings !== null}
             busy={busy}
@@ -195,6 +198,20 @@ export default function LobbyScreen(props: Props) {
       </div>
     </div>
   );
+}
+
+/** Loads the built-in presets once for the host; an unreachable server just means no preset dropdown. */
+function useDefaultPresets(enabled: boolean): GamePreset[] {
+  const [presets, setPresets] = useState<GamePreset[]>([]);
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    getDefaultPresets()
+      .then(loaded => { if (!cancelled) setPresets(loaded); })
+      .catch(() => { if (!cancelled) setPresets([]); });
+    return () => { cancelled = true; };
+  }, [enabled]);
+  return presets;
 }
 
 function TeamsPanel({ room, me, busy, isHost, playersChooseTeams, onCreate, onAssign }: {
@@ -300,8 +317,11 @@ function Setting({ term, children }: { term: string; children: ReactNode }) {
   );
 }
 
+const LOCATION_ACCURACY_STEP = 10;
+
 type SettingsFormProps = {
   initial: GameSettings;
+  presets: GamePreset[];
   saved: boolean;
   busy: boolean;
   error: string | null;
@@ -310,7 +330,7 @@ type SettingsFormProps = {
   onChangedChange: (changed: boolean) => void;
 };
 
-function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: SettingsFormProps) {
+function SettingsForm({ initial, presets, saved, busy, error, onSave, onChangedChange }: SettingsFormProps) {
   const titleId = useId();
   const [visibility, setVisibility] = useState<LocationVisibility>(initial.locationVisibility);
   // kept as text so the field can be cleared while typing
@@ -325,6 +345,27 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
   const [uavCooldown, setUavCooldown] = useState(String(initial.UAV_cooldown_seconds));
   const [uavDuration, setUavDuration] = useState(String(initial.UAV_duration_seconds));
   const [uavRadius, setUavRadius] = useState(String(initial.UAV_radius_meters));
+  const [presetId, setPresetId] = useState('');
+
+  // fills every field from the preset; presets have no boundary, so the drawn one is kept
+  const applyPreset = (id: string) => {
+    const preset = presets.find(candidate => String(candidate.id) === id);
+    if (!preset) return;
+    const next = preset.settings;
+    setPresetId(id);
+    setVisibility(next.locationVisibility);
+    setLimit(String(next.playerLimit));
+    if (next.boundary) setBoundary(next.boundary);
+    setLocationAccuracy(String(next.locationAccuracy));
+    setPlayersChooseTeams(next.playersChooseTeams);
+    setTeamSize(String(next.teamSize));
+    setLetPlayersJoinMidgame(next.letPlayersJoinMidgame);
+    setAllowPowerups(next.allowPowerups);
+    setAllowedPowerups({ ...initial.allowedPowerups, ...next.allowedPowerups });
+    setUavCooldown(String(next.UAV_cooldown_seconds));
+    setUavDuration(String(next.UAV_duration_seconds));
+    setUavRadius(String(next.UAV_radius_meters));
+  };
   const changed = visibility !== initial.locationVisibility
     || Number(limit) !== initial.playerLimit
     || JSON.stringify(boundary) !== JSON.stringify(initial.boundary)
@@ -376,6 +417,17 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
             <h3 id={titleId}>Game settings</h3>
           </CardTitle>
         </CardHeader>
+        {presets.length > 0 && (
+          <SelectField
+            label="Preset"
+            hint="Fills in the settings below. You can still adjust them before saving."
+            placeholder="Choose a preset"
+            value={presetId}
+            disabled={busy}
+            onValueChange={applyPreset}
+            options={presets.map(preset => ({ value: String(preset.id), label: preset.name }))}
+          />
+        )}
         <SelectField
           label="Location visibility"
           hint="Controls how everyone in the room shares their location."
@@ -388,10 +440,11 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
         {visibility === 'VICINITY' && (
           <NumberStepper
             label="Approximate location radius"
-            hint={`${LOCATION_ACCURACY_MIN} to ${LOCATION_ACCURACY_MAX} metres. Larger values show a less precise area.`}
-            min={LOCATION_ACCURACY_MIN}
+            hint={`${LOCATION_ACCURACY_STEP} to ${LOCATION_ACCURACY_MAX} metres. Larger values show a less precise area.`}
+            // starts on the step so round values like 100 or 150 are valid for the browser
+            min={LOCATION_ACCURACY_STEP}
             max={LOCATION_ACCURACY_MAX}
-            step={10}
+            step={LOCATION_ACCURACY_STEP}
             value={locationAccuracy}
             onChange={setLocationAccuracy}
             disabled={busy}
@@ -428,9 +481,9 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
           </label>)}
         </fieldset>}
         {allowPowerups && allowedPowerups.UAV && <>
-          <NumberStepper label="UAV duration" hint="How long the UAV stays active, in seconds." min={1} max={3600} step={5} value={uavDuration} onChange={setUavDuration} disabled={busy} required />
+          <NumberStepper label="UAV duration" hint="How long the UAV stays active, in seconds." min={5} max={3600} step={5} value={uavDuration} onChange={setUavDuration} disabled={busy} required />
           <NumberStepper label="UAV cooldown" hint="Seconds before the UAV can be used again." min={0} max={86400} step={30} value={uavCooldown} onChange={setUavCooldown} disabled={busy} required />
-          <NumberStepper label="UAV radius" hint="Search radius in metres." min={1} max={100000} step={50} value={uavRadius} onChange={setUavRadius} disabled={busy} required />
+          <NumberStepper label="UAV radius" hint="Search radius in metres." min={50} max={100000} step={50} value={uavRadius} onChange={setUavRadius} disabled={busy} required />
         </>}
         <SelectField
           label="Team selection"

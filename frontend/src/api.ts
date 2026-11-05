@@ -1,4 +1,4 @@
-import { type GameSettings, type Player, type Room } from './types';
+import { type GamePreset, type GameSettings, type Player, type Room } from './types';
 
 // which input an error is about, so the screen can show it on that field
 export type ErrorField = 'name' | 'code' | 'settings';
@@ -81,6 +81,10 @@ export async function updateSettings(roomCode: string, playerId: number, setting
   });
   if (!room) throw new ApiError('The server did not return the room.');
   return normalizeRoom(room);
+}
+
+export async function getDefaultPresets(): Promise<GamePreset[]> {
+  return (await request<GamePreset[]>('/api/presets/defaults')) ?? [];
 }
 
 export function errorMessage(error: unknown): string {

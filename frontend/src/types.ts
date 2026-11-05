@@ -41,6 +41,13 @@ export const POWERUP_LABELS: Record<Powerup, string> = {
   UAV: 'UAV', SeekAndDestroy: 'Seek and destroy', StormBomb: 'Storm bomb', Lie: 'Decoy location',
 };
 
+export type GamePreset = {
+  id: number;
+  name: string;
+  hostId: string | null;
+  settings: GameSettings;
+};
+
 export type Room = {
   roomCode: string;
   host: Player;
