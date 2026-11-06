@@ -151,6 +151,7 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
     };
   }, []);
 
+  // draw the map boundary area, redraw if settings change
   useEffect(() => {
     if (boundaryLayerRef.current) drawBoundary(boundaryLayerRef.current, settings.boundary);
   }, [settings.boundary]);
