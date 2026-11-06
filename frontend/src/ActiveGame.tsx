@@ -20,6 +20,8 @@ import { VISIBILITY_LABELS, type GameSettings, type Player, type PlayerLocation 
 import { useGeolocation, type GeolocationState } from './useGeolocation';
 import type { GameSession } from './useGameSession';
 
+import { drawBoundary } from './lib/boundary';
+
 type Props = Pick<GameSession, 'connection' | 'locations' | 'leave' | 'reconnect' | 'reportPosition'> & {
   room: NonNullable<GameSession['room']>;
   me: NonNullable<GameSession['me']>;
@@ -112,6 +114,7 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
   const recenterRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const centeredRef = useRef(false);
+  const boundaryLayerRef = useRef<L.LayerGroup | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   const geo = useGeolocation(reportPosition);
@@ -138,6 +141,7 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
       attribution: '&copy; OpenStreetMap contributors',
     }).addTo(map);
     mapRef.current = map;
+    boundaryLayerRef.current = L.layerGroup().addTo(map);
     selfLayerRef.current = L.layerGroup().addTo(map);
     othersLayerRef.current = L.layerGroup().addTo(map);
     return () => {
@@ -146,6 +150,10 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
       centeredRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (boundaryLayerRef.current) drawBoundary(boundaryLayerRef.current, settings.boundary);
+  }, [settings.boundary]);
 
   // re-render periodically so stale markers fade even when no messages arrive
   useEffect(() => {
