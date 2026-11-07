@@ -178,6 +178,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     Map<String, Object> response = new HashMap<>();
                     response.put("type", "POWERUP_RESULT");
                     response.put("success", false);
+                    response.put("powerUpType", powerup.name());
                     response.put("message", e.getMessage());
 
                     webSocketMessageService.sendToPlayer(

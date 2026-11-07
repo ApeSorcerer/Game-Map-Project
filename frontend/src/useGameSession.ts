@@ -63,6 +63,9 @@ export function useGameSession() {
   const [connection, setConnection] = useState<ConnectionStatus>('disconnected');
   const [connectAttempt, setConnectAttempt] = useState(0);
   const [locations, setLocations] = useState<Record<number, PlayerLocation>>({});
+  const [uavCooldownUntil, setUavCooldownUntil] = useState(0);
+  const [uavUnavailableSince, setUavUnavailableSince] = useState(0);
+  const [uavPending, setUavPending] = useState(false);
 
   const socketRef = useRef<WebSocket | null>(null);
   // last fix from this device and when we last shared it
@@ -159,6 +162,29 @@ export function useGameSession() {
   });
 
   const onSocketMessage = useEffectEvent((message: SocketMessage) => {
+    if (message.type === 'POWERUP_RESULT' || message.type === 'POWERUP_ENDED') {
+      console.info('[powerup] Backend response:', message);
+      if (message.type === 'POWERUP_RESULT') {
+        setUavPending(false);
+        if (message.success && message.powerUpType === 'UAV') {
+          const now = Date.now();
+          const settings = room ? roomSettings(room) : null;
+          const duration = Math.max(0, message.durationSeconds ?? settings?.UAV_duration_seconds ?? 0);
+          const cooldown = Math.max(0, settings?.UAV_cooldown_seconds ?? 0);
+          setUavUnavailableSince(now);
+          setUavCooldownUntil(now + (duration + cooldown) * 1000);
+        } else {
+          setUavUnavailableSince(0);
+          setUavCooldownUntil(0);
+        }
+      }
+      if (message.type === 'POWERUP_ENDED' && message.powerUpType === 'UAV') {
+        const now = Date.now();
+        setUavUnavailableSince(now);
+        setUavCooldownUntil(now + Math.max(0, message.cooldown) * 1000);
+      }
+      return;
+    }
     switch (message.type) {
       case 'LOBBY_UPDATE': {
         if (!message.data) break;
@@ -387,6 +413,17 @@ export function useGameSession() {
 
   const reconnect = () => setConnectAttempt(n => n + 1);
 
+  const useUav = () => {
+    if (!room || !roomSettings(room).allowPowerups || !roomSettings(room).allowedPowerups.UAV || uavPending || Date.now() < uavCooldownUntil) return;
+    if (!send({ type: 'USE_POWERUP', data: { powerupType: 'UAV' } })) {
+      showError('Not connected to the game server. Reconnect and try again.');
+      return;
+    }
+    console.info('[powerup] Sent UAV request');
+    setUavPending(true);
+    showError(null);
+  };
+
   return {
     view,
     room,
@@ -413,6 +450,10 @@ export function useGameSession() {
     goHome,
     reconnect,
     reportPosition,
+    useUav,
+    uavCooldownUntil,
+    uavUnavailableSince,
+    uavPending,
   };
 }
 

@@ -22,7 +22,7 @@ import type { GameSession } from './useGameSession';
 
 import { drawBoundary } from './lib/boundary';
 
-type Props = Pick<GameSession, 'connection' | 'locations' | 'leave' | 'reconnect' | 'reportPosition'> & {
+type Props = Pick<GameSession, 'connection' | 'locations' | 'leave' | 'reconnect' | 'reportPosition' | 'useUav' | 'uavCooldownUntil' | 'uavUnavailableSince' | 'uavPending'> & {
   room: NonNullable<GameSession['room']>;
   me: NonNullable<GameSession['me']>;
   settings: GameSettings;
@@ -105,7 +105,7 @@ function hudPadding(
   return { paddingTopLeft: [margin, top], paddingBottomRight: [margin, bottom] };
 }
 
-function ActiveGame({ room, me, settings, connection, locations, leave, reconnect, reportPosition }: Props) {
+function ActiveGame({ room, me, settings, connection, locations, leave, reconnect, reportPosition, useUav, uavCooldownUntil, uavUnavailableSince, uavPending }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const selfLayerRef = useRef<L.LayerGroup | null>(null);
@@ -116,6 +116,7 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
   const centeredRef = useRef(false);
   const boundaryLayerRef = useRef<L.LayerGroup | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [cooldownNow, setCooldownNow] = useState(() => Date.now());
 
   const geo = useGeolocation(reportPosition);
   const myCoords = geo.status === 'waiting' ? undefined : geo.coords;
@@ -159,6 +160,10 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
   // re-render periodically so stale markers fade even when no messages arrive
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 10_000);
+    return () => clearInterval(interval);
+  }, []);
+  useEffect(() => {
+    const interval = setInterval(() => setCooldownNow(Date.now()), 250);
     return () => clearInterval(interval);
   }, []);
 
@@ -336,6 +341,15 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
             onLocate={locate}
             onShowEveryone={showEveryone}
           />
+          {settings.allowPowerups && settings.allowedPowerups.UAV && (
+            <UavButton
+              onClick={useUav}
+              cooldownUntil={uavCooldownUntil}
+              cooldownStartedAt={uavUnavailableSince}
+              pending={uavPending}
+              now={cooldownNow}
+            />
+          )}
           <Button
             ref={recenterRef}
             variant="float"
@@ -350,6 +364,42 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
         </div>
       </div>
     </div>
+  );
+}
+
+function UavButton({ onClick, cooldownUntil, cooldownStartedAt, pending, now }: {
+  onClick: () => void;
+  cooldownUntil: number;
+  cooldownStartedAt: number;
+  pending: boolean;
+  now: number;
+}) {
+  const remaining = Math.max(0, cooldownUntil - now);
+  const total = Math.max(1, cooldownUntil - cooldownStartedAt);
+  const progress = Math.min(1, remaining / total);
+  return (
+    <Button
+      variant="float"
+      size="icon-lg"
+      aria-label={pending ? 'Sending UAV request' : remaining > 0 ? `UAV unavailable: ${Math.ceil(remaining / 1000)} seconds remaining` : 'Use UAV power up'}
+      title={pending ? 'Requesting UAV' : remaining > 0 ? `UAV ready in ${Math.ceil(remaining / 1000)}s` : 'Use UAV'}
+      onClick={onClick}
+      disabled={pending || remaining > 0}
+      className="pointer-events-auto relative rounded-full"
+    >
+      <span aria-hidden="true" className="text-xs font-extrabold">{pending ? '…' : 'UAV'}</span>
+      {remaining > 0 && (
+        <>
+          <span aria-hidden="true" className="absolute inset-0 grid place-items-center rounded-full bg-raised/75 text-[10px] tabular-nums">
+            {Math.ceil(remaining / 1000)}
+          </span>
+          <svg aria-hidden="true" viewBox="0 0 56 56" className="pointer-events-none absolute inset-0 size-full -rotate-90">
+            <circle cx="28" cy="28" r="25" fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
+            <circle cx="28" cy="28" r="25" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray={`${2 * Math.PI * 25}`} strokeDashoffset={`${2 * Math.PI * 25 * (1 - progress)}`} />
+          </svg>
+        </>
+      )}
+    </Button>
   );
 }
 

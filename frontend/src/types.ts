@@ -87,7 +87,10 @@ export type SocketMessage =
   | { type: 'PLAYER_LOCATION'; data: Omit<PlayerLocation, 'receivedAt'> }
   | { type: 'PLAYER_LEFT'; playerId: number }
   | { type: 'CREATE_TEAM'; data: { name: string } }
-  | { type: 'JOIN_TEAM'; data: { teamId: number; playerId: number } };
+  | { type: 'JOIN_TEAM'; data: { teamId: number; playerId: number } }
+  | { type: 'USE_POWERUP'; data: { powerupType: Powerup } }
+  | { type: 'POWERUP_RESULT'; success: boolean; message?: string; powerUpType?: Powerup; durationSeconds?: number }
+  | { type: 'POWERUP_ENDED'; powerUpType: Powerup; cooldown: number };
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
 
