@@ -140,10 +140,11 @@ public class GameSettings {
     }
     public boolean isPowerupAllowedForTeam(TeamId teamId, Powerup powerup) {
         if (!allowPowerups || !Boolean.TRUE.equals(powerupsAllowed.get(powerup))) return false;
-        if (teamPowerupSettings.isEmpty()) return true;
-        if (teamId == null || !teamId.isAssigned()) return false;
+        if (teamId == null || !teamId.isAssigned()) return true;
         TeamPowerupSettings teamSettings = teamPowerupSettings.get(teamId.value());
-        return teamSettings != null && Boolean.TRUE.equals(teamSettings.getAllowedPowerups().get(powerup));
+        if (teamSettings == null) return true;
+        Boolean teamOverride = teamSettings.getAllowedPowerups().get(powerup);
+        return teamOverride == null || teamOverride;
     }
     public int getUavDurationForTeam(TeamId teamId) {
         TeamPowerupSettings config = teamId == null ? null : teamPowerupSettings.get(teamId.value());

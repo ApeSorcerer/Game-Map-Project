@@ -73,6 +73,7 @@ export function useGameSession() {
   const [seekAndDestroyCooldownStartedAt, setSeekAndDestroyCooldownStartedAt] = useState(0);
   const [seekAndDestroyActiveUntil, setSeekAndDestroyActiveUntil] = useState(0);
   const [seekAndDestroyPending, setSeekAndDestroyPending] = useState(false);
+  const [seekAndDestroyTargetId, setSeekAndDestroyTargetId] = useState<number | null>(null);
 
   const socketRef = useRef<WebSocket | null>(null);
   // last fix from this device and when we last shared it
@@ -179,6 +180,21 @@ export function useGameSession() {
   };
 
   const onSocketMessage = useEffectEvent((message: SocketMessage) => {
+    const clearSeekTargetIfNoLongerVisible = (targetId: number | null | undefined) => {
+      if (targetId == null) return;
+      const target = room?.players.find(player => player.id === targetId);
+      const viewer = room?.players.find(player => player.id === myId) ?? me;
+      const visibility = room ? roomSettings(room).locationVisibility : 'NONE';
+      const normallyVisible = visibility === 'EXACT' || visibility === 'VICINITY'
+        || (visibility === 'TEAM_ONLY' && viewer?.teamId !== undefined && viewer.teamId > 0 && target?.teamId === viewer.teamId);
+      if (normallyVisible) return;
+      setLocations(previous => {
+        if (!(targetId in previous)) return previous;
+        const next = { ...previous };
+        delete next[targetId];
+        return next;
+      });
+    };
     if (message.type === 'LOCATION_REFRESH_REQUEST') {
       publishLocation(true);
       return;
@@ -200,6 +216,8 @@ export function useGameSession() {
       if (message.type === 'POWERUP_STATE' && message.powerUpType === 'SeekAndDestroy') {
         const now = Date.now();
         const activeSeconds = Math.max(0, message.activeSecondsRemaining);
+        if (!message.active) clearSeekTargetIfNoLongerVisible(seekAndDestroyTargetId);
+        setSeekAndDestroyTargetId(message.active ? message.targetPlayerId ?? seekAndDestroyTargetId : null);
         setSeekAndDestroyActiveUntil(activeSeconds > 0 ? now + activeSeconds * 1000 : 0);
         setSeekAndDestroyCooldownStartedAt(activeSeconds > 0 ? now + activeSeconds * 1000 : now);
         setSeekAndDestroyCooldownUntil(now + Math.max(0, message.cooldownSecondsRemaining) * 1000);
@@ -208,7 +226,13 @@ export function useGameSession() {
       }
       if (message.type === 'POWERUP_RESULT') {
         if (!message.powerUpType || message.powerUpType === 'UAV') setUavPending(false);
-        if (message.powerUpType === 'SeekAndDestroy') setSeekAndDestroyPending(false);
+        if (message.powerUpType === 'SeekAndDestroy') {
+          setSeekAndDestroyPending(false);
+          if (!message.success) {
+            clearSeekTargetIfNoLongerVisible(seekAndDestroyTargetId);
+            setSeekAndDestroyTargetId(null);
+          }
+        }
         if (message.powerUpType === 'UAV') {
           if (message.success) {
             const waitingForVisibility = message.waitingForVisibility === true;
@@ -260,6 +284,8 @@ export function useGameSession() {
       }
       if (message.type === 'POWERUP_ENDED' && message.powerUpType === 'SeekAndDestroy') {
         const now = Date.now();
+        clearSeekTargetIfNoLongerVisible(message.targetPlayerId ?? seekAndDestroyTargetId);
+        setSeekAndDestroyTargetId(null);
         setSeekAndDestroyActiveUntil(0);
         setSeekAndDestroyCooldownStartedAt(now);
         setSeekAndDestroyCooldownUntil(now + Math.max(0, message.cooldown) * 1000);
@@ -275,6 +301,10 @@ export function useGameSession() {
         if (myId !== null && !updatedRoom.players.some(p => p.id === myId)) {
           resetToHome('You are no longer in this room.');
           break;
+        }
+        if (myId !== null) {
+          const updatedMe = updatedRoom.players.find(player => player.id === myId);
+          if (updatedMe) setMe(updatedMe);
         }
         setRoom(updatedRoom);
         break;
@@ -500,7 +530,8 @@ export function useGameSession() {
   const reconnect = () => setConnectAttempt(n => n + 1);
 
   const useUav = () => {
-    if (!room || !me || !isPowerupAllowedForTeam(roomSettings(room), me.teamId, 'UAV') || uavPending || uavAwaitingVisibility || Date.now() < uavActiveUntil || Date.now() < uavCooldownUntil) return;
+    const roomMe = room?.players.find(player => player.id === me?.id) ?? me;
+    if (!room || !roomMe || !isPowerupAllowedForTeam(roomSettings(room), roomMe.teamId, 'UAV') || uavPending || uavAwaitingVisibility || Date.now() < uavActiveUntil || Date.now() < uavCooldownUntil) return;
     if (!send({ type: 'USE_POWERUP', data: { powerupType: 'UAV' } })) {
       showError('Not connected to the game server. Reconnect and try again.');
       return;
@@ -511,14 +542,16 @@ export function useGameSession() {
   };
 
   const useSeekAndDestroy = (targetPlayerId: number) => {
-    if (!room || !me || !room.players.some(player => player.id === targetPlayerId && player.id !== me.id)
-      || !isPowerupAllowedForTeam(roomSettings(room), me.teamId, 'SeekAndDestroy')
+    const roomMe = room?.players.find(player => player.id === me?.id) ?? me;
+    if (!room || !roomMe || !room.players.some(player => player.id === targetPlayerId && player.id !== roomMe.id)
+      || !isPowerupAllowedForTeam(roomSettings(room), roomMe.teamId, 'SeekAndDestroy')
       || seekAndDestroyPending || Date.now() < seekAndDestroyActiveUntil || Date.now() < seekAndDestroyCooldownUntil) return;
     if (!send({ type: 'USE_POWERUP', data: { powerupType: 'SeekAndDestroy', targetPlayerId } })) {
       showError('Not connected to the game server. Reconnect and try again.');
       return;
     }
     setSeekAndDestroyPending(true);
+    setSeekAndDestroyTargetId(targetPlayerId);
     showError(null);
   };
 

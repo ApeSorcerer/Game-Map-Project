@@ -107,6 +107,7 @@ function hudPadding(
 }
 
 function ActiveGame({ room, me, settings, connection, locations, leave, reconnect, reportPosition, useUav, useSeekAndDestroy, uavCooldownUntil, uavCooldownStartedAt, uavActiveUntil, uavPending, uavAwaitingVisibility, seekAndDestroyCooldownUntil, seekAndDestroyCooldownStartedAt, seekAndDestroyActiveUntil, seekAndDestroyPending }: Props) {
+  const currentPlayer = room.players.find(player => player.id === me.id) ?? me;
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const selfLayerRef = useRef<L.LayerGroup | null>(null);
@@ -353,7 +354,7 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
             onShowEveryone={showEveryone}
           />
           <div className="pointer-events-auto flex items-center gap-2">
-            {isPowerupAllowedForTeam(settings, me.teamId, 'UAV') && (
+            {isPowerupAllowedForTeam(settings, currentPlayer.teamId, 'UAV') && (
               <UavButton
                 onClick={useUav}
                 cooldownUntil={uavCooldownUntil}
@@ -363,7 +364,7 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
                 now={cooldownNow}
               />
             )}
-            {isPowerupAllowedForTeam(settings, me.teamId, 'SeekAndDestroy') && (
+            {isPowerupAllowedForTeam(settings, currentPlayer.teamId, 'SeekAndDestroy') && (
               <SeekAndDestroyButton
                 onClick={() => setTargetPickerOpen(true)}
                 cooldownUntil={seekAndDestroyCooldownUntil}
@@ -441,7 +442,7 @@ function SeekAndDestroyButton({ onClick, cooldownUntil, cooldownStartedAt, activ
           <span aria-hidden="true" className="absolute inset-0 z-10 grid place-items-center rounded-full bg-raised/75 text-[10px] tabular-nums">
             {Math.ceil(remaining / 1000)}
           </span>
-          <svg aria-hidden="true" viewBox="0 0 56 56" className="pointer-events-none absolute -inset-px size-[calc(100%+2px)] -rotate-90">
+          <svg aria-hidden="true" viewBox="0 0 56 56" className="pointer-events-none absolute -inset-px z-20 size-[calc(100%+2px)] -rotate-90">
             <circle cx="28" cy="28" r="26" fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
             <circle cx="28" cy="28" r="26" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray={`${2 * Math.PI * 26}`} strokeDashoffset={`${2 * Math.PI * 26 * (1 - progress)}`} />
           </svg>

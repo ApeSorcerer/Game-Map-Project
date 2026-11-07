@@ -64,7 +64,10 @@ public class PowerupsService {
     public void sendCurrentState(String roomCode, PlayerId playerId) {
         for (Powerup powerup : new Powerup[] { Powerup.UAV, Powerup.SeekAndDestroy }) {
             PowerupStateRepository.Status status = powerupStates.status(roomCode, playerId, powerup);
+            SeekAndDestroyTargetRepository.Target target = powerup == Powerup.SeekAndDestroy && status.active()
+                    ? seekAndDestroyTargets.getTarget(roomCode, playerId) : null;
             notificationPort.powerupState(roomCode, playerId, powerup, status.active(), status.waitingForVisibility(),
+                    target == null ? null : target.playerId(),
                     status.activeSecondsRemaining(), status.cooldownSecondsRemaining());
             if (powerup == Powerup.UAV && status.waitingForVisibility()) {
                 notificationPort.requestLocationRefresh(roomCode, playerId);
@@ -137,7 +140,8 @@ public class PowerupsService {
                         roomCode,
                         player.getId(),
                         Powerup.UAV,
-                        cooldown
+                        cooldown,
+                        null
                 );
             }
 
@@ -169,7 +173,7 @@ public class PowerupsService {
         taskScheduler.schedule(() -> {
             if (powerupStates.end(roomCode, seeker.getId(), Powerup.SeekAndDestroy, startedActivation)) {
                 seekAndDestroyTargets.clearTarget(roomCode, seeker.getId(), startedActivation);
-                notificationPort.powerupEnded(roomCode, seeker.getId(), Powerup.SeekAndDestroy, cooldown);
+                notificationPort.powerupEnded(roomCode, seeker.getId(), Powerup.SeekAndDestroy, cooldown, targetId);
             }
         }, Duration.ofSeconds(duration));
         notificationPort.powerupStarted(roomCode, seeker.getId(), Powerup.SeekAndDestroy, duration, cooldown);

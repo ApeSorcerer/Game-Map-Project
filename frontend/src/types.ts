@@ -81,8 +81,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
 export function isPowerupAllowedForTeam(settings: GameSettings, teamId: number | undefined, powerup: Powerup): boolean {
   if (!settings.allowPowerups || !settings.allowedPowerups[powerup]) return false;
   const teamSettings = settings.teamPowerupSettings ?? {};
-  if (Object.keys(teamSettings).length === 0) return true;
-  return teamId !== undefined && teamSettings[teamId]?.allowedPowerups?.[powerup] === true;
+  const teamConfig = teamId !== undefined && teamId > 0 ? teamSettings[teamId] : undefined;
+  if (!teamConfig) return true;
+  return teamConfig.allowedPowerups?.[powerup] ?? true;
 }
 
 export const PLAYER_LIMIT_MIN = 1;
@@ -111,8 +112,8 @@ export type SocketMessage =
   | { type: 'POWERUP_VISIBILITY_READY' }
   | { type: 'POWERUP_RESULT'; success: boolean; message?: string; powerUpType?: Powerup; durationSeconds?: number; waitingForVisibility?: boolean }
   | { type: 'POWERUP_ACTIVE'; powerUpType: Powerup; durationSeconds: number; cooldownSeconds: number }
-  | { type: 'POWERUP_ENDED'; powerUpType: Powerup; cooldown: number }
-  | { type: 'POWERUP_STATE'; powerUpType: Powerup; active: boolean; waitingForVisibility: boolean; activeSecondsRemaining: number; cooldownSecondsRemaining: number }
+  | { type: 'POWERUP_ENDED'; powerUpType: Powerup; cooldown: number; targetPlayerId?: number }
+  | { type: 'POWERUP_STATE'; powerUpType: Powerup; active: boolean; waitingForVisibility: boolean; activeSecondsRemaining: number; cooldownSecondsRemaining: number; targetPlayerId?: number }
   | { type: 'LOCATION_REFRESH_REQUEST'; requesterId: number };
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
