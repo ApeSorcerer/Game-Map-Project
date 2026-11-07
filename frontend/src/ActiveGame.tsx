@@ -1,6 +1,6 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 
 import { ConnectionStatus } from './components/ConnectionStatus';
@@ -23,7 +23,7 @@ import type { GameSession } from './useGameSession';
 import { drawBoundary } from './lib/boundary';
 import uavIcon from '../assets/uav_black.png';
 
-type Props = Pick<GameSession, 'connection' | 'locations' | 'leave' | 'reconnect' | 'reportPosition' | 'useUav' | 'uavCooldownUntil' | 'uavCooldownStartedAt' | 'uavActiveUntil' | 'uavPending' | 'uavAwaitingVisibility'> & {
+type Props = Pick<GameSession, 'connection' | 'locations' | 'leave' | 'reconnect' | 'reportPosition' | 'useUav' | 'useSeekAndDestroy' | 'uavCooldownUntil' | 'uavCooldownStartedAt' | 'uavActiveUntil' | 'uavPending' | 'uavAwaitingVisibility' | 'seekAndDestroyCooldownUntil' | 'seekAndDestroyCooldownStartedAt' | 'seekAndDestroyActiveUntil' | 'seekAndDestroyPending'> & {
   room: NonNullable<GameSession['room']>;
   me: NonNullable<GameSession['me']>;
   settings: GameSettings;
@@ -106,7 +106,7 @@ function hudPadding(
   return { paddingTopLeft: [margin, top], paddingBottomRight: [margin, bottom] };
 }
 
-function ActiveGame({ room, me, settings, connection, locations, leave, reconnect, reportPosition, useUav, uavCooldownUntil, uavCooldownStartedAt, uavActiveUntil, uavPending, uavAwaitingVisibility }: Props) {
+function ActiveGame({ room, me, settings, connection, locations, leave, reconnect, reportPosition, useUav, useSeekAndDestroy, uavCooldownUntil, uavCooldownStartedAt, uavActiveUntil, uavPending, uavAwaitingVisibility, seekAndDestroyCooldownUntil, seekAndDestroyCooldownStartedAt, seekAndDestroyActiveUntil, seekAndDestroyPending }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const selfLayerRef = useRef<L.LayerGroup | null>(null);
@@ -118,6 +118,16 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
   const boundaryLayerRef = useRef<L.LayerGroup | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [cooldownNow, setCooldownNow] = useState(() => Date.now());
+  const [targetPickerOpen, setTargetPickerOpen] = useState(false);
+
+  useEffect(() => {
+    if (!targetPickerOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setTargetPickerOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [targetPickerOpen]);
 
   const geo = useGeolocation(reportPosition);
   const myCoords = geo.status === 'waiting' ? undefined : geo.coords;
@@ -342,16 +352,28 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
             onLocate={locate}
             onShowEveryone={showEveryone}
           />
-          {isPowerupAllowedForTeam(settings, me.teamId, 'UAV') && (
-            <UavButton
-              onClick={useUav}
-              cooldownUntil={uavCooldownUntil}
-              cooldownStartedAt={uavCooldownStartedAt}
-              activeUntil={uavActiveUntil}
-              pending={uavPending || uavAwaitingVisibility}
-              now={cooldownNow}
-            />
-          )}
+          <div className="pointer-events-auto flex items-center gap-2">
+            {isPowerupAllowedForTeam(settings, me.teamId, 'UAV') && (
+              <UavButton
+                onClick={useUav}
+                cooldownUntil={uavCooldownUntil}
+                cooldownStartedAt={uavCooldownStartedAt}
+                activeUntil={uavActiveUntil}
+                pending={uavPending || uavAwaitingVisibility}
+                now={cooldownNow}
+              />
+            )}
+            {isPowerupAllowedForTeam(settings, me.teamId, 'SeekAndDestroy') && (
+              <SeekAndDestroyButton
+                onClick={() => setTargetPickerOpen(true)}
+                cooldownUntil={seekAndDestroyCooldownUntil}
+                cooldownStartedAt={seekAndDestroyCooldownStartedAt}
+                activeUntil={seekAndDestroyActiveUntil}
+                pending={seekAndDestroyPending}
+                now={cooldownNow}
+              />
+            )}
+          </div>
           <Button
             ref={recenterRef}
             variant="float"
@@ -365,7 +387,67 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
           </Button>
         </div>
       </div>
+      {targetPickerOpen && (
+        <div className="pointer-events-auto fixed inset-0 z-[2000] grid place-items-center bg-ink/55 p-4" onMouseDown={event => { if (event.target === event.currentTarget) setTargetPickerOpen(false); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="seek-target-title" className="flex max-h-[min(82dvh,42rem)] w-full max-w-md flex-col overflow-hidden rounded-card border-2 border-rule bg-raised p-4 shadow-float">
+            <h2 id="seek-target-title" className="text-xl font-extrabold text-ink">Choose a target</h2>
+            <p className="mt-1 text-sm text-ink-3">Select a player to reveal their location for the Seek and Destroy duration.</p>
+            <div className="mt-4 min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <div className="flex flex-col gap-2">
+                {room.players.filter(player => player.id !== me.id).map(player => (
+                  <Button key={player.id} variant="secondary" className="min-h-12 w-full justify-start px-4 text-left" onClick={() => {
+                    useSeekAndDestroy(player.id);
+                    setTargetPickerOpen(false);
+                  }}>
+                    <span className="truncate">{player.name}</span>
+                  </Button>
+                ))}
+                {room.players.length <= 1 && <p className="rounded-control bg-sunken p-4 text-sm text-ink-3">No other players are in the room yet.</p>}
+              </div>
+            </div>
+            <Button variant="ghost" className="mt-3 w-full" onClick={() => setTargetPickerOpen(false)}>Cancel</Button>
+          </section>
+        </div>
+      )}
     </div>
+  );
+}
+
+function SeekAndDestroyButton({ onClick, cooldownUntil, cooldownStartedAt, activeUntil, pending, now }: {
+  onClick: () => void;
+  cooldownUntil: number;
+  cooldownStartedAt: number;
+  activeUntil: number;
+  pending: boolean;
+  now: number;
+}) {
+  const remaining = Math.max(0, cooldownUntil - now);
+  const activeRemaining = Math.max(0, activeUntil - now);
+  const inCooldown = remaining > 0 && activeRemaining === 0;
+  const total = Math.max(1, cooldownUntil - cooldownStartedAt);
+  const progress = Math.min(1, remaining / total);
+  return (
+    <Button
+      variant="float"
+      size="icon-lg"
+      aria-label={pending ? 'Activating Seek and Destroy' : activeRemaining > 0 ? `Seek and Destroy active: ${Math.ceil(activeRemaining / 1000)} seconds remaining` : inCooldown ? `Seek and Destroy cooldown: ${Math.ceil(remaining / 1000)} seconds remaining` : 'Use Seek and Destroy'}
+      title={pending ? 'Activating Seek and Destroy' : activeRemaining > 0 ? `Seek and Destroy active for ${Math.ceil(activeRemaining / 1000)}s` : inCooldown ? `Seek and Destroy ready in ${Math.ceil(remaining / 1000)}s` : 'Seek and Destroy'}
+      onClick={onClick}
+      disabled={pending || activeRemaining > 0 || inCooldown}
+      className="pointer-events-auto relative rounded-full disabled:opacity-100"
+    >
+      {inCooldown && (
+        <>
+          <span aria-hidden="true" className="absolute inset-0 z-10 grid place-items-center rounded-full bg-raised/75 text-[10px] tabular-nums">
+            {Math.ceil(remaining / 1000)}
+          </span>
+          <svg aria-hidden="true" viewBox="0 0 56 56" className="pointer-events-none absolute -inset-px size-[calc(100%+2px)] -rotate-90">
+            <circle cx="28" cy="28" r="26" fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
+            <circle cx="28" cy="28" r="26" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray={`${2 * Math.PI * 26}`} strokeDashoffset={`${2 * Math.PI * 26 * (1 - progress)}`} />
+          </svg>
+        </>
+      )}
+    </Button>
   );
 }
 
@@ -523,7 +605,7 @@ function PlayerSheet({
     panelRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
   }
 
-  function closeOnEscape(event: KeyboardEvent) {
+  function closeOnEscape(event: ReactKeyboardEvent) {
     if (event.key !== 'Escape' || !open) return;
     event.stopPropagation();
     setOpen(false);

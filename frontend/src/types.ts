@@ -33,6 +33,8 @@ export type GameSettings = {
   allowedPowerups: Record<Powerup, boolean>;
   UAV_cooldown_seconds: number;
   UAV_duration_seconds: number;
+  SeekAndDestroy_cooldown_seconds: number;
+  SeekAndDestroy_duration_seconds: number;
   teamPowerupSettings: Record<number, TeamPowerupSettings>;
 };
 
@@ -40,11 +42,13 @@ export type TeamPowerupSettings = {
   allowedPowerups: Record<Powerup, boolean>;
   UAV_cooldown_seconds: number;
   UAV_duration_seconds: number;
+  SeekAndDestroy_cooldown_seconds: number;
+  SeekAndDestroy_duration_seconds: number;
 };
 
-export type Powerup = 'UAV' | 'SeekAndDestroy' | 'StormBomb' | 'Lie';
+export type Powerup = 'UAV' | 'SeekAndDestroy';
 export const POWERUP_LABELS: Record<Powerup, string> = {
-  UAV: 'UAV', SeekAndDestroy: 'Seek and destroy', StormBomb: 'Storm bomb', Lie: 'Decoy location',
+  UAV: 'UAV', SeekAndDestroy: 'Seek and destroy',
 };
 
 export type Room = {
@@ -66,9 +70,11 @@ export const DEFAULT_SETTINGS: GameSettings = {
   teamSize: 0,
   letPlayersJoinMidgame: false,
   allowPowerups: false,
-  allowedPowerups: { UAV: false, SeekAndDestroy: false, StormBomb: false, Lie: false },
+  allowedPowerups: { UAV: false, SeekAndDestroy: false },
   UAV_cooldown_seconds: 300,
   UAV_duration_seconds: 30,
+  SeekAndDestroy_cooldown_seconds: 300,
+  SeekAndDestroy_duration_seconds: 30,
   teamPowerupSettings: {},
 };
 
@@ -101,7 +107,7 @@ export type SocketMessage =
   | { type: 'PLAYER_LEFT'; playerId: number }
   | { type: 'CREATE_TEAM'; data: { name: string } }
   | { type: 'JOIN_TEAM'; data: { teamId: number; playerId: number } }
-  | { type: 'USE_POWERUP'; data: { powerupType: Powerup } }
+  | { type: 'USE_POWERUP'; data: { powerupType: Powerup; targetPlayerId?: number } }
   | { type: 'POWERUP_VISIBILITY_READY' }
   | { type: 'POWERUP_RESULT'; success: boolean; message?: string; powerUpType?: Powerup; durationSeconds?: number; waitingForVisibility?: boolean }
   | { type: 'POWERUP_ACTIVE'; powerUpType: Powerup; durationSeconds: number; cooldownSeconds: number }

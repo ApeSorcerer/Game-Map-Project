@@ -162,16 +162,20 @@ export default function LobbyScreen(props: Props) {
                 <Setting term="Team size">{settings.teamSize > 0 ? `${settings.teamSize} players per team` : 'No team size limit'}</Setting>
                 <Setting term="Midgame joining">{settings.letPlayersJoinMidgame ? 'Allowed' : 'Closed'}</Setting>
                 <Setting term="Powerups">{settings.allowPowerups ? 'Enabled' : 'Disabled'}</Setting>
-                {settings.allowPowerups && <Setting term="Powerups enabled for team setup">{Object.entries(settings.allowedPowerups).filter(([, enabled]) => enabled).map(([powerup]) => POWERUP_LABELS[powerup as Powerup]).join(', ') || 'None'}</Setting>}
+                {settings.allowPowerups && <Setting term="Powerups enabled for team setup">{(Object.keys(POWERUP_LABELS) as Powerup[]).filter(powerup => settings.allowedPowerups[powerup]).map(powerup => POWERUP_LABELS[powerup]).join(', ') || 'None'}</Setting>}
                 {settings.allowPowerups && settings.allowedPowerups.UAV && <Setting term="Default UAV duration / cooldown">{settings.UAV_duration_seconds}s / {settings.UAV_cooldown_seconds}s</Setting>}
+                {settings.allowPowerups && settings.allowedPowerups.SeekAndDestroy && <Setting term="Default Seek and Destroy duration / cooldown">{settings.SeekAndDestroy_duration_seconds}s / {settings.SeekAndDestroy_cooldown_seconds}s</Setting>}
                 {Object.values(room.teams ?? {}).sort((a, b) => a.id - b.id).map(team => {
                   const teamSettings = settings.teamPowerupSettings?.[team.id];
                   const allowed = teamSettings?.allowedPowerups ?? settings.allowedPowerups;
-                  const enabled = (Object.entries(allowed).filter(([, value]) => value).map(([powerup]) => POWERUP_LABELS[powerup as Powerup]));
+                  const enabled = (Object.keys(POWERUP_LABELS) as Powerup[]).filter(powerup => allowed[powerup]).map(powerup => POWERUP_LABELS[powerup]);
                   const uavTiming = allowed.UAV
                     ? ` · UAV ${teamSettings?.UAV_duration_seconds ?? settings.UAV_duration_seconds}s / ${teamSettings?.UAV_cooldown_seconds ?? settings.UAV_cooldown_seconds}s`
                     : '';
-                  return <Setting key={team.id} term={`${team.name} powerups`}>{`${enabled.join(', ') || 'None'}${uavTiming}`}</Setting>;
+                  const seekTiming = allowed.SeekAndDestroy
+                    ? ` · Seek and Destroy ${teamSettings?.SeekAndDestroy_duration_seconds ?? settings.SeekAndDestroy_duration_seconds}s / ${teamSettings?.SeekAndDestroy_cooldown_seconds ?? settings.SeekAndDestroy_cooldown_seconds}s`
+                    : '';
+                  return <Setting key={team.id} term={`${team.name} powerups`}>{`${enabled.join(', ') || 'None'}${uavTiming}${seekTiming}`}</Setting>;
                 })}
               </dl>
             </section>
@@ -321,9 +325,14 @@ function normalizeTeamPowerupSettings(
   return Object.fromEntries(teams.map(team => {
     const saved = configured[team.id];
     return [team.id, {
-      allowedPowerups: { ...defaults.allowedPowerups, ...saved?.allowedPowerups },
+      allowedPowerups: {
+        UAV: saved?.allowedPowerups?.UAV ?? defaults.allowedPowerups.UAV,
+        SeekAndDestroy: saved?.allowedPowerups?.SeekAndDestroy ?? defaults.allowedPowerups.SeekAndDestroy,
+      },
       UAV_cooldown_seconds: saved?.UAV_cooldown_seconds ?? defaults.UAV_cooldown_seconds,
       UAV_duration_seconds: saved?.UAV_duration_seconds ?? defaults.UAV_duration_seconds,
+      SeekAndDestroy_cooldown_seconds: saved?.SeekAndDestroy_cooldown_seconds ?? defaults.SeekAndDestroy_cooldown_seconds,
+      SeekAndDestroy_duration_seconds: saved?.SeekAndDestroy_duration_seconds ?? defaults.SeekAndDestroy_duration_seconds,
     }];
   }));
 }
@@ -350,20 +359,32 @@ function SettingsForm({ initial, teams, saved, busy, error, onSave, onChangedCha
   const [teamSize, setTeamSize] = useState(String(initial.teamSize));
   const [letPlayersJoinMidgame, setLetPlayersJoinMidgame] = useState(initial.letPlayersJoinMidgame);
   const [allowPowerups, setAllowPowerups] = useState(initial.allowPowerups);
-  const [allowedPowerups, setAllowedPowerups] = useState(initial.allowedPowerups);
+  const [allowedPowerups, setAllowedPowerups] = useState({
+    UAV: initial.allowedPowerups.UAV,
+    SeekAndDestroy: initial.allowedPowerups.SeekAndDestroy,
+  });
   const [uavCooldown, setUavCooldown] = useState(String(initial.UAV_cooldown_seconds));
   const [uavDuration, setUavDuration] = useState(String(initial.UAV_duration_seconds));
+  const [seekAndDestroyCooldown, setSeekAndDestroyCooldown] = useState(String(initial.SeekAndDestroy_cooldown_seconds));
+  const [seekAndDestroyDuration, setSeekAndDestroyDuration] = useState(String(initial.SeekAndDestroy_duration_seconds));
   const [teamPowerupSettings, setTeamPowerupSettings] = useState(initial.teamPowerupSettings ?? {});
   const [teamPowerupsOpen, setTeamPowerupsOpen] = useState(false);
   const currentTeamDefaults: TeamPowerupSettings = {
     allowedPowerups,
     UAV_cooldown_seconds: Number(uavCooldown),
     UAV_duration_seconds: Number(uavDuration),
+    SeekAndDestroy_cooldown_seconds: Number(seekAndDestroyCooldown),
+    SeekAndDestroy_duration_seconds: Number(seekAndDestroyDuration),
   };
   const initialTeamDefaults: TeamPowerupSettings = {
-    allowedPowerups: initial.allowedPowerups,
+    allowedPowerups: {
+      UAV: initial.allowedPowerups.UAV,
+      SeekAndDestroy: initial.allowedPowerups.SeekAndDestroy,
+    },
     UAV_cooldown_seconds: initial.UAV_cooldown_seconds,
     UAV_duration_seconds: initial.UAV_duration_seconds,
+    SeekAndDestroy_cooldown_seconds: initial.SeekAndDestroy_cooldown_seconds,
+    SeekAndDestroy_duration_seconds: initial.SeekAndDestroy_duration_seconds,
   };
   const currentTeamConfigs = normalizeTeamPowerupSettings(teams, teamPowerupSettings, currentTeamDefaults);
   const initialTeamConfigs = normalizeTeamPowerupSettings(teams, initial.teamPowerupSettings ?? {}, initialTeamDefaults);
@@ -378,6 +399,8 @@ function SettingsForm({ initial, teams, saved, busy, error, onSave, onChangedCha
     || Object.keys(allowedPowerups).some(key => allowedPowerups[key as Powerup] !== initial.allowedPowerups[key as Powerup])
     || Number(uavCooldown) !== initial.UAV_cooldown_seconds
     || Number(uavDuration) !== initial.UAV_duration_seconds
+    || Number(seekAndDestroyCooldown) !== initial.SeekAndDestroy_cooldown_seconds
+    || Number(seekAndDestroyDuration) !== initial.SeekAndDestroy_duration_seconds
     || JSON.stringify(currentTeamConfigs) !== JSON.stringify(initialTeamConfigs)
   // unsaved defaults can be saved too, but they don't hold up starting the game
   const dirty = !saved || changed;
@@ -408,6 +431,8 @@ function SettingsForm({ initial, teams, saved, busy, error, onSave, onChangedCha
             allowedPowerups,
             UAV_cooldown_seconds: Number(uavCooldown),
             UAV_duration_seconds: Number(uavDuration),
+            SeekAndDestroy_cooldown_seconds: Number(seekAndDestroyCooldown),
+            SeekAndDestroy_duration_seconds: Number(seekAndDestroyDuration),
             teamPowerupSettings: currentTeamConfigs,
           });
         }}
@@ -473,6 +498,10 @@ function SettingsForm({ initial, teams, saved, busy, error, onSave, onChangedCha
           <NumberStepper label="UAV duration" hint="How long the UAV stays active, in seconds." min={1} max={3600} step={5} value={uavDuration} onChange={setUavDuration} disabled={busy} required />
           <NumberStepper label="UAV cooldown" hint="Seconds before the UAV can be used again." min={0} max={86400} step={30} value={uavCooldown} onChange={setUavCooldown} disabled={busy} required />
         </>}
+        {allowPowerups && allowedPowerups.SeekAndDestroy && <>
+          <NumberStepper label="Seek and Destroy duration" hint="How long the selected target remains visible, in seconds." min={1} max={3600} step={5} value={seekAndDestroyDuration} onChange={setSeekAndDestroyDuration} disabled={busy} required />
+          <NumberStepper label="Seek and Destroy cooldown" hint="Seconds before Seek and Destroy can be used again." min={0} max={86400} step={30} value={seekAndDestroyCooldown} onChange={setSeekAndDestroyCooldown} disabled={busy} required />
+        </>}
         {allowPowerups && teams.length > 0 && <Collapsible open={teamPowerupsOpen} onOpenChange={setTeamPowerupsOpen} className="rounded-control border border-rule p-3">
           <CollapsibleTrigger asChild>
             <Button variant="ghost" className="w-full justify-between px-1 text-left">
@@ -505,6 +534,12 @@ function SettingsForm({ initial, teams, saved, busy, error, onSave, onChangedCha
                   onChange={value => updateConfig(previous => ({ ...previous, UAV_duration_seconds: Number(value) }))} required />
                 <NumberStepper label={`${team.name} UAV cooldown`} hint="Cooldown for this team, in seconds." min={0} max={86400} step={30} value={String(config.UAV_cooldown_seconds)} disabled={busy}
                   onChange={value => updateConfig(previous => ({ ...previous, UAV_cooldown_seconds: Number(value) }))} required />
+              </div>}
+              {config.allowedPowerups.SeekAndDestroy && <div className="ml-6 flex flex-col gap-3">
+                <NumberStepper label={`${team.name} Seek and Destroy duration`} hint="Active time for this team's selected target, in seconds." min={1} max={3600} step={5} value={String(config.SeekAndDestroy_duration_seconds)} disabled={busy}
+                  onChange={value => updateConfig(previous => ({ ...previous, SeekAndDestroy_duration_seconds: Number(value) }))} required />
+                <NumberStepper label={`${team.name} Seek and Destroy cooldown`} hint="Cooldown for this team, in seconds." min={0} max={86400} step={30} value={String(config.SeekAndDestroy_cooldown_seconds)} disabled={busy}
+                  onChange={value => updateConfig(previous => ({ ...previous, SeekAndDestroy_cooldown_seconds: Number(value) }))} required />
               </div>}
                 </div>;
               })}

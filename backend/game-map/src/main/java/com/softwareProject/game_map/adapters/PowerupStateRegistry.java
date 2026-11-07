@@ -2,18 +2,17 @@ package com.softwareProject.game_map.adapters;
 
 import com.softwareProject.game_map.application.ports.PowerupStateRepository;
 import com.softwareProject.game_map.domain.model.PlayerId;
+import com.softwareProject.game_map.domain.model.Powerup;
 import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.time.Duration;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
-// In-memory UAV activation and cooldown state, keyed by room and player.
-// not sure how to change when we add more power ups. one of these registries for each one or one power up registry for
-// all of them? Worth thinking about for optimization
+// In-memory powerup activation and cooldown state, keyed by room, player, and powerup.
 @Service
-public class UavStateRegistry implements PowerupStateRepository {
-    public record Key(String roomCode, long playerId) {}
+public class PowerupStateRegistry implements PowerupStateRepository {
+    public record Key(String roomCode, long playerId, Powerup powerup) {}
 
     private static final class State {
         Instant expiresAt;
@@ -26,8 +25,9 @@ public class UavStateRegistry implements PowerupStateRepository {
     private final ConcurrentHashMap<Key, State> states = new ConcurrentHashMap<>();
     private final AtomicLong sequence = new AtomicLong();
 
-    public synchronized long activate(String roomCode, PlayerId playerId, int duration, int cooldown) {
-        Key key = new Key(roomCode, playerId.value());
+    @Override
+    public synchronized long activate(String roomCode, PlayerId playerId, Powerup powerup, int duration, int cooldown) {
+        Key key = new Key(roomCode, playerId.value(), powerup);
         State state = states.computeIfAbsent(key, ignored -> new State());
         Instant now = Instant.now();
         if (state.activation != 0 && state.expiresAt == null && state.cooldownExpiresAt == null) return -1;
@@ -41,16 +41,18 @@ public class UavStateRegistry implements PowerupStateRepository {
         state.cooldownSeconds = cooldown;
         return activation;
     }
+
     @Override
-    public synchronized boolean isActive(String roomCode, PlayerId playerId) {
-        State state = states.get(new Key(roomCode, playerId.value()));
+    public synchronized boolean isActive(String roomCode, PlayerId playerId, Powerup powerup) {
+        State state = states.get(new Key(roomCode, playerId.value(), powerup));
         if (state == null) return false;
         return (state.expiresAt == null && state.cooldownExpiresAt == null)
                 || (state.expiresAt != null && Instant.now().isBefore(state.expiresAt));
     }
+
     @Override
-    public synchronized Status status(String roomCode, PlayerId playerId) {
-        State state = states.get(new Key(roomCode, playerId.value()));
+    public synchronized Status status(String roomCode, PlayerId playerId, Powerup powerup) {
+        State state = states.get(new Key(roomCode, playerId.value(), powerup));
         if (state == null) return new Status(false, false, 0, 0);
         Instant now = Instant.now();
         boolean waiting = state.expiresAt == null && state.cooldownExpiresAt == null;
@@ -59,27 +61,35 @@ public class UavStateRegistry implements PowerupStateRepository {
         long cooldownSeconds = state.cooldownExpiresAt == null ? 0 : remainingSeconds(now, state.cooldownExpiresAt);
         return new Status(active, waiting, activeSeconds, cooldownSeconds);
     }
+
     @Override
-    public synchronized long startDuration(String roomCode, PlayerId playerId) {
-        State state = states.get(new Key(roomCode, playerId.value()));
+    public synchronized long startDuration(String roomCode, PlayerId playerId, Powerup powerup) {
+        State state = states.get(new Key(roomCode, playerId.value(), powerup));
         if (state == null || state.expiresAt != null || state.cooldownExpiresAt != null) return -1;
         Instant now = Instant.now();
         state.expiresAt = now.plusSeconds(state.durationSeconds);
         state.cooldownExpiresAt = state.expiresAt.plusSeconds(state.cooldownSeconds);
         return state.activation;
     }
+
     private static long remainingSeconds(Instant now, Instant until) {
         return Math.max(0, (long) Math.ceil(Duration.between(now, until).toMillis() / 1000.0));
     }
-    public synchronized boolean end(String roomCode, PlayerId playerId, long activation) {
-        State state = states.get(new Key(roomCode, playerId.value()));
+
+    @Override
+    public synchronized boolean end(String roomCode, PlayerId playerId, Powerup powerup, long activation) {
+        State state = states.get(new Key(roomCode, playerId.value(), powerup));
         if (state == null || state.activation != activation || state.expiresAt == null) return false;
         state.expiresAt = null;
         return true;
     }
+
+    @Override
     public void removePlayer(String roomCode, PlayerId playerId) {
-        states.remove(new Key(roomCode, playerId.value()));
+        states.keySet().removeIf(k -> k.roomCode().equals(roomCode) && k.playerId() == playerId.value());
     }
+
+    @Override
     public void removeRoom(String roomCode) {
         states.keySet().removeIf(k -> k.roomCode().equals(roomCode));
     }

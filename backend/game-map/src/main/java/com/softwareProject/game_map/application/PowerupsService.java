@@ -2,6 +2,7 @@ package com.softwareProject.game_map.application;
 
 import com.softwareProject.game_map.application.commands.UsePowerupCommand;
 import com.softwareProject.game_map.application.ports.PowerupStateRepository;
+import com.softwareProject.game_map.application.ports.SeekAndDestroyTargetRepository;
 import com.softwareProject.game_map.application.ports.PowerupNotificationPort;
 import com.softwareProject.game_map.application.ports.TaskScheduler;
 import com.softwareProject.game_map.domain.model.Player;
@@ -17,18 +18,21 @@ import java.time.Duration;
 public class PowerupsService {
 
     private final RoomManager roomManager;
-    private final PowerupStateRepository uavStates;
+    private final PowerupStateRepository powerupStates;
+    private final SeekAndDestroyTargetRepository seekAndDestroyTargets;
     private final PowerupNotificationPort notificationPort;
     private final TaskScheduler taskScheduler;
 
     public PowerupsService(
             RoomManager roomManager,
-            PowerupStateRepository uavStates,
+            PowerupStateRepository powerupStates,
+            SeekAndDestroyTargetRepository seekAndDestroyTargets,
             PowerupNotificationPort notificationPort,
             TaskScheduler taskScheduler
     ) {
         this.roomManager = roomManager;
-        this.uavStates = uavStates;
+        this.powerupStates = powerupStates;
+        this.seekAndDestroyTargets = seekAndDestroyTargets;
         this.notificationPort = notificationPort;
         this.taskScheduler = taskScheduler;
     }
@@ -52,18 +56,24 @@ public class PowerupsService {
 
         switch (powerup) {
             case UAV -> activateUavForPlayer(player, roomCode, room);
+            case SeekAndDestroy -> activateSeekAndDestroy(command, player, room);
+            default -> throw new IllegalArgumentException("This powerup is not implemented yet");
         }
     }
 
     public void sendCurrentState(String roomCode, PlayerId playerId) {
-        PowerupStateRepository.Status status = uavStates.status(roomCode, playerId);
-        notificationPort.powerupState(roomCode, playerId, status.active(), status.waitingForVisibility(),
-                status.activeSecondsRemaining(), status.cooldownSecondsRemaining());
-        if (status.waitingForVisibility()) notificationPort.requestLocationRefresh(roomCode, playerId);
+        for (Powerup powerup : new Powerup[] { Powerup.UAV, Powerup.SeekAndDestroy }) {
+            PowerupStateRepository.Status status = powerupStates.status(roomCode, playerId, powerup);
+            notificationPort.powerupState(roomCode, playerId, powerup, status.active(), status.waitingForVisibility(),
+                    status.activeSecondsRemaining(), status.cooldownSecondsRemaining());
+            if (powerup == Powerup.UAV && status.waitingForVisibility()) {
+                notificationPort.requestLocationRefresh(roomCode, playerId);
+            }
+        }
     }
 
     public void visibilityReady(String roomCode, PlayerId playerId) {
-        PowerupStateRepository.Status status = uavStates.status(roomCode, playerId);
+        PowerupStateRepository.Status status = powerupStates.status(roomCode, playerId, Powerup.UAV);
         if (!status.waitingForVisibility()) return;
         Room room = roomManager.getRoom(roomCode);
         if (room == null) return;
@@ -80,9 +90,10 @@ public class PowerupsService {
         int duration = room.getSettings().getUavDurationForTeam(player.getTeamId());
         int cooldown = room.getSettings().getUavCooldownForTeam(player.getTeamId());
 
-        long activationId = uavStates.activate(
+        long activationId = powerupStates.activate(
                 roomCode,
                 player.getId(),
+                Powerup.UAV,
                 duration,
                 cooldown
         );
@@ -105,18 +116,19 @@ public class PowerupsService {
     private void beginUavDuration(Player player, String roomCode, Room room) {
         int duration = room.getSettings().getUavDurationForTeam(player.getTeamId());
         int cooldown = room.getSettings().getUavCooldownForTeam(player.getTeamId());
-        PowerupStateRepository.Status status = uavStates.status(roomCode, player.getId());
+        PowerupStateRepository.Status status = powerupStates.status(roomCode, player.getId(), Powerup.UAV);
         if (!status.waitingForVisibility()) return;
         // A matching pending activation is transitioned exactly once by startDuration.
-        long activationId = uavStates.startDuration(roomCode, player.getId());
+        long activationId = powerupStates.startDuration(roomCode, player.getId(), Powerup.UAV);
         if (activationId < 0) return;
 
         // Schedule the effect to end only after a fresh location has reached the requester.
         taskScheduler.schedule(() -> {
 
-            boolean ended = uavStates.end(
+            boolean ended = powerupStates.end(
                     roomCode,
                     player.getId(),
+                    Powerup.UAV,
                     activationId
             );
 
@@ -131,6 +143,36 @@ public class PowerupsService {
 
         }, Duration.ofSeconds(duration));
 
-        notificationPort.powerupStarted(roomCode, player.getId(), duration, cooldown);
+        notificationPort.powerupStarted(roomCode, player.getId(), Powerup.UAV, duration, cooldown);
+    }
+
+    private void activateSeekAndDestroy(UsePowerupCommand command, Player seeker, Room room) {
+        PlayerId targetId = command.targetPlayerId();
+        Player target = targetId == null ? null : room.getPlayer(targetId);
+        if (target == null || target.getId().equals(seeker.getId())) {
+            throw new IllegalArgumentException("Choose another player as the Seek and Destroy target");
+        }
+
+        int duration = room.getSettings().getSeekAndDestroyDurationForTeam(seeker.getTeamId());
+        int cooldown = room.getSettings().getSeekAndDestroyCooldownForTeam(seeker.getTeamId());
+        String roomCode = command.roomCode();
+        long activationId = powerupStates.activate(roomCode, seeker.getId(), Powerup.SeekAndDestroy, duration, cooldown);
+        if (activationId == -1) throw new IllegalStateException("Seek and Destroy is on cooldown or already active");
+
+        seekAndDestroyTargets.setTarget(roomCode, seeker.getId(), targetId, activationId);
+        long startedActivation = powerupStates.startDuration(roomCode, seeker.getId(), Powerup.SeekAndDestroy);
+        if (startedActivation < 0) {
+            seekAndDestroyTargets.clearTarget(roomCode, seeker.getId(), activationId);
+            throw new IllegalStateException("Could not start Seek and Destroy");
+        }
+
+        taskScheduler.schedule(() -> {
+            if (powerupStates.end(roomCode, seeker.getId(), Powerup.SeekAndDestroy, startedActivation)) {
+                seekAndDestroyTargets.clearTarget(roomCode, seeker.getId(), startedActivation);
+                notificationPort.powerupEnded(roomCode, seeker.getId(), Powerup.SeekAndDestroy, cooldown);
+            }
+        }, Duration.ofSeconds(duration));
+        notificationPort.powerupStarted(roomCode, seeker.getId(), Powerup.SeekAndDestroy, duration, cooldown);
+        notificationPort.requestLocationRefresh(roomCode, seeker.getId());
     }
 }

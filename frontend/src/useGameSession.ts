@@ -69,6 +69,10 @@ export function useGameSession() {
   const [uavActiveUntil, setUavActiveUntil] = useState(0);
   const [uavAwaitingVisibility, setUavAwaitingVisibility] = useState(false);
   const [uavPending, setUavPending] = useState(false);
+  const [seekAndDestroyCooldownUntil, setSeekAndDestroyCooldownUntil] = useState(0);
+  const [seekAndDestroyCooldownStartedAt, setSeekAndDestroyCooldownStartedAt] = useState(0);
+  const [seekAndDestroyActiveUntil, setSeekAndDestroyActiveUntil] = useState(0);
+  const [seekAndDestroyPending, setSeekAndDestroyPending] = useState(false);
 
   const socketRef = useRef<WebSocket | null>(null);
   // last fix from this device and when we last shared it
@@ -193,17 +197,29 @@ export function useGameSession() {
         setUavPending(acknowledged);
         return;
       }
+      if (message.type === 'POWERUP_STATE' && message.powerUpType === 'SeekAndDestroy') {
+        const now = Date.now();
+        const activeSeconds = Math.max(0, message.activeSecondsRemaining);
+        setSeekAndDestroyActiveUntil(activeSeconds > 0 ? now + activeSeconds * 1000 : 0);
+        setSeekAndDestroyCooldownStartedAt(activeSeconds > 0 ? now + activeSeconds * 1000 : now);
+        setSeekAndDestroyCooldownUntil(now + Math.max(0, message.cooldownSecondsRemaining) * 1000);
+        setSeekAndDestroyPending(false);
+        return;
+      }
       if (message.type === 'POWERUP_RESULT') {
-        setUavPending(false);
-        if (message.success && message.powerUpType === 'UAV') {
-          const waitingForVisibility = message.waitingForVisibility === true;
-          const acknowledged = waitingForVisibility && acknowledgeEmptyRoomUav();
-          setUavAwaitingVisibility(waitingForVisibility && !acknowledged);
-        } else {
-          setUavAwaitingVisibility(false);
-          setUavActiveUntil(0);
-          setUavCooldownStartedAt(0);
-          setUavCooldownUntil(0);
+        if (!message.powerUpType || message.powerUpType === 'UAV') setUavPending(false);
+        if (message.powerUpType === 'SeekAndDestroy') setSeekAndDestroyPending(false);
+        if (message.powerUpType === 'UAV') {
+          if (message.success) {
+            const waitingForVisibility = message.waitingForVisibility === true;
+            const acknowledged = waitingForVisibility && acknowledgeEmptyRoomUav();
+            setUavAwaitingVisibility(waitingForVisibility && !acknowledged);
+          } else {
+            setUavAwaitingVisibility(false);
+            setUavActiveUntil(0);
+            setUavCooldownStartedAt(0);
+            setUavCooldownUntil(0);
+          }
         }
       }
       if (message.type === 'POWERUP_ACTIVE' && message.powerUpType === 'UAV') {
@@ -213,6 +229,13 @@ export function useGameSession() {
         setUavActiveUntil(now + Math.max(0, message.durationSeconds) * 1000);
         setUavCooldownStartedAt(now + Math.max(0, message.durationSeconds) * 1000);
         setUavCooldownUntil(now + (Math.max(0, message.durationSeconds) + Math.max(0, message.cooldownSeconds)) * 1000);
+      }
+      if (message.type === 'POWERUP_ACTIVE' && message.powerUpType === 'SeekAndDestroy') {
+        const now = Date.now();
+        setSeekAndDestroyPending(false);
+        setSeekAndDestroyActiveUntil(now + Math.max(0, message.durationSeconds) * 1000);
+        setSeekAndDestroyCooldownStartedAt(now + Math.max(0, message.durationSeconds) * 1000);
+        setSeekAndDestroyCooldownUntil(now + (Math.max(0, message.durationSeconds) + Math.max(0, message.cooldownSeconds)) * 1000);
       }
       if (message.type === 'POWERUP_ENDED' && message.powerUpType === 'UAV') {
         const now = Date.now();
@@ -234,6 +257,12 @@ export function useGameSession() {
             ));
           }
         }
+      }
+      if (message.type === 'POWERUP_ENDED' && message.powerUpType === 'SeekAndDestroy') {
+        const now = Date.now();
+        setSeekAndDestroyActiveUntil(0);
+        setSeekAndDestroyCooldownStartedAt(now);
+        setSeekAndDestroyCooldownUntil(now + Math.max(0, message.cooldown) * 1000);
       }
       return;
     }
@@ -481,6 +510,18 @@ export function useGameSession() {
     showError(null);
   };
 
+  const useSeekAndDestroy = (targetPlayerId: number) => {
+    if (!room || !me || !room.players.some(player => player.id === targetPlayerId && player.id !== me.id)
+      || !isPowerupAllowedForTeam(roomSettings(room), me.teamId, 'SeekAndDestroy')
+      || seekAndDestroyPending || Date.now() < seekAndDestroyActiveUntil || Date.now() < seekAndDestroyCooldownUntil) return;
+    if (!send({ type: 'USE_POWERUP', data: { powerupType: 'SeekAndDestroy', targetPlayerId } })) {
+      showError('Not connected to the game server. Reconnect and try again.');
+      return;
+    }
+    setSeekAndDestroyPending(true);
+    showError(null);
+  };
+
   return {
     view,
     room,
@@ -508,6 +549,11 @@ export function useGameSession() {
     reconnect,
     reportPosition,
     useUav,
+    useSeekAndDestroy,
+    seekAndDestroyCooldownUntil,
+    seekAndDestroyCooldownStartedAt,
+    seekAndDestroyActiveUntil,
+    seekAndDestroyPending,
     uavCooldownUntil,
     uavPending,
     uavAwaitingVisibility,

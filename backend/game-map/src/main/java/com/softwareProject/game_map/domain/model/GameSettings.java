@@ -1,5 +1,6 @@
 package com.softwareProject.game_map.domain.model;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -33,6 +34,8 @@ public class GameSettings {
 
     int UAV_cooldown_seconds = 300; //5 min
     private int UAV_duration_seconds = 30;
+    private int SeekAndDestroy_cooldown_seconds = 300;
+    private int SeekAndDestroy_duration_seconds = 30;
     private Map<Long, TeamPowerupSettings> teamPowerupSettings = new HashMap<>();
 
     public GameSettings(){}
@@ -52,6 +55,8 @@ public class GameSettings {
         this.powerupsAllowed = new HashMap<>(other.powerupsAllowed);
         this.UAV_cooldown_seconds = other.UAV_cooldown_seconds;
         this.UAV_duration_seconds = other.UAV_duration_seconds;
+        this.SeekAndDestroy_cooldown_seconds = other.SeekAndDestroy_cooldown_seconds;
+        this.SeekAndDestroy_duration_seconds = other.SeekAndDestroy_duration_seconds;
         this.teamPowerupSettings = new HashMap<>();
         other.teamPowerupSettings.forEach((teamId, config) ->
                 this.teamPowerupSettings.put(teamId, new TeamPowerupSettings(config)));
@@ -148,6 +153,14 @@ public class GameSettings {
         TeamPowerupSettings config = teamId == null ? null : teamPowerupSettings.get(teamId.value());
         return config == null ? UAV_cooldown_seconds : config.getUAV_cooldown_seconds();
     }
+    public int getSeekAndDestroyDurationForTeam(TeamId teamId) {
+        TeamPowerupSettings config = teamId == null ? null : teamPowerupSettings.get(teamId.value());
+        return config == null ? SeekAndDestroy_duration_seconds : config.getSeekAndDestroy_duration_seconds();
+    }
+    public int getSeekAndDestroyCooldownForTeam(TeamId teamId) {
+        TeamPowerupSettings config = teamId == null ? null : teamPowerupSettings.get(teamId.value());
+        return config == null ? SeekAndDestroy_cooldown_seconds : config.getSeekAndDestroy_cooldown_seconds();
+    }
     public void validate(){
         String boundaryError = BoundaryValidator.validate(boundary);
         if (boundaryError != null) throw new IllegalArgumentException(boundaryError);
@@ -164,6 +177,9 @@ public class GameSettings {
             throw new IllegalArgumentException(
                     "UAV settings must use a positive duration and a non-negative cooldown"
             );
+        }
+        if (SeekAndDestroy_cooldown_seconds < 0 || SeekAndDestroy_duration_seconds < 1) {
+            throw new IllegalArgumentException("Seek and Destroy settings must use a positive duration and a non-negative cooldown");
         }
         teamPowerupSettings.values().forEach(TeamPowerupSettings::validate);
         if (locationVisibility == LocationVisibility.VICINITY && (locationAccuracy.meters() < MIN_LOCATION_ACCURACY
@@ -185,4 +201,12 @@ public class GameSettings {
         return UAV_duration_seconds;
     }
     public void setUAV_duration_seconds(int seconds) { this.UAV_duration_seconds = seconds; }
+    @JsonProperty("SeekAndDestroy_cooldown_seconds")
+    public int getSeekAndDestroy_cooldown_seconds() { return SeekAndDestroy_cooldown_seconds; }
+    @JsonProperty("SeekAndDestroy_cooldown_seconds")
+    public void setSeekAndDestroy_cooldown_seconds(int seconds) { this.SeekAndDestroy_cooldown_seconds = seconds; }
+    @JsonProperty("SeekAndDestroy_duration_seconds")
+    public int getSeekAndDestroy_duration_seconds() { return SeekAndDestroy_duration_seconds; }
+    @JsonProperty("SeekAndDestroy_duration_seconds")
+    public void setSeekAndDestroy_duration_seconds(int seconds) { this.SeekAndDestroy_duration_seconds = seconds; }
 }

@@ -19,10 +19,10 @@ public interface PowerupNotificationPort {
             int cooldownSeconds
     );
 
-    void powerupState(String roomCode, PlayerId playerId, boolean active, boolean waitingForVisibility,
+    void powerupState(String roomCode, PlayerId playerId, Powerup powerup, boolean active, boolean waitingForVisibility,
                       long activeSecondsRemaining, long cooldownSecondsRemaining);
 
     void requestLocationRefresh(String roomCode, PlayerId requesterId);
 
-    void powerupStarted(String roomCode, PlayerId playerId, int durationSeconds, int cooldownSeconds);
+    void powerupStarted(String roomCode, PlayerId playerId, Powerup powerup, int durationSeconds, int cooldownSeconds);
 }

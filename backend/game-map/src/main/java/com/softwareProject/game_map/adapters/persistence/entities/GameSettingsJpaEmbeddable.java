@@ -22,6 +22,8 @@ public class GameSettingsJpaEmbeddable {
     private String teamPowerupSettingsJson;
     private int uavCooldownSeconds;
     private int uavDurationSeconds;
+    private Integer seekAndDestroyCooldownSeconds = 300;
+    private Integer seekAndDestroyDurationSeconds = 30;
 
     @ElementCollection
     @CollectionTable(name = "room_allowed_powerups", joinColumns = @JoinColumn(name = "room_id"))
@@ -53,6 +55,10 @@ public class GameSettingsJpaEmbeddable {
     public void setUavCooldownSeconds(int v) { uavCooldownSeconds = v; }
     public int getUavDurationSeconds() { return uavDurationSeconds; }
     public void setUavDurationSeconds(int v) { uavDurationSeconds = v; }
+    public Integer getSeekAndDestroyCooldownSeconds() { return seekAndDestroyCooldownSeconds; }
+    public void setSeekAndDestroyCooldownSeconds(int v) { seekAndDestroyCooldownSeconds = v; }
+    public Integer getSeekAndDestroyDurationSeconds() { return seekAndDestroyDurationSeconds; }
+    public void setSeekAndDestroyDurationSeconds(int v) { seekAndDestroyDurationSeconds = v; }
     public Map<Powerup, Boolean> getPowerupsAllowed() { return powerupsAllowed; }
     public void setPowerupsAllowed(Map<Powerup, Boolean> v) { powerupsAllowed = v == null ? new HashMap<>() : new HashMap<>(v); }
 }

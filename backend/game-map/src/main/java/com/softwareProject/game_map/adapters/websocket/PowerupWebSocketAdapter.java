@@ -63,11 +63,11 @@ public class PowerupWebSocketAdapter implements PowerupNotificationPort {
     }
 
     @Override
-    public void powerupState(String roomCode, PlayerId playerId, boolean active, boolean waitingForVisibility,
+    public void powerupState(String roomCode, PlayerId playerId, Powerup powerup, boolean active, boolean waitingForVisibility,
                              long activeSecondsRemaining, long cooldownSecondsRemaining) {
         Map<String, Object> response = new HashMap<>();
         response.put("type", "POWERUP_STATE");
-        response.put("powerUpType", Powerup.UAV.name());
+        response.put("powerUpType", powerup.name());
         response.put("active", active);
         response.put("waitingForVisibility", waitingForVisibility);
         response.put("activeSecondsRemaining", activeSecondsRemaining);
@@ -89,10 +89,10 @@ public class PowerupWebSocketAdapter implements PowerupNotificationPort {
     }
 
     @Override
-    public void powerupStarted(String roomCode, PlayerId playerId, int durationSeconds, int cooldownSeconds) {
+    public void powerupStarted(String roomCode, PlayerId playerId, Powerup powerup, int durationSeconds, int cooldownSeconds) {
         Map<String, Object> response = new HashMap<>();
         response.put("type", "POWERUP_ACTIVE");
-        response.put("powerUpType", Powerup.UAV.name());
+        response.put("powerUpType", powerup.name());
         response.put("durationSeconds", durationSeconds);
         response.put("cooldownSeconds", cooldownSeconds);
         send(roomCode, playerId, response);

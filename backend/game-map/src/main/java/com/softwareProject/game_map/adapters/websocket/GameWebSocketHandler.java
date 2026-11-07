@@ -88,7 +88,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     // recieved location update from, send the data to that player's session
                     if (visibilityService.canSeePlayer(roomCode, viewer, sender, room.getSettings() )){
 
-                        PlayerLocationData visibleLocation = visibilityService.getVisibleLocation(data,room.getSettings());
+                        boolean seekAndDestroyTarget = visibilityService.isSeekAndDestroyTarget(roomCode, viewer, sender);
+                        PlayerLocationData visibleLocation = visibilityService.getVisibleLocation(data, room.getSettings(), seekAndDestroyTarget);
                             Map<String, Object> response = new HashMap<>();
                             response.put("type", "PLAYER_LOCATION");
                             response.put("data", visibleLocation);
@@ -171,13 +172,11 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     return;
                 }
 
-                UsePowerupCommand command = new UsePowerupCommand(
-                        roomCode,
-                        senderId,
-                        powerup
-                );
-
                 try {
+                    PlayerId targetPlayerId = powerupInfo != null && powerupInfo.hasNonNull("targetPlayerId")
+                            ? new PlayerId(powerupInfo.get("targetPlayerId").asLong())
+                            : null;
+                    UsePowerupCommand command = new UsePowerupCommand(roomCode, senderId, powerup, targetPlayerId);
                     powerupsService.usePowerup(command);
                 } catch (IllegalArgumentException | IllegalStateException e) {
                     Map<String, Object> response = new HashMap<>();
