@@ -22,6 +22,7 @@ import type { GameSession } from './useGameSession';
 
 import { drawBoundary } from './lib/boundary';
 import uavIcon from '../assets/uav_black.png';
+import seekAnDestroyIcon from '../assets/seek_and_destroy.png';
 
 type Props = Pick<GameSession, 'connection' | 'locations' | 'leave' | 'reconnect' | 'reportPosition' | 'useUav' | 'useSeekAndDestroy' | 'uavCooldownUntil' | 'uavCooldownStartedAt' | 'uavActiveUntil' | 'uavPending' | 'uavAwaitingVisibility' | 'seekAndDestroyCooldownUntil' | 'seekAndDestroyCooldownStartedAt' | 'seekAndDestroyActiveUntil' | 'seekAndDestroyPending'> & {
   room: NonNullable<GameSession['room']>;
@@ -437,6 +438,7 @@ function SeekAndDestroyButton({ onClick, cooldownUntil, cooldownStartedAt, activ
       disabled={pending || activeRemaining > 0 || inCooldown}
       className="pointer-events-auto relative rounded-full disabled:opacity-100"
     >
+      <img aria-hidden="true" src={seekAnDestroyIcon} alt="" className="size-full object-contain p-3" />
       {inCooldown && (
         <>
           <span aria-hidden="true" className="absolute inset-0 z-10 grid place-items-center rounded-full bg-raised/75 text-[10px] tabular-nums">
