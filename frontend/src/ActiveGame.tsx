@@ -21,6 +21,7 @@ import { useGeolocation, type GeolocationState } from './useGeolocation';
 import type { GameSession } from './useGameSession';
 
 import { drawBoundary } from './lib/boundary';
+import uavIcon from '../assets/uav_black.png';
 
 type Props = Pick<GameSession, 'connection' | 'locations' | 'leave' | 'reconnect' | 'reportPosition' | 'useUav' | 'uavCooldownUntil' | 'uavCooldownStartedAt' | 'uavActiveUntil' | 'uavPending' | 'uavAwaitingVisibility'> & {
   room: NonNullable<GameSession['room']>;
@@ -391,16 +392,16 @@ function UavButton({ onClick, cooldownUntil, cooldownStartedAt, activeUntil, pen
       disabled={pending || activeRemaining > 0 || inCooldown}
       className="pointer-events-auto relative rounded-full disabled:opacity-100"
     >
-      <span aria-hidden="true" className="text-xs font-extrabold">{pending ? '…' : activeRemaining > 0 ? Math.ceil(activeRemaining / 1000) : 'UAV'}</span>
+      <img aria-hidden="true" src={uavIcon} alt="" className="size-full object-contain p-3" />
       {activeRemaining > 0 && <span aria-hidden="true" data-uav-active-effect-slot className="pointer-events-none absolute inset-0 rounded-full" />}
       {inCooldown && (
         <>
-          <span aria-hidden="true" className="absolute inset-0 grid place-items-center rounded-full bg-raised/75 text-[10px] tabular-nums">
+          <span aria-hidden="true" className="absolute inset-0 z-10 grid place-items-center rounded-full bg-raised/75 text-[10px] tabular-nums">
             {Math.ceil(remaining / 1000)}
           </span>
-          <svg aria-hidden="true" viewBox="0 0 56 56" className="pointer-events-none absolute inset-0 size-full -rotate-90">
-            <circle cx="28" cy="28" r="25" fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
-            <circle cx="28" cy="28" r="25" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray={`${2 * Math.PI * 25}`} strokeDashoffset={`${2 * Math.PI * 25 * (1 - progress)}`} />
+          <svg aria-hidden="true" viewBox="0 0 56 56" className="pointer-events-none absolute -inset-px size-[calc(100%+2px)] -rotate-90">
+            <circle cx="28" cy="28" r="26" fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
+            <circle cx="28" cy="28" r="26" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray={`${2 * Math.PI * 26}`} strokeDashoffset={`${2 * Math.PI * 26 * (1 - progress)}`} />
           </svg>
         </>
       )}

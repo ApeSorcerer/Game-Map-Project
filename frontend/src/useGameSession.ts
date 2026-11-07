@@ -164,6 +164,16 @@ export function useGameSession() {
     }
   });
 
+  const acknowledgeEmptyRoomUav = () => {
+    // The server normally waits for another player's fresh location before starting the UAV.
+    // With no other participants, there is no position update that can satisfy that wait.
+    if (!room || room.players.some(player => player.id !== myId)) return false;
+    if (!send({ type: 'POWERUP_VISIBILITY_READY' })) return false;
+    setUavAwaitingVisibility(false);
+    setUavPending(true);
+    return true;
+  };
+
   const onSocketMessage = useEffectEvent((message: SocketMessage) => {
     if (message.type === 'LOCATION_REFRESH_REQUEST') {
       publishLocation(true);
@@ -175,17 +185,20 @@ export function useGameSession() {
         const now = Date.now();
         const activeSeconds = Math.max(0, message.activeSecondsRemaining);
         const cooldownSeconds = Math.max(0, message.cooldownSecondsRemaining);
-        setUavAwaitingVisibility(message.waitingForVisibility);
+        const acknowledged = message.waitingForVisibility && acknowledgeEmptyRoomUav();
+        setUavAwaitingVisibility(message.waitingForVisibility && !acknowledged);
         setUavActiveUntil(activeSeconds > 0 ? now + activeSeconds * 1000 : 0);
         setUavCooldownStartedAt(activeSeconds > 0 ? now + activeSeconds * 1000 : now);
         setUavCooldownUntil(now + cooldownSeconds * 1000);
-        setUavPending(false);
+        setUavPending(acknowledged);
         return;
       }
       if (message.type === 'POWERUP_RESULT') {
         setUavPending(false);
         if (message.success && message.powerUpType === 'UAV') {
-          setUavAwaitingVisibility(message.waitingForVisibility === true);
+          const waitingForVisibility = message.waitingForVisibility === true;
+          const acknowledged = waitingForVisibility && acknowledgeEmptyRoomUav();
+          setUavAwaitingVisibility(waitingForVisibility && !acknowledged);
         } else {
           setUavAwaitingVisibility(false);
           setUavActiveUntil(0);
