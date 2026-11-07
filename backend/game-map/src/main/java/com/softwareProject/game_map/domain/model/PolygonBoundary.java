@@ -2,9 +2,8 @@ package com.softwareProject.game_map.domain.model;
 
 import java.util.List;
 
-//TODO: Edge cases: null points,
-//                  fewer than 3 points,
-//                  a player exactly on edge.
+// Validation called in constructor.
+// DDD: can never exist in an invalid state.
 
 public final class PolygonBoundary implements GameBoundary {
     private final List<GeoPoint> points;
