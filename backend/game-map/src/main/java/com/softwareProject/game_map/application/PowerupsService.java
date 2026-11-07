@@ -77,8 +77,8 @@ public class PowerupsService {
             Room room
     ) {
 
-        int duration = room.getSettings().getUAV_duration_seconds();
-        int cooldown = room.getSettings().getUAV_cooldown_seconds();
+        int duration = room.getSettings().getUavDurationForTeam(player.getTeamId());
+        int cooldown = room.getSettings().getUavCooldownForTeam(player.getTeamId());
 
         long activationId = uavStates.activate(
                 roomCode,
@@ -103,8 +103,8 @@ public class PowerupsService {
     }
 
     private void beginUavDuration(Player player, String roomCode, Room room) {
-        int duration = room.getSettings().getUAV_duration_seconds();
-        int cooldown = room.getSettings().getUAV_cooldown_seconds();
+        int duration = room.getSettings().getUavDurationForTeam(player.getTeamId());
+        int cooldown = room.getSettings().getUavCooldownForTeam(player.getTeamId());
         PowerupStateRepository.Status status = uavStates.status(roomCode, player.getId());
         if (!status.waitingForVisibility()) return;
         // A matching pending activation is transitioned exactly once by startDuration.

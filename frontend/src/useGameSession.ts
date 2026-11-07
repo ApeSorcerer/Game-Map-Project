@@ -11,6 +11,7 @@ import {
   setUrlRoom,
 } from './session';
 import {
+  isPowerupAllowedForTeam,
   roomSettings,
   type ConnectionStatus,
   type GameSettings,
@@ -457,7 +458,7 @@ export function useGameSession() {
   const reconnect = () => setConnectAttempt(n => n + 1);
 
   const useUav = () => {
-    if (!room || !roomSettings(room).allowPowerups || !roomSettings(room).allowedPowerups.UAV || uavPending || uavAwaitingVisibility || Date.now() < uavActiveUntil || Date.now() < uavCooldownUntil) return;
+    if (!room || !me || !isPowerupAllowedForTeam(roomSettings(room), me.teamId, 'UAV') || uavPending || uavAwaitingVisibility || Date.now() < uavActiveUntil || Date.now() < uavCooldownUntil) return;
     if (!send({ type: 'USE_POWERUP', data: { powerupType: 'UAV' } })) {
       showError('Not connected to the game server. Reconnect and try again.');
       return;

@@ -18,6 +18,8 @@ public class GameSettingsJpaEmbeddable {
     // Boundary stored as JSON
     @Column(name = "boundary_json", columnDefinition = "TEXT")
     private String boundaryJson;
+    @Column(name = "team_powerups_json", columnDefinition = "TEXT")
+    private String teamPowerupSettingsJson;
     private int uavCooldownSeconds;
     private int uavDurationSeconds;
 
@@ -45,6 +47,8 @@ public class GameSettingsJpaEmbeddable {
     public void setAllowPowerups(boolean v) { allowPowerups = v; }
     public String getBoundaryJson() { return boundaryJson; }
     public void setBoundaryJson(String v) { boundaryJson = v; }
+    public String getTeamPowerupSettingsJson() { return teamPowerupSettingsJson; }
+    public void setTeamPowerupSettingsJson(String v) { teamPowerupSettingsJson = v; }
     public int getUavCooldownSeconds() { return uavCooldownSeconds; }
     public void setUavCooldownSeconds(int v) { uavCooldownSeconds = v; }
     public int getUavDurationSeconds() { return uavDurationSeconds; }

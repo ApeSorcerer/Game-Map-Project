@@ -33,6 +33,7 @@ public class GameSettings {
 
     int UAV_cooldown_seconds = 300; //5 min
     private int UAV_duration_seconds = 30;
+    private Map<Long, TeamPowerupSettings> teamPowerupSettings = new HashMap<>();
 
     public GameSettings(){}
     public GameSettings(GameSettings other){
@@ -51,6 +52,9 @@ public class GameSettings {
         this.powerupsAllowed = new HashMap<>(other.powerupsAllowed);
         this.UAV_cooldown_seconds = other.UAV_cooldown_seconds;
         this.UAV_duration_seconds = other.UAV_duration_seconds;
+        this.teamPowerupSettings = new HashMap<>();
+        other.teamPowerupSettings.forEach((teamId, config) ->
+                this.teamPowerupSettings.put(teamId, new TeamPowerupSettings(config)));
     }
 
     public LocationVisibility getLocationVisibility() {
@@ -115,6 +119,35 @@ public class GameSettings {
     public void setAllowedPowerups(Map<Powerup, Boolean> powerupsAllowed) {
         this.powerupsAllowed = powerupsAllowed == null ? new HashMap<>() : new HashMap<>(powerupsAllowed);
     }
+    public Map<Long, TeamPowerupSettings> getTeamPowerupSettings() {
+        Map<Long, TeamPowerupSettings> copy = new HashMap<>();
+        teamPowerupSettings.forEach((teamId, config) -> copy.put(teamId, new TeamPowerupSettings(config)));
+        return Map.copyOf(copy);
+    }
+    public void setTeamPowerupSettings(Map<Long, TeamPowerupSettings> settings) {
+        this.teamPowerupSettings = new HashMap<>();
+        if (settings != null) settings.forEach((teamId, config) -> {
+            if (teamId == null || teamId <= 0 || config == null) {
+                throw new IllegalArgumentException("Team powerup settings need a positive team ID and configuration");
+            }
+            this.teamPowerupSettings.put(teamId, new TeamPowerupSettings(config));
+        });
+    }
+    public boolean isPowerupAllowedForTeam(TeamId teamId, Powerup powerup) {
+        if (!allowPowerups || !Boolean.TRUE.equals(powerupsAllowed.get(powerup))) return false;
+        if (teamPowerupSettings.isEmpty()) return true;
+        if (teamId == null || !teamId.isAssigned()) return false;
+        TeamPowerupSettings teamSettings = teamPowerupSettings.get(teamId.value());
+        return teamSettings != null && Boolean.TRUE.equals(teamSettings.getAllowedPowerups().get(powerup));
+    }
+    public int getUavDurationForTeam(TeamId teamId) {
+        TeamPowerupSettings config = teamId == null ? null : teamPowerupSettings.get(teamId.value());
+        return config == null ? UAV_duration_seconds : config.getUAV_duration_seconds();
+    }
+    public int getUavCooldownForTeam(TeamId teamId) {
+        TeamPowerupSettings config = teamId == null ? null : teamPowerupSettings.get(teamId.value());
+        return config == null ? UAV_cooldown_seconds : config.getUAV_cooldown_seconds();
+    }
     public void validate(){
         String boundaryError = BoundaryValidator.validate(boundary);
         if (boundaryError != null) throw new IllegalArgumentException(boundaryError);
@@ -132,6 +165,7 @@ public class GameSettings {
                     "UAV settings must use a positive duration and a non-negative cooldown"
             );
         }
+        teamPowerupSettings.values().forEach(TeamPowerupSettings::validate);
         if (locationVisibility == LocationVisibility.VICINITY && (locationAccuracy.meters() < MIN_LOCATION_ACCURACY
                 || locationAccuracy.meters() > MAX_LOCATION_ACCURACY)) {
             throw new IllegalArgumentException(

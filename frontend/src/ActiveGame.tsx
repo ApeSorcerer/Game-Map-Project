@@ -16,7 +16,7 @@ import { Separator } from './components/ui/separator';
 import { Spinner } from './components/ui/spinner';
 import { cn } from './lib/utils';
 import { playerColors } from './lib/playerColor';
-import { VISIBILITY_LABELS, type GameSettings, type Player, type PlayerLocation } from './types';
+import { isPowerupAllowedForTeam, VISIBILITY_LABELS, type GameSettings, type Player, type PlayerLocation } from './types';
 import { useGeolocation, type GeolocationState } from './useGeolocation';
 import type { GameSession } from './useGameSession';
 
@@ -341,7 +341,7 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
             onLocate={locate}
             onShowEveryone={showEveryone}
           />
-          {settings.allowPowerups && settings.allowedPowerups.UAV && (
+          {isPowerupAllowedForTeam(settings, me.teamId, 'UAV') && (
             <UavButton
               onClick={useUav}
               cooldownUntil={uavCooldownUntil}

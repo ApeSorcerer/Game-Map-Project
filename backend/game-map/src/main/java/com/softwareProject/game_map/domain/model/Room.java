@@ -210,7 +210,7 @@ public class Room {
         }
         this.settings = new GameSettings(settings);
     }
-    public void validatePowerupAllowed(Powerup powerup) {
+    public void validatePowerupAllowed(TeamId teamId, Powerup powerup) {
 
         if (!settings.arePowerupsAllowed()) {
             throw new IllegalStateException("Powerups are not allowed in this game");
@@ -218,6 +218,9 @@ public class Room {
 
         if (!Boolean.TRUE.equals(settings.getAllowedPowerups().get(powerup))) {
             throw new IllegalArgumentException("This powerup is not allowed in this game");
+        }
+        if (!settings.isPowerupAllowedForTeam(teamId, powerup)) {
+            throw new IllegalArgumentException("This powerup is not allowed for your team");
         }
     }
     public synchronized void startGame(PlayerId playerId){
@@ -258,7 +261,7 @@ public class Room {
             throw new IllegalArgumentException("Player not found");
         }
 
-        validatePowerupAllowed(powerup);
+        validatePowerupAllowed(getPlayer(playerId).getTeamId(), powerup);
     }
     public synchronized void removePlayer(PlayerId playerId){
         Player player = getPlayer(playerId);

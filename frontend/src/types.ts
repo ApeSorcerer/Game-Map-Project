@@ -33,6 +33,13 @@ export type GameSettings = {
   allowedPowerups: Record<Powerup, boolean>;
   UAV_cooldown_seconds: number;
   UAV_duration_seconds: number;
+  teamPowerupSettings: Record<number, TeamPowerupSettings>;
+};
+
+export type TeamPowerupSettings = {
+  allowedPowerups: Record<Powerup, boolean>;
+  UAV_cooldown_seconds: number;
+  UAV_duration_seconds: number;
 };
 
 export type Powerup = 'UAV' | 'SeekAndDestroy' | 'StormBomb' | 'Lie';
@@ -62,7 +69,15 @@ export const DEFAULT_SETTINGS: GameSettings = {
   allowedPowerups: { UAV: false, SeekAndDestroy: false, StormBomb: false, Lie: false },
   UAV_cooldown_seconds: 300,
   UAV_duration_seconds: 30,
+  teamPowerupSettings: {},
 };
+
+export function isPowerupAllowedForTeam(settings: GameSettings, teamId: number | undefined, powerup: Powerup): boolean {
+  if (!settings.allowPowerups || !settings.allowedPowerups[powerup]) return false;
+  const teamSettings = settings.teamPowerupSettings ?? {};
+  if (Object.keys(teamSettings).length === 0) return true;
+  return teamId !== undefined && teamSettings[teamId]?.allowedPowerups?.[powerup] === true;
+}
 
 export const PLAYER_LIMIT_MIN = 1;
 export const PLAYER_LIMIT_MAX = 50;
