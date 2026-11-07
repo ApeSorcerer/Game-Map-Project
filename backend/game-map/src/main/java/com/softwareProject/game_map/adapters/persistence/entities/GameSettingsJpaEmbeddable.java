@@ -20,7 +20,6 @@ public class GameSettingsJpaEmbeddable {
     private String boundaryJson;
     private int uavCooldownSeconds;
     private int uavDurationSeconds;
-    private int uavRadiusMeters;
 
     @ElementCollection
     @CollectionTable(name = "room_allowed_powerups", joinColumns = @JoinColumn(name = "room_id"))
@@ -50,8 +49,6 @@ public class GameSettingsJpaEmbeddable {
     public void setUavCooldownSeconds(int v) { uavCooldownSeconds = v; }
     public int getUavDurationSeconds() { return uavDurationSeconds; }
     public void setUavDurationSeconds(int v) { uavDurationSeconds = v; }
-    public int getUavRadiusMeters() { return uavRadiusMeters; }
-    public void setUavRadiusMeters(int v) { uavRadiusMeters = v; }
     public Map<Powerup, Boolean> getPowerupsAllowed() { return powerupsAllowed; }
     public void setPowerupsAllowed(Map<Powerup, Boolean> v) { powerupsAllowed = v == null ? new HashMap<>() : new HashMap<>(v); }
 }

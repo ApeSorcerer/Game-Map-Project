@@ -33,7 +33,6 @@ public class GameSettings {
 
     int UAV_cooldown_seconds = 300; //5 min
     private int UAV_duration_seconds = 30;
-    private int UAV_radius_meters = 250;
 
     public GameSettings(){}
     public GameSettings(GameSettings other){
@@ -52,7 +51,6 @@ public class GameSettings {
         this.powerupsAllowed = new HashMap<>(other.powerupsAllowed);
         this.UAV_cooldown_seconds = other.UAV_cooldown_seconds;
         this.UAV_duration_seconds = other.UAV_duration_seconds;
-        this.UAV_radius_meters = other.UAV_radius_meters;
     }
 
     public LocationVisibility getLocationVisibility() {
@@ -129,9 +127,9 @@ public class GameSettings {
         if (teamSize < 0  || teamSize > MAX_PLAYERS){
             throw new IllegalArgumentException("Team size must be from 0 to " + MAX_PLAYERS);
         }
-        if (UAV_cooldown_seconds < 0  || UAV_duration_seconds < 1  || UAV_radius_meters < 1) {
+        if (UAV_cooldown_seconds < 0  || UAV_duration_seconds < 1) {
             throw new IllegalArgumentException(
-                    "UAV settings must use positive duration and radius, and a non-negative cooldown"
+                    "UAV settings must use a positive duration and a non-negative cooldown"
             );
         }
         if (locationVisibility == LocationVisibility.VICINITY && (locationAccuracy.meters() < MIN_LOCATION_ACCURACY
@@ -153,8 +151,4 @@ public class GameSettings {
         return UAV_duration_seconds;
     }
     public void setUAV_duration_seconds(int seconds) { this.UAV_duration_seconds = seconds; }
-    public int getUAV_radius_meters() {
-        return UAV_radius_meters;
-    }
-    public void setUAV_radius_meters(int meters) { this.UAV_radius_meters = meters; }
 }

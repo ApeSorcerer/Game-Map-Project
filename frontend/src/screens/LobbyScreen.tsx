@@ -159,7 +159,7 @@ export default function LobbyScreen(props: Props) {
                 <Setting term="Midgame joining">{settings.letPlayersJoinMidgame ? 'Allowed' : 'Closed'}</Setting>
                 <Setting term="Powerups">{settings.allowPowerups ? 'Enabled' : 'Disabled'}</Setting>
                 {settings.allowPowerups && <Setting term="Allowed powerups">{Object.entries(settings.allowedPowerups).filter(([, enabled]) => enabled).map(([powerup]) => POWERUP_LABELS[powerup as Powerup]).join(', ') || 'None'}</Setting>}
-                {settings.allowPowerups && settings.allowedPowerups.UAV && <Setting term="UAV duration / cooldown / radius">{settings.UAV_duration_seconds}s / {settings.UAV_cooldown_seconds}s / {settings.UAV_radius_meters}m</Setting>}
+                {settings.allowPowerups && settings.allowedPowerups.UAV && <Setting term="UAV duration / cooldown">{settings.UAV_duration_seconds}s / {settings.UAV_cooldown_seconds}s</Setting>}
               </dl>
             </section>
           </Card>
@@ -324,7 +324,6 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
   const [allowedPowerups, setAllowedPowerups] = useState(initial.allowedPowerups);
   const [uavCooldown, setUavCooldown] = useState(String(initial.UAV_cooldown_seconds));
   const [uavDuration, setUavDuration] = useState(String(initial.UAV_duration_seconds));
-  const [uavRadius, setUavRadius] = useState(String(initial.UAV_radius_meters));
   const changed = visibility !== initial.locationVisibility
     || Number(limit) !== initial.playerLimit
     || JSON.stringify(boundary) !== JSON.stringify(initial.boundary)
@@ -336,7 +335,6 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
     || Object.keys(allowedPowerups).some(key => allowedPowerups[key as Powerup] !== initial.allowedPowerups[key as Powerup])
     || Number(uavCooldown) !== initial.UAV_cooldown_seconds
     || Number(uavDuration) !== initial.UAV_duration_seconds
-    || Number(uavRadius) !== initial.UAV_radius_meters;
   // unsaved defaults can be saved too, but they don't hold up starting the game
   const dirty = !saved || changed;
 
@@ -366,7 +364,6 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
             allowedPowerups,
             UAV_cooldown_seconds: Number(uavCooldown),
             UAV_duration_seconds: Number(uavDuration),
-            UAV_radius_meters: Number(uavRadius),
           });
         }}
       >
@@ -430,7 +427,6 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
         {allowPowerups && allowedPowerups.UAV && <>
           <NumberStepper label="UAV duration" hint="How long the UAV stays active, in seconds." min={1} max={3600} step={5} value={uavDuration} onChange={setUavDuration} disabled={busy} required />
           <NumberStepper label="UAV cooldown" hint="Seconds before the UAV can be used again." min={0} max={86400} step={30} value={uavCooldown} onChange={setUavCooldown} disabled={busy} required />
-          <NumberStepper label="UAV radius" hint="Search radius in metres." min={1} max={100000} step={50} value={uavRadius} onChange={setUavRadius} disabled={busy} required />
         </>}
         <SelectField
           label="Team selection"

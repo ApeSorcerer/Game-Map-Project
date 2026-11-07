@@ -33,7 +33,6 @@ export type GameSettings = {
   allowedPowerups: Record<Powerup, boolean>;
   UAV_cooldown_seconds: number;
   UAV_duration_seconds: number;
-  UAV_radius_meters: number;
 };
 
 export type Powerup = 'UAV' | 'SeekAndDestroy' | 'StormBomb' | 'Lie';
@@ -63,7 +62,6 @@ export const DEFAULT_SETTINGS: GameSettings = {
   allowedPowerups: { UAV: false, SeekAndDestroy: false, StormBomb: false, Lie: false },
   UAV_cooldown_seconds: 300,
   UAV_duration_seconds: 30,
-  UAV_radius_meters: 250,
 };
 
 export const PLAYER_LIMIT_MIN = 1;

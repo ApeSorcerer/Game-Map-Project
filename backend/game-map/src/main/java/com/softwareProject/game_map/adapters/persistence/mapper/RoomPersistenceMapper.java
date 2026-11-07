@@ -78,7 +78,6 @@ public class RoomPersistenceMapper {
         e.setTeamSize(s.getTeamSize()); e.setLetPlayersJoinMidgame(s.isLetPlayersJoinMidgame());
         e.setAllowPowerups(s.isAllowPowerups()); e.setPowerupsAllowed(s.getAllowedPowerups());
         e.setUavCooldownSeconds(s.getUAV_cooldown_seconds()); e.setUavDurationSeconds(s.getUAV_duration_seconds());
-        e.setUavRadiusMeters(s.getUAV_radius_meters());
         e.setBoundaryJson(boundaryToJson(s.getBoundary())); //saves boundary as JSON
         return e;
     }
@@ -91,7 +90,6 @@ public class RoomPersistenceMapper {
         s.setTeamSize(e.getTeamSize()); s.setLetPlayersJoinMidgame(e.isLetPlayersJoinMidgame());
         s.setAllowPowerups(e.isAllowPowerups()); s.setAllowedPowerups(e.getPowerupsAllowed());
         s.setUAV_cooldown_seconds(e.getUavCooldownSeconds()); s.setUAV_duration_seconds(e.getUavDurationSeconds());
-        s.setUAV_radius_meters(e.getUavRadiusMeters());
         s.setBoundary(boundaryFromJson(e.getBoundaryJson())); // rebuilds boundary from JSON
         return s;
     }
