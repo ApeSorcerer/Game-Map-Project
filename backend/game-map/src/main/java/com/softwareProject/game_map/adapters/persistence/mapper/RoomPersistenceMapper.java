@@ -79,7 +79,7 @@ public class RoomPersistenceMapper {
         e.setAllowPowerups(s.isAllowPowerups()); e.setPowerupsAllowed(s.getAllowedPowerups());
         e.setUavCooldownSeconds(s.getUAV_cooldown_seconds()); e.setUavDurationSeconds(s.getUAV_duration_seconds());
         e.setUavRadiusMeters(s.getUAV_radius_meters());
-        e.setBoundaryJson(boundaryToJson(s.getBoundary())); //saves boundary as JSON
+        e.setBoundaryJson(boundaryToJson(s.getBoundary())); //single JSON column
         return e;
     }
 
