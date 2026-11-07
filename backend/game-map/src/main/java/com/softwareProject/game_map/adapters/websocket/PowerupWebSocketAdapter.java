@@ -40,6 +40,7 @@ public class PowerupWebSocketAdapter implements PowerupNotificationPort {
         response.put("success", true);
         response.put("powerUpType", powerup.name());
         response.put("durationSeconds", durationSeconds);
+        response.put("waitingForVisibility", true);
 
         send(roomCode, playerId, response);
     }
@@ -58,6 +59,42 @@ public class PowerupWebSocketAdapter implements PowerupNotificationPort {
         response.put("powerUpType", powerup.name());
         response.put("cooldown", cooldownSeconds);
 
+        send(roomCode, playerId, response);
+    }
+
+    @Override
+    public void powerupState(String roomCode, PlayerId playerId, boolean active, boolean waitingForVisibility,
+                             long activeSecondsRemaining, long cooldownSecondsRemaining) {
+        Map<String, Object> response = new HashMap<>();
+        response.put("type", "POWERUP_STATE");
+        response.put("powerUpType", Powerup.UAV.name());
+        response.put("active", active);
+        response.put("waitingForVisibility", waitingForVisibility);
+        response.put("activeSecondsRemaining", activeSecondsRemaining);
+        response.put("cooldownSecondsRemaining", cooldownSecondsRemaining);
+        send(roomCode, playerId, response);
+    }
+
+    @Override
+    public void requestLocationRefresh(String roomCode, PlayerId requesterId) {
+        Map<String, Object> response = new HashMap<>();
+        response.put("type", "LOCATION_REFRESH_REQUEST");
+        response.put("requesterId", requesterId.value());
+        try {
+            webSocketMessageService.broadcastToRoom(roomCode,
+                    new TextMessage(objectMapper.writeValueAsString(response)));
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to request fresh player locations", e);
+        }
+    }
+
+    @Override
+    public void powerupStarted(String roomCode, PlayerId playerId, int durationSeconds, int cooldownSeconds) {
+        Map<String, Object> response = new HashMap<>();
+        response.put("type", "POWERUP_ACTIVE");
+        response.put("powerUpType", Powerup.UAV.name());
+        response.put("durationSeconds", durationSeconds);
+        response.put("cooldownSeconds", cooldownSeconds);
         send(roomCode, playerId, response);
     }
 

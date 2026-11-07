@@ -22,7 +22,7 @@ import type { GameSession } from './useGameSession';
 
 import { drawBoundary } from './lib/boundary';
 
-type Props = Pick<GameSession, 'connection' | 'locations' | 'leave' | 'reconnect' | 'reportPosition' | 'useUav' | 'uavCooldownUntil' | 'uavUnavailableSince' | 'uavPending'> & {
+type Props = Pick<GameSession, 'connection' | 'locations' | 'leave' | 'reconnect' | 'reportPosition' | 'useUav' | 'uavCooldownUntil' | 'uavCooldownStartedAt' | 'uavActiveUntil' | 'uavPending' | 'uavAwaitingVisibility'> & {
   room: NonNullable<GameSession['room']>;
   me: NonNullable<GameSession['me']>;
   settings: GameSettings;
@@ -105,7 +105,7 @@ function hudPadding(
   return { paddingTopLeft: [margin, top], paddingBottomRight: [margin, bottom] };
 }
 
-function ActiveGame({ room, me, settings, connection, locations, leave, reconnect, reportPosition, useUav, uavCooldownUntil, uavUnavailableSince, uavPending }: Props) {
+function ActiveGame({ room, me, settings, connection, locations, leave, reconnect, reportPosition, useUav, uavCooldownUntil, uavCooldownStartedAt, uavActiveUntil, uavPending, uavAwaitingVisibility }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const selfLayerRef = useRef<L.LayerGroup | null>(null);
@@ -345,8 +345,9 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
             <UavButton
               onClick={useUav}
               cooldownUntil={uavCooldownUntil}
-              cooldownStartedAt={uavUnavailableSince}
-              pending={uavPending}
+              cooldownStartedAt={uavCooldownStartedAt}
+              activeUntil={uavActiveUntil}
+              pending={uavPending || uavAwaitingVisibility}
               now={cooldownNow}
             />
           )}
@@ -367,28 +368,32 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
   );
 }
 
-function UavButton({ onClick, cooldownUntil, cooldownStartedAt, pending, now }: {
+function UavButton({ onClick, cooldownUntil, cooldownStartedAt, activeUntil, pending, now }: {
   onClick: () => void;
   cooldownUntil: number;
   cooldownStartedAt: number;
+  activeUntil: number;
   pending: boolean;
   now: number;
 }) {
   const remaining = Math.max(0, cooldownUntil - now);
+  const activeRemaining = Math.max(0, activeUntil - now);
+  const inCooldown = remaining > 0 && activeRemaining === 0 && (activeUntil === 0 || now >= activeUntil);
   const total = Math.max(1, cooldownUntil - cooldownStartedAt);
   const progress = Math.min(1, remaining / total);
   return (
     <Button
       variant="float"
       size="icon-lg"
-      aria-label={pending ? 'Sending UAV request' : remaining > 0 ? `UAV unavailable: ${Math.ceil(remaining / 1000)} seconds remaining` : 'Use UAV power up'}
-      title={pending ? 'Requesting UAV' : remaining > 0 ? `UAV ready in ${Math.ceil(remaining / 1000)}s` : 'Use UAV'}
+      aria-label={pending ? 'Waiting for fresh player positions' : activeRemaining > 0 ? `UAV active: ${Math.ceil(activeRemaining / 1000)} seconds remaining` : inCooldown ? `UAV cooldown: ${Math.ceil(remaining / 1000)} seconds remaining` : 'Use UAV power up'}
+      title={pending ? 'Waiting for fresh player positions' : activeRemaining > 0 ? `UAV active for ${Math.ceil(activeRemaining / 1000)}s` : inCooldown ? `UAV ready in ${Math.ceil(remaining / 1000)}s` : 'Use UAV'}
       onClick={onClick}
-      disabled={pending || remaining > 0}
-      className="pointer-events-auto relative rounded-full"
+      disabled={pending || activeRemaining > 0 || inCooldown}
+      className="pointer-events-auto relative rounded-full disabled:opacity-100"
     >
-      <span aria-hidden="true" className="text-xs font-extrabold">{pending ? '…' : 'UAV'}</span>
-      {remaining > 0 && (
+      <span aria-hidden="true" className="text-xs font-extrabold">{pending ? '…' : activeRemaining > 0 ? Math.ceil(activeRemaining / 1000) : 'UAV'}</span>
+      {activeRemaining > 0 && <span aria-hidden="true" data-uav-active-effect-slot className="pointer-events-none absolute inset-0 rounded-full" />}
+      {inCooldown && (
         <>
           <span aria-hidden="true" className="absolute inset-0 grid place-items-center rounded-full bg-raised/75 text-[10px] tabular-nums">
             {Math.ceil(remaining / 1000)}

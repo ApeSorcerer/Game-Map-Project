@@ -137,6 +137,11 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 break;
             }
 
+            case "POWERUP_VISIBILITY_READY": {
+                powerupsService.visibilityReady(roomCode, senderId);
+                break;
+            }
+
             case "USE_POWERUP": {
                 JsonNode powerupInfo = json.get("data");
 
@@ -216,6 +221,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         System.out.println("Room Code :  " + roomCode + "\n Player ID: " + playerId);
 
         connections.register(roomCode, playerId.value(), session);
+        powerupsService.sendCurrentState(roomCode, playerId);
     }
 
     @Override

@@ -64,7 +64,9 @@ export function useGameSession() {
   const [connectAttempt, setConnectAttempt] = useState(0);
   const [locations, setLocations] = useState<Record<number, PlayerLocation>>({});
   const [uavCooldownUntil, setUavCooldownUntil] = useState(0);
-  const [uavUnavailableSince, setUavUnavailableSince] = useState(0);
+  const [uavCooldownStartedAt, setUavCooldownStartedAt] = useState(0);
+  const [uavActiveUntil, setUavActiveUntil] = useState(0);
+  const [uavAwaitingVisibility, setUavAwaitingVisibility] = useState(false);
   const [uavPending, setUavPending] = useState(false);
 
   const socketRef = useRef<WebSocket | null>(null);
@@ -162,26 +164,62 @@ export function useGameSession() {
   });
 
   const onSocketMessage = useEffectEvent((message: SocketMessage) => {
-    if (message.type === 'POWERUP_RESULT' || message.type === 'POWERUP_ENDED') {
+    if (message.type === 'LOCATION_REFRESH_REQUEST') {
+      publishLocation(true);
+      return;
+    }
+    if (message.type === 'POWERUP_RESULT' || message.type === 'POWERUP_ACTIVE' || message.type === 'POWERUP_ENDED' || message.type === 'POWERUP_STATE') {
       console.info('[powerup] Backend response:', message);
+      if (message.type === 'POWERUP_STATE' && message.powerUpType === 'UAV') {
+        const now = Date.now();
+        const activeSeconds = Math.max(0, message.activeSecondsRemaining);
+        const cooldownSeconds = Math.max(0, message.cooldownSecondsRemaining);
+        setUavAwaitingVisibility(message.waitingForVisibility);
+        setUavActiveUntil(activeSeconds > 0 ? now + activeSeconds * 1000 : 0);
+        setUavCooldownStartedAt(activeSeconds > 0 ? now + activeSeconds * 1000 : now);
+        setUavCooldownUntil(now + cooldownSeconds * 1000);
+        setUavPending(false);
+        return;
+      }
       if (message.type === 'POWERUP_RESULT') {
         setUavPending(false);
         if (message.success && message.powerUpType === 'UAV') {
-          const now = Date.now();
-          const settings = room ? roomSettings(room) : null;
-          const duration = Math.max(0, message.durationSeconds ?? settings?.UAV_duration_seconds ?? 0);
-          const cooldown = Math.max(0, settings?.UAV_cooldown_seconds ?? 0);
-          setUavUnavailableSince(now);
-          setUavCooldownUntil(now + (duration + cooldown) * 1000);
+          setUavAwaitingVisibility(message.waitingForVisibility === true);
         } else {
-          setUavUnavailableSince(0);
+          setUavAwaitingVisibility(false);
+          setUavActiveUntil(0);
+          setUavCooldownStartedAt(0);
           setUavCooldownUntil(0);
         }
       }
+      if (message.type === 'POWERUP_ACTIVE' && message.powerUpType === 'UAV') {
+        const now = Date.now();
+        setUavPending(false);
+        setUavAwaitingVisibility(false);
+        setUavActiveUntil(now + Math.max(0, message.durationSeconds) * 1000);
+        setUavCooldownStartedAt(now + Math.max(0, message.durationSeconds) * 1000);
+        setUavCooldownUntil(now + (Math.max(0, message.durationSeconds) + Math.max(0, message.cooldownSeconds)) * 1000);
+      }
       if (message.type === 'POWERUP_ENDED' && message.powerUpType === 'UAV') {
         const now = Date.now();
-        setUavUnavailableSince(now);
+        setUavAwaitingVisibility(false);
+        setUavActiveUntil(0);
+        setUavCooldownStartedAt(now);
         setUavCooldownUntil(now + Math.max(0, message.cooldown) * 1000);
+        if (room) {
+          const visibility = roomSettings(room).locationVisibility;
+          if (visibility === 'NONE') {
+            setLocations({});
+          } else if (visibility === 'TEAM_ONLY') {
+            const myTeamId = me?.teamId;
+            setLocations(previous => Object.fromEntries(
+              Object.entries(previous).filter(([playerId]) => {
+                const teammate = room.players.find(player => player.id === Number(playerId));
+                return myTeamId !== undefined && teammate?.teamId === myTeamId;
+              }),
+            ));
+          }
+        }
       }
       return;
     }
@@ -207,6 +245,11 @@ export function useGameSession() {
         break;
       case 'PLAYER_LOCATION':
         if (message.data.playerId !== myId) {
+          if (uavAwaitingVisibility) {
+            setUavAwaitingVisibility(false);
+            setUavPending(true);
+            send({ type: 'POWERUP_VISIBILITY_READY' });
+          }
           setLocations(prev => ({ ...prev, [message.data.playerId]: { ...message.data, receivedAt: Date.now() } }));
         }
         break;
@@ -270,10 +313,10 @@ export function useGameSession() {
 
   // ---- location sharing ---------------------------------------------------------------------
 
-  const publishLocation = useCallback(() => {
+  const publishLocation = useCallback((force = false) => {
     const coords = latestCoords.current;
     if (!coords || !room || myId === null) return;
-    if (Date.now() - lastSentAt.current < LOCATION_MIN_INTERVAL_MS) return;
+    if (!force && Date.now() - lastSentAt.current < LOCATION_MIN_INTERVAL_MS) return;
     const sent = send({
       type: 'PLAYER_LOCATION',
       data: {
@@ -414,7 +457,7 @@ export function useGameSession() {
   const reconnect = () => setConnectAttempt(n => n + 1);
 
   const useUav = () => {
-    if (!room || !roomSettings(room).allowPowerups || !roomSettings(room).allowedPowerups.UAV || uavPending || Date.now() < uavCooldownUntil) return;
+    if (!room || !roomSettings(room).allowPowerups || !roomSettings(room).allowedPowerups.UAV || uavPending || uavAwaitingVisibility || Date.now() < uavActiveUntil || Date.now() < uavCooldownUntil) return;
     if (!send({ type: 'USE_POWERUP', data: { powerupType: 'UAV' } })) {
       showError('Not connected to the game server. Reconnect and try again.');
       return;
@@ -452,8 +495,10 @@ export function useGameSession() {
     reportPosition,
     useUav,
     uavCooldownUntil,
-    uavUnavailableSince,
     uavPending,
+    uavAwaitingVisibility,
+    uavActiveUntil,
+    uavCooldownStartedAt,
   };
 }
 

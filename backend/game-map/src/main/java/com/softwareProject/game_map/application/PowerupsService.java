@@ -5,6 +5,7 @@ import com.softwareProject.game_map.application.ports.PowerupStateRepository;
 import com.softwareProject.game_map.application.ports.PowerupNotificationPort;
 import com.softwareProject.game_map.application.ports.TaskScheduler;
 import com.softwareProject.game_map.domain.model.Player;
+import com.softwareProject.game_map.domain.model.PlayerId;
 import com.softwareProject.game_map.domain.model.Powerup;
 import com.softwareProject.game_map.domain.model.Room;
 
@@ -54,6 +55,22 @@ public class PowerupsService {
         }
     }
 
+    public void sendCurrentState(String roomCode, PlayerId playerId) {
+        PowerupStateRepository.Status status = uavStates.status(roomCode, playerId);
+        notificationPort.powerupState(roomCode, playerId, status.active(), status.waitingForVisibility(),
+                status.activeSecondsRemaining(), status.cooldownSecondsRemaining());
+        if (status.waitingForVisibility()) notificationPort.requestLocationRefresh(roomCode, playerId);
+    }
+
+    public void visibilityReady(String roomCode, PlayerId playerId) {
+        PowerupStateRepository.Status status = uavStates.status(roomCode, playerId);
+        if (!status.waitingForVisibility()) return;
+        Room room = roomManager.getRoom(roomCode);
+        if (room == null) return;
+        Player player = room.getPlayer(playerId);
+        if (player != null) beginUavDuration(player, roomCode, room);
+    }
+
     private void activateUavForPlayer(
             Player player,
             String roomCode,
@@ -76,7 +93,25 @@ public class PowerupsService {
             );
         }
 
-        // Schedule the UAV to end after its configured duration.
+        notificationPort.powerupActivated(
+                roomCode,
+                player.getId(),
+                Powerup.UAV,
+                duration
+        );
+        notificationPort.requestLocationRefresh(roomCode, player.getId());
+    }
+
+    private void beginUavDuration(Player player, String roomCode, Room room) {
+        int duration = room.getSettings().getUAV_duration_seconds();
+        int cooldown = room.getSettings().getUAV_cooldown_seconds();
+        PowerupStateRepository.Status status = uavStates.status(roomCode, player.getId());
+        if (!status.waitingForVisibility()) return;
+        // A matching pending activation is transitioned exactly once by startDuration.
+        long activationId = uavStates.startDuration(roomCode, player.getId());
+        if (activationId < 0) return;
+
+        // Schedule the effect to end only after a fresh location has reached the requester.
         taskScheduler.schedule(() -> {
 
             boolean ended = uavStates.end(
@@ -96,11 +131,6 @@ public class PowerupsService {
 
         }, Duration.ofSeconds(duration));
 
-        notificationPort.powerupActivated(
-                roomCode,
-                player.getId(),
-                Powerup.UAV,
-                duration
-        );
+        notificationPort.powerupStarted(roomCode, player.getId(), duration, cooldown);
     }
 }
