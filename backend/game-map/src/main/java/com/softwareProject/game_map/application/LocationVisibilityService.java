@@ -20,12 +20,13 @@ public class LocationVisibilityService {
     }
 
     public boolean canSeePlayer(String roomCode, Player viewer, Player target, GameSettings settings) {
+
         if (isSeekAndDestroyTarget(roomCode, viewer, target)) return true;
+
         switch (settings.getLocationVisibility()) {
             case EXACT:
                 return true;
             case VICINITY:
-                //TODO uav should maybe give exact location instead ofvicinity
                 return true;
             case TEAM_ONLY:
                 //team 0 is no team and set automatically. we dont want teamless player seeing eachother
@@ -50,6 +51,11 @@ public class LocationVisibilityService {
         if (!powerupStates.isActive(roomCode, viewer.getId(), Powerup.SeekAndDestroy)) return false;
         SeekAndDestroyTargetRepository.Target designated = seekAndDestroyTargets.getTarget(roomCode, viewer.getId());
         return designated != null && designated.playerId().equals(target.getId());
+    }
+    public boolean shouldRevealExactLocation(String roomCode, Player viewer, Player target) {
+        return isSeekAndDestroyTarget(roomCode, viewer, target)
+                || (!viewer.getId().equals(target.getId())
+                && powerupStates.isActive(roomCode, viewer.getId(), Powerup.UAV));
     }
     public boolean isValidLocation(double lat, double lng, double accuracy){
         return Double.isFinite(lat)

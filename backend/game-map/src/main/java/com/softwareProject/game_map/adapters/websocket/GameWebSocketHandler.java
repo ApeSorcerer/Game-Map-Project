@@ -87,9 +87,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     //if the visibility service determines that this player is allowed to see the player we
                     // recieved location update from, send the data to that player's session
                     if (visibilityService.canSeePlayer(roomCode, viewer, sender, room.getSettings() )){
-
-                        boolean seekAndDestroyTarget = visibilityService.isSeekAndDestroyTarget(roomCode, viewer, sender);
-                        PlayerLocationData visibleLocation = visibilityService.getVisibleLocation(data, room.getSettings(), seekAndDestroyTarget);
+                        PlayerLocationData visibleLocation = visibilityService.getVisibleLocation(
+                                data, room.getSettings(), visibilityService.shouldRevealExactLocation(roomCode, viewer, sender));
                             Map<String, Object> response = new HashMap<>();
                             response.put("type", "PLAYER_LOCATION");
                             response.put("data", visibleLocation);
