@@ -83,7 +83,7 @@ public class BoundaryValidator {
         }
 
         if (areaSquareMeters(pointList) < MIN_AREA) {
-            return "The play area is too small.  Spread the points out more";
+            return "The play area is too thin.  Spread the points out more";
         }
 
         // All checks pass:
