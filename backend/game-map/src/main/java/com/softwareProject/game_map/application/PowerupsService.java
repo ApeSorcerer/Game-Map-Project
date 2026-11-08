@@ -114,6 +114,9 @@ public class PowerupsService {
                 duration
         );
         notificationPort.requestLocationRefresh(roomCode, player.getId());
+        if (room.getPlayers().stream().noneMatch(other -> !other.getId().equals(player.getId()))) {
+            beginUavDuration(player, roomCode, room);
+        }
     }
 
     private void beginUavDuration(Player player, String roomCode, Room room) {
