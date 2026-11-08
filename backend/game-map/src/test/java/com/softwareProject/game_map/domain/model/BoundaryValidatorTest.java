@@ -69,7 +69,7 @@ class BoundaryValidatorTest {
         List<GeoPoint> points = new ArrayList<>();
         for (int i = 0; i < 31; i++) {
             double angle = 2 * Math.PI * i / 31;
-            points.add(p(200 * Math.sin(angle), 200 * Math.cose(angle)));
+            points.add(p(200 * Math.sin(angle), 200 * Math.cos(angle)));
         }
         String error = errorFor(points);
         assertTrue(error.contains("at most"));
