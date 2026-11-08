@@ -2,6 +2,8 @@ package com.softwareProject.game_map.domain.model;
 
 import java.util.List;
 
+// IF A RULE IS CHANGED HERE, KEEP FRONTEND lib\boundary.ts
+// IN SYNC.
 public class BoundaryValidator {
     
     //distances in metres.

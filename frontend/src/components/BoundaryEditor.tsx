@@ -94,7 +94,7 @@ export function BoundaryEditor({ value, onChange, disabled }: Props) {
         <div className="flex flex-col gap-3">
             <span className="text-sm font-bold text-ink">Play area</span>
 
-            <div className="flex flex-wrap gap2">
+            <div className="flex flex-wrap gap-2">
                 {SHAPES.map(option => (
                     <Button key={option.label}
                         type="button"
@@ -108,7 +108,7 @@ export function BoundaryEditor({ value, onChange, disabled }: Props) {
             
             <div ref={containerRef} className="isolate h-60 w-full overflow-hidden rounded-lg md:h-80" />
             
-            <label className="flex flex-col gap1 text-sm text-ink-3">
+            <label className="flex flex-col gap-1 text-sm text-ink-3">
                 <span>
                     Size: <span className="font-mono tabular-nums">{size} m</span> from the middle to the edge
                 </span>

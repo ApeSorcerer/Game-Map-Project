@@ -37,7 +37,7 @@ class PolygonBoundaryTest {
     void pointInLeftArmInside() {
         assertTrue(L_SHAPE.containsCoordinates(p(25,5)));
     }
-    @Test 
+    @Test
     void pointInNotchOutside() {
         assertTrue(L_SHAPE.containsCoordinates(p(20,20)));
     }
