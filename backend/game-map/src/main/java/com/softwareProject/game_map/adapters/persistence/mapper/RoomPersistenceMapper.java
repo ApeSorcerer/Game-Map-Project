@@ -78,7 +78,9 @@ public class RoomPersistenceMapper {
         e.setTeamSize(s.getTeamSize()); e.setLetPlayersJoinMidgame(s.isLetPlayersJoinMidgame());
         e.setAllowPowerups(s.isAllowPowerups()); e.setPowerupsAllowed(s.getAllowedPowerups());
         e.setUavCooldownSeconds(s.getUAV_cooldown_seconds()); e.setUavDurationSeconds(s.getUAV_duration_seconds());
-        e.setUavRadiusMeters(s.getUAV_radius_meters());
+        e.setSeekAndDestroyCooldownSeconds(s.getSeekAndDestroy_cooldown_seconds());
+        e.setSeekAndDestroyDurationSeconds(s.getSeekAndDestroy_duration_seconds());
+        e.setTeamPowerupSettingsJson(teamPowerupSettingsToJson(s.getTeamPowerupSettings()));
         e.setBoundaryJson(boundaryToJson(s.getBoundary())); //saves boundary as JSON
         return e;
     }
@@ -91,9 +93,29 @@ public class RoomPersistenceMapper {
         s.setTeamSize(e.getTeamSize()); s.setLetPlayersJoinMidgame(e.isLetPlayersJoinMidgame());
         s.setAllowPowerups(e.isAllowPowerups()); s.setAllowedPowerups(e.getPowerupsAllowed());
         s.setUAV_cooldown_seconds(e.getUavCooldownSeconds()); s.setUAV_duration_seconds(e.getUavDurationSeconds());
-        s.setUAV_radius_meters(e.getUavRadiusMeters());
+        s.setSeekAndDestroy_cooldown_seconds(e.getSeekAndDestroyCooldownSeconds() == null ? 300 : e.getSeekAndDestroyCooldownSeconds());
+        s.setSeekAndDestroy_duration_seconds(e.getSeekAndDestroyDurationSeconds() == null ? 30 : e.getSeekAndDestroyDurationSeconds());
+        s.setTeamPowerupSettings(teamPowerupSettingsFromJson(e.getTeamPowerupSettingsJson()));
         s.setBoundary(boundaryFromJson(e.getBoundaryJson())); // rebuilds boundary from JSON
         return s;
+    }
+
+    private String teamPowerupSettingsToJson(Map<Long, TeamPowerupSettings> settings) {
+        try {
+            return objectMapper.writeValueAsString(settings);
+        } catch (JacksonException ex) {
+            throw new IllegalStateException("Couldn't save team powerup settings", ex);
+        }
+    }
+
+    private Map<Long, TeamPowerupSettings> teamPowerupSettingsFromJson(String json) {
+        if (json == null || json.isBlank()) return Map.of();
+        try {
+            var type = objectMapper.getTypeFactory().constructMapType(HashMap.class, Long.class, TeamPowerupSettings.class);
+            return objectMapper.readValue(json, type);
+        } catch (JacksonException ex) {
+            throw new IllegalStateException("Couldn't read team powerup settings", ex);
+        }
     }
 
     // keeps the type so it knows what to rebuild later

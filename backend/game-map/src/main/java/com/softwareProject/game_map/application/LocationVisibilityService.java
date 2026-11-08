@@ -6,23 +6,31 @@ import com.softwareProject.game_map.domain.model.LocationVisibility;
 import com.softwareProject.game_map.domain.model.Player;
 import com.softwareProject.game_map.domain.model.PlayerLocationData;
 import com.softwareProject.game_map.application.ports.PowerupStateRepository;
+import com.softwareProject.game_map.application.ports.SeekAndDestroyTargetRepository;
+import com.softwareProject.game_map.domain.model.Powerup;
 import org.springframework.stereotype.Service;
 
 @Service
 public class LocationVisibilityService {
-    private final PowerupStateRepository uavStates;
-    public LocationVisibilityService(PowerupStateRepository uavStates) { this.uavStates = uavStates; }
+    private final PowerupStateRepository powerupStates;
+    private final SeekAndDestroyTargetRepository seekAndDestroyTargets;
+    public LocationVisibilityService(PowerupStateRepository powerupStates, SeekAndDestroyTargetRepository seekAndDestroyTargets) {
+        this.powerupStates = powerupStates;
+        this.seekAndDestroyTargets = seekAndDestroyTargets;
+    }
 
     public boolean canSeePlayer(String roomCode, Player viewer, Player target, GameSettings settings) {
+
+        if (isSeekAndDestroyTarget(roomCode, viewer, target)) return true;
+
         switch (settings.getLocationVisibility()) {
             case EXACT:
                 return true;
             case VICINITY:
-                //TODO uav should maybe give exact location instead ofvicinity
                 return true;
             case TEAM_ONLY:
                 //team 0 is no team and set automatically. we dont want teamless player seeing eachother
-                if (uavStates.isActive(roomCode, viewer.getId()) && !viewer.getId().equals(target.getId())){
+                if (powerupStates.isActive(roomCode, viewer.getId(), Powerup.UAV) && !viewer.getId().equals(target.getId())){
                     return true;
                 }
                 if (viewer.getTeamId().equals(target.getTeamId()) && viewer.getTeamId().isAssigned()){
@@ -30,13 +38,24 @@ public class LocationVisibilityService {
                 }
                 return false;
             case NONE:
-                if (uavStates.isActive(roomCode, viewer.getId()) && !viewer.getId().equals(target.getId())){
+                if (powerupStates.isActive(roomCode, viewer.getId(), Powerup.UAV) && !viewer.getId().equals(target.getId())){
                     return true;
                 }
                 return false;
             default:
                 return false;
         }
+    }
+
+    public boolean isSeekAndDestroyTarget(String roomCode, Player viewer, Player target) {
+        if (!powerupStates.isActive(roomCode, viewer.getId(), Powerup.SeekAndDestroy)) return false;
+        SeekAndDestroyTargetRepository.Target designated = seekAndDestroyTargets.getTarget(roomCode, viewer.getId());
+        return designated != null && designated.playerId().equals(target.getId());
+    }
+    public boolean shouldRevealExactLocation(String roomCode, Player viewer, Player target) {
+        return isSeekAndDestroyTarget(roomCode, viewer, target)
+                || (!viewer.getId().equals(target.getId())
+                && powerupStates.isActive(roomCode, viewer.getId(), Powerup.UAV));
     }
     public boolean isValidLocation(double lat, double lng, double accuracy){
         return Double.isFinite(lat)
@@ -76,6 +95,10 @@ public class LocationVisibilityService {
         return approximate;
     }
     public PlayerLocationData getVisibleLocation(PlayerLocationData data, GameSettings settings){
+        return getVisibleLocation(data, settings, false);
+    }
+    public PlayerLocationData getVisibleLocation(PlayerLocationData data, GameSettings settings, boolean forceExact){
+        if (forceExact) return data;
         if (settings.getLocationVisibility() == LocationVisibility.VICINITY){
             return approximateLocation(data, settings.getLocationAccuracy());
         }

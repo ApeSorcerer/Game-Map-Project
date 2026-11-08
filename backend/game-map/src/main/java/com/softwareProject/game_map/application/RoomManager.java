@@ -5,6 +5,7 @@ import com.softwareProject.game_map.domain.model.*;
 import com.softwareProject.game_map.domain.repository.RoomRepository;
 import com.softwareProject.game_map.application.ports.ConnectionRegistry; // now uses interface instead of implementation
 import com.softwareProject.game_map.application.ports.PowerupStateRepository;// now uses interface instead of implementation
+import com.softwareProject.game_map.application.ports.SeekAndDestroyTargetRepository;
 
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
@@ -19,15 +20,18 @@ public class RoomManager {
 
     private final RoomRepository roomRepository;
     private final ConnectionRegistry connections;
-    private final PowerupStateRepository uavStates;
+    private final PowerupStateRepository powerupStates;
+    private final SeekAndDestroyTargetRepository seekAndDestroyTargets;
 
     private final RoomUpdateNotifier roomUpdateNotifier;
 
-    public RoomManager(RoomRepository roomRepository, ConnectionRegistry connections, PowerupStateRepository uavStates,
+    public RoomManager(RoomRepository roomRepository, ConnectionRegistry connections, PowerupStateRepository powerupStates,
+                       SeekAndDestroyTargetRepository seekAndDestroyTargets,
                        RoomUpdateNotifier roomUpdateNotifier) {
         this.roomRepository = roomRepository;
         this.connections = connections;
-        this.uavStates = uavStates;
+        this.powerupStates = powerupStates;
+        this.seekAndDestroyTargets = seekAndDestroyTargets;
         this.roomUpdateNotifier = roomUpdateNotifier;
     }
     public Room createRoom(Player host){
@@ -107,12 +111,14 @@ public class RoomManager {
         if (room.getHost().getId().equals(playerId)) {
             roomRepository.deleteByRoomCode(new RoomCode(roomCode));
             connections.removeRoom(roomCode);
-            uavStates.removeRoom(roomCode);
+            powerupStates.removeRoom(roomCode);
+            seekAndDestroyTargets.removeRoom(roomCode);
         } else {
             room.removePlayer(playerId);
             roomRepository.save(room);
             connections.removePlayer(roomCode, playerId);
-            uavStates.removePlayer(roomCode, playerId);
+            powerupStates.removePlayer(roomCode, playerId);
+            seekAndDestroyTargets.removePlayer(roomCode, playerId);
             roomUpdateNotifier.notifyRoomUpdated(roomCode, room);
         }
     }

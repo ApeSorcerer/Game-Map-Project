@@ -62,7 +62,7 @@ export function NumberStepper({
             inputMode="numeric"
             min={min}
             max={max}
-            step={step}
+            step={1}
             disabled={disabled}
             value={value}
             aria-invalid={invalid || undefined}
