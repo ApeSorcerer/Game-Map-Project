@@ -47,22 +47,42 @@ export function offsetPoint(from: GeoPoint, northMeters: number, eastMeters: num
 }
 
 const BOUNDARY_STYLE: L.PathOptions = { color: '#a3238e', weight: 3, fillOpacity: 0.08 };
+const DRAFT_STYLE: L.PathOptions = { ...BOUNDARY_STYLE, dashArray: '6 6', fillOpacity: 0 };
+const CORNER_STYLE: L.CircleMarkerOptions = { radius: 5, color: '#a3238e', weight: 2, fillColor: '#ffffff', fillOpacity: 1, interactive: false,}; 
+
 
 // Clears layer and draws boundary on it, returns drawn shape or null.
-export function drawBoundary(layer: L.LayerGroup, boundary: GameBoundary | null) {
+export function drawBoundary(layer: L.LayerGroup, boundary: GameBoundary | null, showCorners = false) {
     // the boundary gets its own layer, this clears last boundary
     layer.clearLayers();
     // returns if no boundary
     if (!boundary) return null;
 
-    const shape = 
-        boundary.type === 'CIRCLE'
-        // Circle takes radius
-        ? L.circle([boundary.center.lat, boundary.center.lng], { ...BOUNDARY_STYLE, radius: boundary.radiusMeters })
-        // otherwise map points as pairs
-        : L.polygon(boundary.points.map(p => [p.lat, p.lng] as L.LatLngTuple), BOUNDARY_STYLE);
+    // draws circle layer
+    if (boundary.type === 'CIRCLE') {
+        const circle = L.circle([boundary.center.lat, boundary.center.lng], { ...BOUNDARY_STYLE, radius: boundary.radiusMeters });
+        circle.addTo(layer);
+        return circle;
+    }
 
-    shape.addTo(layer);
+    // leafleat Points
+    const latLngs = boundary.points.map(p => [p.lat, p.lng] as L.LatLngTuple);
+
+    // Unfinished shapes are dashed with no fille, valid ones are solid.
+    const style = validateBoundary(boundary) ? DRAFT_STYLE : BOUNDARY_STYLE;
+
+    // 3+ points = closed shape. 2 points: line. 1: just dot
+    const shape =
+        latLngs.length >= 3 ? L.polygon(latLngs, style)
+        : latLngs.length === 2 ? L.polyline(latLngs, style)
+        : null;
+    // skips one point
+    shape?.addTo(layer);
+
+    // marks points while drawing
+    if (showCorners) {
+        latLngs.forEach(point => L.circleMarker(point, CORNER_STYLE).addTo(layer));
+    }
     return shape;
 }
 
