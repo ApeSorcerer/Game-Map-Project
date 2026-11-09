@@ -532,3 +532,23 @@
 .play-area-map .pa-handle.leaflet-drag-target {
   cursor: grabbing;
 }
+.play-area-map .pa-transform {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--color-course);
+  border-radius: 9999px;
+  background: var(--color-raised);
+  box-shadow: var(--shadow-float);
+  color: var(--color-course);
+}
+.play-area-map .pa-transform svg {
+  width: 18px;
+  height: 18px;
+}
+.play-area-map .pa-handle:focus-visible {
+  outline: 3px solid var(--color-beacon);
+  outline-offset: -6px;
+  border-radius: 9999px;
+}
