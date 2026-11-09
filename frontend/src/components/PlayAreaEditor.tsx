@@ -409,14 +409,6 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         };
         map.getContainer().addEventListener('pointerdown', stopFollowing);
         map.getContainer().addEventListener('wheel', stopFollowing, { passive: true });
-        // Focusing a handle off the edge makes the browser scroll the map's clipped box to show it, which
-        // Leaflet doesn't know about: the drawing and the handles then no longer line up. Undo it at once;
-        // bringIntoView pans the map instead.
-        const unscroll = () => {
-            const container = map.getContainer();
-            if (container.scrollLeft || container.scrollTop) container.scrollTo(0, 0);
-        };
-        map.getContainer().addEventListener('scroll', unscroll);
         // Leaflet makes the map focusable for its arrow keys, but gives it no role or name; as an
         // application, screen readers pass the arrow keys to it rather than reading on
         map.getContainer().setAttribute('role', 'application');
@@ -464,7 +456,6 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
             map.stopLocate();
             map.getContainer().removeEventListener('pointerdown', stopFollowing);
             map.getContainer().removeEventListener('wheel', stopFollowing);
-            map.getContainer().removeEventListener('scroll', unscroll);
             map.getContainer().removeEventListener('pointerdown', notePointer, { capture: true });
             mapRef.current = null;
             // Leaflet finishes a zoom animation on a timer, which fails on a removed map; let it finish
@@ -522,7 +513,8 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
                 focusedHandleRef.current = id;
                 const map = mapRef.current;
                 if (!map) return;
-                // the browser may have scrolled the map's box to show this handle (see unscroll)
+                // Focusing a handle off the edge makes the browser scroll the map's clipped box to show it.
+                // Leaflet resets that, but only on the next scroll event, after this handler has measured.
                 map.getContainer().scrollTo(0, 0);
                 if (element.matches(':focus-visible')) bringIntoView(map, marker.getLatLng());
             });
