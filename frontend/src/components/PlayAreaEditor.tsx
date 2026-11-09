@@ -118,11 +118,12 @@ function handlesFit(map: L.Map, boundary: GameBoundary): boolean {
 // buttons. Centre it, and zoom out half a step at a time only as far as that takes; never in. Done
 // once the panel below the map has its new height, and with half steps only for this, so the zoom
 // buttons still land on whole levels where the map's labels are sharp.
-function showWithRoom(map: L.Map, boundary: GameBoundary) {
+// `done` runs after, every time: the handles were placed for the view before, and need placing again.
+function showWithRoom(map: L.Map, boundary: GameBoundary, done: () => void) {
     requestAnimationFrame(() => {
         if (!map.getContainer().isConnected) return;
         map.invalidateSize();
-        if (handlesFit(map, boundary)) return;
+        if (handlesFit(map, boundary)) return done();
         const snap = map.options.zoomSnap;
         map.options.zoomSnap = 0.5;
         const middle = toLatLng(boundaryCenter(boundary));
@@ -134,6 +135,7 @@ function showWithRoom(map: L.Map, boundary: GameBoundary) {
             map.setView(middle, zoom, { animate: false });
         }
         map.options.zoomSnap = snap;
+        done();
     });
 }
 
@@ -215,6 +217,14 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
 
     // set just before a keyboard nudge commits, read once the handles are rebuilt
     const refocusRef = useRef<FocusedHandle | null>(null);
+    // the handle that has keyboard focus, so it can get it back when the handles are placed again
+    const focusedHandleRef = useRef<FocusedHandle | null>(null);
+
+    // after showWithRoom: place the handles for the new view, keeping keyboard focus where it was
+    function afterFit() {
+        if (document.activeElement?.closest('.pa-handle')) refocusRef.current = focusedHandleRef.current;
+        redraw();
+    }
 
     function commit(next: GameBoundary | null, nextTool: Tool = tool, keepSelection = false) {
         setHistory(h => [...h, { draft, tool }]);
@@ -261,7 +271,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         // e.g. "Corner 4 placed", which is about corners mode
         setNotice(null);
         // corners tapped right at the screen's edge would leave handles under the buttons
-        if (mapRef.current && draft) showWithRoom(mapRef.current, draft);
+        if (mapRef.current && draft) showWithRoom(mapRef.current, draft, afterFit);
     }
 
     function locate() {
@@ -271,9 +281,9 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
     }
 
     // the latest handlers, for map and keyboard listeners registered once
-    const actions = useRef({ undo, deleteCorner, onCancel, commit, finishCorners });
+    const actions = useRef({ undo, deleteCorner, onCancel, commit, finishCorners, afterFit });
     useEffect(() => {
-        actions.current = { undo, deleteCorner, onCancel, commit, finishCorners };
+        actions.current = { undo, deleteCorner, onCancel, commit, finishCorners, afterFit };
     });
 
     // the map, made once; the page behind can't scroll while the editor covers it
@@ -336,7 +346,10 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         };
         map.getContainer().addEventListener('pointerdown', stopFollowing);
         map.getContainer().addEventListener('wheel', stopFollowing, { passive: true });
-        // Leaflet makes the map focusable for its arrow keys, but gives it no name
+        // Leaflet makes the map focusable for its arrow keys, but gives it no role or name; as an
+        // application, screen readers pass the arrow keys to it rather than reading on
+        map.getContainer().setAttribute('role', 'application');
+        map.getContainer().setAttribute('aria-roledescription', 'map');
         map.getContainer().setAttribute('aria-label', MAP_LABEL);
         // The map's height changes with the panel below it (a different tool, a message), and Leaflet
         // only measures on its own; out of date, its middle isn't the crosshair's and taps land off.
@@ -410,6 +423,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
             element.setAttribute('aria-label', label);
             // a handle reached with Tab is brought into view (see HANDLE)
             element.addEventListener('focus', () => {
+                focusedHandleRef.current = id;
                 if (element.matches(':focus-visible')) mapRef.current?.panInside(marker.getLatLng(), { padding: [48, 48] });
             });
             element.addEventListener('keydown', e => {
@@ -672,8 +686,6 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         container.addEventListener('pointercancel', onCancelPointer);
         container.addEventListener('keydown', onKey);
         container.classList.add('pa-corners');
-        container.setAttribute('role', 'application');
-        container.setAttribute('aria-roledescription', 'map');
         container.setAttribute('aria-label', 'Map. Arrow keys move it, Enter puts a corner at its middle.');
         container.style.cursor = 'crosshair';
         // two quick taps are two corners, not a zoom
@@ -685,8 +697,6 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
             container.removeEventListener('pointercancel', onCancelPointer);
             container.removeEventListener('keydown', onKey);
             container.classList.remove('pa-corners');
-            container.removeAttribute('role');
-            container.removeAttribute('aria-roledescription');
             container.setAttribute('aria-label', MAP_LABEL);
             container.style.cursor = '';
         };
@@ -741,7 +751,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
             stroke = [];
             if (shape) {
                 actions.current.commit(shape, 'edit');
-                showWithRoom(map, shape);
+                showWithRoom(map, shape, () => actions.current.afterFit());
             } else {
                 setNotice('Draw a loop all the way around the play area.');
             }

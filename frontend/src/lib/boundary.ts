@@ -376,8 +376,9 @@ export function polygonFromStroke(stroke: GeoPoint[]): GameBoundary | null {
         }
     }
     // Simplifying a hairpin or a comb can make its sides cross where the drawing didn't. Prefer outlines
-    // that don't; if every one does, the host is shown the problem and can fix it.
-    const uncrossed = candidates.filter(c => !ringCrosses(c.ring));
+    // that don't, if they're still close to the drawing; a crude one could drop a whole arm without a
+    // word, where a close one that crosses is shown in red for the host to fix.
+    const uncrossed = candidates.filter(c => !ringCrosses(c.ring) && c.error <= 0.1);
     if (uncrossed.length) candidates.splice(0, candidates.length, ...uncrossed);
     const close = (c: typeof candidates[number]) => c.tolerance <= span * 0.03 && c.error <= 0.05;
     const graspable = (c: typeof candidates[number]) => c.ring.length <= DRAWN_POINTS_TARGET;
