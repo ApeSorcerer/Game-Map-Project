@@ -1,22 +1,12 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
+import { PencilIcon, ZoneIcon } from './icons';
+import { PlayAreaEditor } from './PlayAreaEditor';
 import { Button } from './ui/button';
-import { drawBoundary, presetBoundary, type PresetShape } from '../lib/boundary';
-import type { GameBoundary, GeoPoint } from '../types';
-
-const SIZE_MIN = 50;
-const SIZE_MAX = 4500;
-const SIZE_DEFAULT = 300;
-const FALLBACK_CENTER: L.LatLngTuple = [ 53.2745, -9.0490]; // Erye Square coords
-
-const SHAPES: {shape: PresetShape | null; label: string }[] = [
-    { shape: null, label: 'None' },
-    { shape: 'CIRCLE', label: 'Circle' },
-    { shape: 'SQUARE', label: 'Square' },
-    { shape: 'TRIANGLE', label: 'Triangle'},
-];
+import { describeBoundary, drawBoundary } from '../lib/boundary';
+import type { GameBoundary } from '../types';
 
 type Props = {
     value: GameBoundary | null;
@@ -24,36 +14,89 @@ type Props = {
     disabled?: boolean;
 }
 
+/**
+ * The play area in the lobby settings: a preview and buttons. Drawing happens in a full-screen
+ * editor, since a map inside a scrolling form fights the scroll on a phone.
+ */
 export function BoundaryEditor({ value, onChange, disabled }: Props) {
+    const labelId = useId();
+    const summaryId = useId();
+    const [editing, setEditing] = useState(false);
+    const editButtonRef = useRef<HTMLButtonElement>(null);
+
+    function close() {
+        setEditing(false);
+        editButtonRef.current?.focus();
+    }
+
+    return (
+        <div role="group" aria-labelledby={labelId} aria-describedby={summaryId} className="flex flex-col gap-2">
+            <span id={labelId} className="text-base font-bold text-ink-2">Play area</span>
+
+            {value ? (
+                <BoundaryPreview boundary={value} onOpen={disabled ? undefined : () => setEditing(true)} />
+            ) : (
+                <div className="flex h-28 flex-col items-center justify-center gap-1 rounded-control border-2 border-dashed border-rule-strong bg-sunken px-4 text-center">
+                    <ZoneIcon className="size-6 text-ink-3" />
+                    <span className="text-sm font-bold text-ink-2">No play area</span>
+                </div>
+            )}
+
+            <p id={summaryId} className="text-sm text-ink-3">
+                {value
+                    ? `${describeBoundary(value)}.`
+                    : 'Players can go anywhere. Draw one to use the storm.'}
+            </p>
+
+            <div className="flex flex-wrap gap-2">
+                <Button ref={editButtonRef} type="button" variant="secondary" size="sm" disabled={disabled} onClick={() => setEditing(true)}>
+                    <PencilIcon />
+                    {value ? 'Edit play area' : 'Draw play area'}
+                </Button>
+                {value && (
+                    <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => onChange(null)}>
+                        Remove
+                    </Button>
+                )}
+            </div>
+
+            {editing && (
+                <PlayAreaEditor
+                    initial={value}
+                    onCancel={close}
+                    onDone={boundary => {
+                        onChange(boundary);
+                        close();
+                    }}
+                />
+            )}
+        </div>
+    );
+}
+
+// A still map of the area. It doesn't pan or zoom, so scrolling the form over it still scrolls.
+function BoundaryPreview({ boundary, onOpen }: { boundary: GameBoundary; onOpen?: () => void }) {
     const containerRef = useRef<HTMLDivElement>(null);
     const mapRef = useRef<L.Map | null>(null);
     const layerRef = useRef<L.LayerGroup | null>(null);
 
-    // which preset is active, its size, and where its middle is
-    const [shape, setShape] = useState<PresetShape | null>(value?.type === 'CIRCLE' ? 'CIRCLE' : null);
-    const [size, setSize] = useState(value?.type === 'CIRCLE' ? value.radiusMeters : SIZE_DEFAULT);
-    const [center, setCenter] = useState<GeoPoint | null>(value?.type === 'CIRCLE' ? value.center : null);
-
-    //create the map
     useEffect(() => {
         if (!containerRef.current) return;
-        const map = L.map(containerRef.current, { center: FALLBACK_CENTER, zoom: 15, scrollWheelZoom: false });
-        // Openstreetmap credit
+        const map = L.map(containerRef.current, {
+            zoomControl: false,
+            dragging: false,
+            touchZoom: false,
+            scrollWheelZoom: false,
+            doubleClickZoom: false,
+            boxZoom: false,
+            keyboard: false,
+        });
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
             attribution: '&copy; OpenStreetMap contributors',
         }).addTo(map);
-        const layer = L.layerGroup().addTo(map);
+        layerRef.current = L.layerGroup().addTo(map);
         mapRef.current = map;
-        layerRef.current = layer;
-
-        // start on the saved area if there is one, otherwise use hosts location
-        const shown = drawBoundary(layer, value);
-        if (shown) {
-            map.fitBounds(shown.getBounds(), { padding: [20, 20]});
-        }
-        else map.locate({ setView: true, maxZoom: 16 });
-
         return () => {
             map.remove();
             mapRef.current = null;
@@ -61,68 +104,20 @@ export function BoundaryEditor({ value, onChange, disabled }: Props) {
         };
     }, []);
 
-    //redraw when boundary changes
     useEffect(() => {
-        if (layerRef.current) {
-            drawBoundary(layerRef.current, value);
-        }
-    }, [value]);
-
-    function pickShape(next: PresetShape | null) {
-        setShape(next);
-        if (next === null) {
-            onChange(null);
-            return;
-        }
         const map = mapRef.current;
-        if (!map) return;
-        const mid = map.getCenter();
-        const nextCenter = { lat:mid.lat, lng:mid.lng};
-        setCenter(nextCenter);
-        onChange(presetBoundary(next, nextCenter, size));
-    }
-
-    function changeSize(nextSize: number) {
-        setSize(nextSize);
-        if (shape && center){
-            onChange(presetBoundary(shape, center, nextSize));
-        }
-    }
-
+        const layer = layerRef.current;
+        if (!map || !layer) return;
+        const shape = drawBoundary(layer, boundary);
+        if (shape) map.fitBounds(shape.getBounds(), { padding: [16, 16], animate: false });
+    }, [boundary]);
 
     return (
-        <div className="flex flex-col gap-3">
-            <span className="text-sm font-bold text-ink">Play area</span>
-
-            <div className="flex flex-wrap gap2">
-                {SHAPES.map(option => (
-                    <Button key={option.label}
-                        type="button"
-                        size="sm"
-                        variant={shape === option.shape ? 'default' : 'outline'}
-                        disabled={disabled}
-                        onClick={() => pickShape(option.shape)}
-                    > {option.label}</Button>
-                ))}
-            </div>
-            
-            <div ref={containerRef} className="isolate h-60 w-full overflow-hidden rounded-lg md:h-80" />
-            
-            <label className="flex flex-col gap1 text-sm text-ink-3">
-                <span>
-                    Size: <span className="font-mono tabular-nums">{size} m</span> from the middle to the edge
-                </span>
-                <input
-                    type="range"
-                    min={SIZE_MIN}
-                    max={SIZE_MAX}
-                    step={50}
-                    value={size}
-                    disabled={disabled || shape === null}
-                    onChange={e => changeSize(Number(e.target.value))} />
-            </label>
-
-            <p className="text-sm text-ink-3"> Move the map to where you want to play, then pick a shape.</p>
-        </div>
+        <div
+            ref={containerRef}
+            onClick={onOpen}
+            className="game-map isolate h-44 w-full overflow-hidden rounded-control border border-rule md:h-56"
+            style={{ cursor: onOpen ? 'pointer' : undefined }}
+        />
     );
 }

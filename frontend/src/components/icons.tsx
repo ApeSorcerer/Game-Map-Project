@@ -198,3 +198,83 @@ export function HeadingIcon(props: IconProps) {
     </Icon>
   )
 }
+
+export function CloseIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6 6l12 12M18 6 6 18" />
+    </Icon>
+  )
+}
+
+/** Draw freehand */
+export function PencilIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" />
+      <path d="m13.5 6.5 4 4" />
+    </Icon>
+  )
+}
+
+/** Place corners one by one */
+export function PolygonIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M5 8l7-4 7 6-3 9H7z" />
+      <circle cx="5" cy="8" r="1.5" fill="currentColor" />
+      <circle cx="12" cy="4" r="1.5" fill="currentColor" />
+      <circle cx="19" cy="10" r="1.5" fill="currentColor" />
+    </Icon>
+  )
+}
+
+export function CircleShapeIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="8" />
+    </Icon>
+  )
+}
+
+export function SquareShapeIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="5" y="5" width="14" height="14" rx="1" />
+    </Icon>
+  )
+}
+
+export function TriangleShapeIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 4 20.5 19h-17z" />
+    </Icon>
+  )
+}
+
+export function UndoIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M9 14 4 9l5-5" />
+      <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+    </Icon>
+  )
+}
+
+export function TrashIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+    </Icon>
+  )
+}
+
+/** Drag to move */
+export function MoveIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 3v18M3 12h18M12 3 9.5 5.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5" />
+    </Icon>
+  )
+}

@@ -41,22 +41,24 @@ export function compassPoint(bearing: number): CompassPoint {
   return COMPASS[Math.round(bearing / 45) % 8];
 }
 
-// nearest point to the origin on the segment a–b
-function nearestOnSegment(a: Local, b: Local): Local {
+const ORIGIN: Local = { x: 0, y: 0 };
+
+// nearest point to `p` (by default the origin) on the segment a–b
+function nearestOnSegment(a: Local, b: Local, p: Local = ORIGIN): Local {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const lengthSq = dx * dx + dy * dy;
-  const t = lengthSq === 0 ? 0 : Math.min(1, Math.max(0, -(a.x * dx + a.y * dy) / lengthSq));
+  const t = lengthSq === 0 ? 0 : Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSq));
   return { x: a.x + t * dx, y: a.y + t * dy };
 }
 
-// even-odd ray cast from the origin
-function containsOrigin(ring: Local[]): boolean {
+// even-odd ray cast east from `p` (by default the origin), the same test as the server's
+function contains(ring: Local[], p: Local = ORIGIN): boolean {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const a = ring[i];
     const b = ring[j];
-    if (a.y > 0 !== b.y > 0 && 0 < ((b.x - a.x) * -a.y) / (b.y - a.y) + a.x) inside = !inside;
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
   }
   return inside;
 }
@@ -82,7 +84,105 @@ function outsideBoundary(at: GeoPoint, boundary: GameBoundary): Outside {
       nearest = q;
     }
   }
-  return { meters: containsOrigin(ring) ? -distance : distance, bearing: bearingOf(nearest) };
+  return { meters: contains(ring) ? -distance : distance, bearing: bearingOf(nearest) };
+}
+
+// ---- the way back -----------------------------------------------------------------------------
+// Safe ground is inside both the play area and the zone. From outside it, the nearest safe point is on
+// the play area's edge where that is inside the zone, or on the zone's edge where that is inside the play area.
+
+type Disk = { centre: Local; radius: number };
+
+// a centimetre of slack, so a point computed on a circle's edge still counts as on it
+const inDisk = (p: Local, { centre, radius }: Disk) => Math.hypot(p.x - centre.x, p.y - centre.y) <= radius + 0.01;
+
+const along = (a: Local, b: Local, t: number): Local => ({ x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) });
+
+// where the line through a and b crosses the disk's edge, as fractions of a–b (first ≤ second); null if it misses
+function lineCrossings(a: Local, b: Local, { centre, radius }: Disk): [number, number] | null {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const fx = a.x - centre.x;
+  const fy = a.y - centre.y;
+  const lengthSq = dx * dx + dy * dy;
+  const half = fx * dx + fy * dy;
+  const discriminant = half * half - lengthSq * (fx * fx + fy * fy - radius * radius);
+  if (lengthSq === 0 || discriminant <= 0) return null;
+  const root = Math.sqrt(discriminant);
+  return [(-half - root) / lengthSq, (-half + root) / lengthSq];
+}
+
+// angles (around the disk's centre) where its edge crosses the other circle
+function circleCrossings(disk: Disk, other: Disk): number[] {
+  const dx = other.centre.x - disk.centre.x;
+  const dy = other.centre.y - disk.centre.y;
+  const d = Math.hypot(dx, dy);
+  if (d === 0 || d >= disk.radius + other.radius || d <= Math.abs(disk.radius - other.radius)) return [];
+  const cos = (d * d + disk.radius * disk.radius - other.radius * other.radius) / (2 * d * disk.radius);
+  const spread = Math.acos(Math.min(1, Math.max(-1, cos)));
+  const toOther = Math.atan2(dy, dx);
+  return [toOther - spread, toOther + spread];
+}
+
+const TURN = 2 * Math.PI;
+const wrap = (angle: number) => ((angle % TURN) + TURN) % TURN;
+
+// Cut the disk's edge at `cuts` (angles) and return, for every piece whose middle passes `keep`, its nearest
+// point to the origin.
+function nearestOnArcs(disk: Disk, cuts: number[], keep: (p: Local) => boolean): Local[] {
+  const pointAt = (angle: number): Local => ({
+    x: disk.centre.x + disk.radius * Math.cos(angle),
+    y: disk.centre.y + disk.radius * Math.sin(angle),
+  });
+  // the edge comes closest to the origin on the far side of the centre from it
+  const closest = Math.atan2(-disk.centre.y, -disk.centre.x);
+  if (cuts.length === 0) return keep(pointAt(closest)) ? [pointAt(closest)] : [];
+  const sorted = cuts.map(wrap).sort((a, b) => a - b);
+  const found: Local[] = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const start = sorted[i];
+    const end = i + 1 < sorted.length ? sorted[i + 1] : sorted[0] + TURN;
+    if (end - start < 1e-9 || !keep(pointAt((start + end) / 2))) continue;
+    // past the closest angle, distance only grows towards either end of the piece
+    const into = wrap(closest - start);
+    if (into <= end - start) found.push(pointAt(start + into));
+    else found.push(pointAt(start), pointAt(end));
+  }
+  return found;
+}
+
+// How far `at` is from the nearest safe point, and the bearing to it. Null if the play area and the zone
+// don't overlap.
+function outsideSafeArea(at: GeoPoint, zone: StormCircle, boundary: GameBoundary): Outside | null {
+  const disk: Disk = { centre: toLocal(at, zone.center), radius: zone.radiusMeters };
+  const found: Local[] = [];
+  if (boundary.type === 'CIRCLE') {
+    const area: Disk = { centre: toLocal(at, boundary.center), radius: boundary.radiusMeters };
+    found.push(...nearestOnArcs(area, circleCrossings(area, disk), p => inDisk(p, disk)));
+    found.push(...nearestOnArcs(disk, circleCrossings(disk, area), p => inDisk(p, area)));
+  } else {
+    const ring = boundary.points.map(p => toLocal(at, p));
+    const cuts: number[] = [];
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i];
+      const b = ring[(i + 1) % ring.length];
+      const crossings = lineCrossings(a, b, disk);
+      if (!crossings) continue;
+      // the part of this edge inside the zone
+      const from = Math.max(0, crossings[0]);
+      const to = Math.min(1, crossings[1]);
+      if (from <= to) found.push(nearestOnSegment(along(a, b, from), along(a, b, to)));
+      for (const t of crossings) {
+        if (t < 0 || t > 1) continue;
+        const p = along(a, b, t);
+        cuts.push(Math.atan2(p.y - disk.centre.y, p.x - disk.centre.x));
+      }
+    }
+    found.push(...nearestOnArcs(disk, cuts, p => contains(ring, p)));
+  }
+  if (found.length === 0) return null;
+  const nearest = found.reduce((best, p) => (Math.hypot(p.x, p.y) < Math.hypot(best.x, best.y) ? p : best));
+  return { meters: Math.hypot(nearest.x, nearest.y), bearing: bearingOf(nearest) };
 }
 
 // ---- the zone over time -----------------------------------------------------------------------
@@ -117,7 +217,8 @@ export type StormStatus = {
 };
 
 // Whether a fix is in the storm: outside the play area or outside the zone, by more than its accuracy
-// (at most 50 m). Null when safe. The way back points at whichever is further away.
+// (at most 50 m). Null when safe. The way back points at the nearest ground inside both; if they somehow
+// don't overlap, at whichever is further away.
 export function stormStatus(
   at: GeoPoint,
   accuracy: number,
@@ -129,8 +230,10 @@ export function stormStatus(
   const fromArea = boundary ? outsideBoundary(at, boundary) : null;
   const outsidePlayArea = fromArea !== null && fromArea.meters > tolerance;
   if (fromZone.meters <= tolerance && !outsidePlayArea) return null;
-  const worst = fromArea && fromArea.meters > fromZone.meters ? fromArea : fromZone;
-  return { outsidePlayArea, metersToSafety: worst.meters, bearing: worst.bearing, heading: compassPoint(worst.bearing) };
+  const way =
+    (boundary && outsideSafeArea(at, zone, boundary)) ??
+    (fromArea && fromArea.meters > fromZone.meters ? fromArea : fromZone);
+  return { outsidePlayArea, metersToSafety: way.meters, bearing: way.bearing, heading: compassPoint(way.bearing) };
 }
 
 // ---- drawing ----------------------------------------------------------------------------------
@@ -270,21 +373,97 @@ function formatMinutes(seconds: number): string {
   return rest ? `${Math.floor(minutes / 60)} h ${rest} min` : `${minutes / 60} h`;
 }
 
+// ---- the biggest circle that fits -------------------------------------------------------------
+// A copy of the server's search (BoundaryGeometry): same projection around the corners' average, same grid,
+// same refinement, so the two land within a few centimetres of each other.
+
+const GRID_CELLS = 48; // grid search resolution
+const REFINE_CANDIDATES = 8; // best grid cells refined by local search
+const REFINE_STOP = 0.01; // metres
+// taken off the result, so rounding differences between here and the server can't put the limit above theirs
+const INSCRIBED_MARGIN_M = 1;
+
+// distance from p to the ring's edge: positive inside, negative outside
+function clearance(ring: Local[], p: Local): number {
+  let best = Infinity;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const q = nearestOnSegment(ring[i], ring[j], p);
+    best = Math.min(best, Math.hypot(p.x - q.x, p.y - q.y));
+  }
+  return contains(ring, p) ? best : -best;
+}
+
+// shrinking compass search for a spot further from the edge
+function refine(ring: Local[], start: Local, clear: number, step: number): number {
+  let { x, y } = start;
+  let c = clear;
+  for (let iter = 0; iter < 10_000 && step > REFINE_STOP; iter++) {
+    let best = { x, y, c };
+    for (let d = 0; d < 8; d++) {
+      const angle = (d * Math.PI) / 4;
+      const p = { x: x + step * Math.cos(angle), y: y + step * Math.sin(angle) };
+      const pc = clearance(ring, p);
+      if (pc > best.c) best = { ...p, c: pc };
+    }
+    if (best.c > c) ({ x, y, c } = best);
+    else step /= 2;
+  }
+  return c;
+}
+
+// Radius of the biggest circle inside a polygon: grid search over its bounding box, then refine the best cells.
+function inscribedRadius(points: GeoPoint[]): number {
+  if (points.length < 3) return 0;
+  const first = points[0];
+  const last = points[points.length - 1];
+  const corners = points.length > 3 && first.lat === last.lat && first.lng === last.lng ? points.slice(0, -1) : points;
+  const lat0 = corners.reduce((sum, p) => sum + p.lat, 0) / corners.length;
+  const lng0 = corners.reduce((sum, p) => sum + p.lng, 0) / corners.length;
+  const cosLat0 = Math.cos(lat0 * (Math.PI / 180));
+  const ring = corners.map(p => ({
+    x: (p.lng - lng0) * cosLat0 * METERS_PER_DEGREE_LAT,
+    y: (p.lat - lat0) * METERS_PER_DEGREE_LAT,
+  }));
+  const minX = Math.min(...ring.map(p => p.x));
+  const maxX = Math.max(...ring.map(p => p.x));
+  const minY = Math.min(...ring.map(p => p.y));
+  const maxY = Math.max(...ring.map(p => p.y));
+  const cell = Math.max(maxX - minX, maxY - minY) / GRID_CELLS;
+  if (!(cell > 0)) return 0;
+  const candidates: { p: Local; c: number }[] = [];
+  for (let i = 0; i < Math.ceil((maxX - minX) / cell); i++) {
+    for (let j = 0; j < Math.ceil((maxY - minY) / cell); j++) {
+      const p = { x: minX + (i + 0.5) * cell, y: minY + (j + 0.5) * cell };
+      const c = clearance(ring, p);
+      if (c > 0) candidates.push({ p, c });
+    }
+  }
+  // a sliver no grid cell lands in: measure from the corners' average
+  if (candidates.length === 0) return Math.max(0, clearance(ring, ORIGIN));
+  candidates.sort((a, b) => b.c - a.c);
+  let best = candidates[0].c;
+  for (const { p, c } of candidates.slice(0, REFINE_CANDIDATES)) best = Math.max(best, refine(ring, p, c, cell / 2));
+  return best;
+}
+
+// the search takes a few milliseconds and the lobby asks on every render, so remember the last answer
+let lastInscribed: { points: GeoPoint[]; radius: number } | null = null;
+
+function cachedInscribedRadius(points: GeoPoint[]): number {
+  const last = lastInscribed;
+  if (last?.points.length === points.length && last.points.every((p, i) => p.lat === points[i].lat && p.lng === points[i].lng)) {
+    return last.radius;
+  }
+  const radius = inscribedRadius(points);
+  lastInscribed = { points: points.map(p => ({ ...p })), radius };
+  return radius;
+}
+
 // Largest final radius the play area allows (the server's limit is 0.9 × the biggest circle that fits),
-// rounded down to the stepper's 5 m. For a polygon this measures from the middle of its corners, which is
-// exact for the regular shapes the boundary editor makes.
+// rounded down to the stepper's 5 m.
 export function finalRadiusLimit(boundary: GameBoundary | null): number {
   if (!boundary) return STORM_FINAL_RADIUS_MAX;
-  let fits: number;
-  if (boundary.type === 'CIRCLE') {
-    fits = boundary.radiusMeters;
-  } else {
-    const n = boundary.points.length;
-    const middle = {
-      lat: boundary.points.reduce((sum, p) => sum + p.lat, 0) / n,
-      lng: boundary.points.reduce((sum, p) => sum + p.lng, 0) / n,
-    };
-    fits = -outsideBoundary(middle, boundary).meters;
-  }
-  return Math.min(STORM_FINAL_RADIUS_MAX, Math.floor((0.9 * fits) / 5) * 5);
+  const limit =
+    boundary.type === 'CIRCLE' ? 0.9 * boundary.radiusMeters : 0.9 * cachedInscribedRadius(boundary.points) - INSCRIBED_MARGIN_M;
+  return Math.min(STORM_FINAL_RADIUS_MAX, Math.floor(limit / 5) * 5);
 }

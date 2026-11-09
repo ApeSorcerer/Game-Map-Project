@@ -466,3 +466,69 @@
     filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.85) saturate(0.7);
   }
 }
+
+/*
+  Play area editor handles. Each is a 44px touch target around a small dot (see handleIcon in
+  PlayAreaEditor.tsx); the target itself is invisible.
+*/
+.play-area-map.leaflet-container {
+  background: var(--color-sunken);
+  font-family: var(--font-sans);
+}
+.play-area-map .pa-handle {
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 0;
+}
+.play-area-map .pa-dot {
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--color-course);
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  transition: transform 120ms var(--ease-snap);
+}
+.play-area-map .pa-dot-selected {
+  border-color: #fff;
+  background: var(--color-course);
+  transform: scale(1.35);
+}
+.play-area-map .pa-dot-first {
+  border-width: 4px;
+  outline: 3px solid color-mix(in oklab, var(--color-course) 45%, transparent);
+  transform: scale(1.25);
+}
+.play-area-map .pa-dot-radius {
+  border-color: var(--color-ink);
+}
+.play-area-map .pa-add {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: color-mix(in oklab, #fff 85%, transparent);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  color: var(--color-course);
+  font: 700 18px/1 var(--font-sans);
+}
+.play-area-map .pa-move {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+  background: var(--color-raised);
+  box-shadow: var(--shadow-float);
+  color: var(--color-ink);
+}
+.play-area-map .pa-move svg {
+  width: 22px;
+  height: 22px;
+}
+.play-area-map .leaflet-dragging .pa-handle,
+.play-area-map .pa-handle.leaflet-drag-target {
+  cursor: grabbing;
+}

@@ -65,3 +65,213 @@ export function drawBoundary(layer: L.LayerGroup, boundary: GameBoundary | null,
     return shape;
 }
 
+
+// ---- editing ----------------------------------------------------------------------------------
+// Limits the server enforces (BoundaryValidator.java); the editor checks them first so Done never
+// hands the lobby a play area that won't save.
+export const CIRCLE_RADIUS_MIN = 50;
+export const CIRCLE_RADIUS_MAX = 5000;
+export const POLYGON_POINTS_MAX = 30;
+const SPAN_MIN = 20;
+const SPAN_MAX = 10000;
+// a freehand outline is simplified to at most this many corners: enough for its shape, few enough to grab
+const DRAWN_POINTS_TARGET = 16;
+
+type Local = { x: number; y: number };
+
+// metres east (x) and north (y) of `origin`
+function toLocal(origin: GeoPoint, p: GeoPoint): Local {
+    const metersPerDegreeLng = METERS_PER_DEGREE_LAT * Math.cos((origin.lat * Math.PI) / 180);
+    return { x: (p.lng - origin.lng) * metersPerDegreeLng, y: (p.lat - origin.lat) * METERS_PER_DEGREE_LAT };
+}
+
+export function metersBetween(a: GeoPoint, b: GeoPoint): number {
+    const { x, y } = toLocal(a, b);
+    return Math.hypot(x, y);
+}
+
+// largest distance between any two corners
+function spanOf(points: GeoPoint[]): number {
+    let span = 0;
+    for (let i = 0; i < points.length; i++) {
+        for (let j = i + 1; j < points.length; j++) span = Math.max(span, metersBetween(points[i], points[j]));
+    }
+    return span;
+}
+
+export function boundarySpan(boundary: GameBoundary): number {
+    return boundary.type === 'CIRCLE' ? 2 * boundary.radiusMeters : spanOf(boundary.points);
+}
+
+// which side of the line a -> b point p is on: positive left, negative right
+function side(a: Local, b: Local, p: Local): number {
+    return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+}
+
+// whether two edges cross, as the server checks it: each one's ends are strictly either side of the other
+function segmentsCross(a1: Local, a2: Local, b1: Local, b2: Local): boolean {
+    const d1 = side(b1, b2, a1), d2 = side(b1, b2, a2), d3 = side(a1, a2, b1), d4 = side(a1, a2, b2);
+    return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+}
+
+function hasCrossingEdges(points: GeoPoint[]): boolean {
+    const ring = points.map(p => toLocal(points[0], p));
+    const n = ring.length;
+    for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+            if (j === i + 1 || (i === 0 && j === n - 1)) continue; // neighbours share a corner
+            if (segmentsCross(ring[i], ring[(i + 1) % n], ring[j], ring[(j + 1) % n])) return true;
+        }
+    }
+    return false;
+}
+
+// shoelace area in square metres
+function areaOf(points: GeoPoint[]): number {
+    const ring = points.map(p => toLocal(points[0], p));
+    let twice = 0;
+    for (let i = 0; i < ring.length; i++) {
+        const a = ring[i];
+        const b = ring[(i + 1) % ring.length];
+        twice += a.x * b.y - b.x * a.y;
+    }
+    return Math.abs(twice) / 2;
+}
+
+/** What's wrong with a play area, in words for the host, or null when it's fine to save. */
+export function boundaryProblem(boundary: GameBoundary): string | null {
+    if (boundary.type === 'CIRCLE') {
+        if (boundary.radiusMeters < CIRCLE_RADIUS_MIN) return `Make the circle at least ${CIRCLE_RADIUS_MIN} m from the middle to the edge.`;
+        if (boundary.radiusMeters > CIRCLE_RADIUS_MAX) return `Make the circle at most ${CIRCLE_RADIUS_MAX} m from the middle to the edge.`;
+        return null;
+    }
+    const { points } = boundary;
+    if (points.length < 3) return 'A play area needs at least 3 corners.';
+    if (points.length > POLYGON_POINTS_MAX) return `Use at most ${POLYGON_POINTS_MAX} corners. Remove ${points.length - POLYGON_POINTS_MAX}.`;
+    const span = spanOf(points);
+    if (span > SPAN_MAX) return `Make the play area at most ${SPAN_MAX / 1000} km across.`;
+    // before the area: the halves of a crossed outline cancel out in it
+    if (hasCrossingEdges(points)) return 'The edges cross. Drag a corner so the outline doesn\'t cross itself.';
+    // a sliver has a span but no room to play in; the server only checks the span
+    if (span < SPAN_MIN || areaOf(points) < SPAN_MIN * SPAN_MIN) return `Make the play area at least ${SPAN_MIN} m across.`;
+    return null;
+}
+
+/** The middle of a play area: a circle's centre, or the centre of a polygon's area. */
+export function boundaryCenter(boundary: GameBoundary): GeoPoint {
+    if (boundary.type === 'CIRCLE') return boundary.center;
+    const { points } = boundary;
+    const origin = points[0];
+    const ring = points.map(p => toLocal(origin, p));
+    let twice = 0, cx = 0, cy = 0;
+    for (let i = 0; i < ring.length; i++) {
+        const a = ring[i];
+        const b = ring[(i + 1) % ring.length];
+        const cross = a.x * b.y - b.x * a.y;
+        twice += cross;
+        cx += (a.x + b.x) * cross;
+        cy += (a.y + b.y) * cross;
+    }
+    // a degenerate outline has no area to take the centre of; use its corners instead
+    if (Math.abs(twice) < 1e-6) {
+        cx = ring.reduce((sum, p) => sum + p.x, 0) / ring.length;
+        cy = ring.reduce((sum, p) => sum + p.y, 0) / ring.length;
+    } else {
+        cx /= 3 * twice;
+        cy /= 3 * twice;
+    }
+    return offsetPoint(origin, cy, cx);
+}
+
+/** The play area moved so its middle (boundaryCenter) lands on `to`, keeping its size in metres. */
+export function moveBoundary(boundary: GameBoundary, to: GeoPoint): GameBoundary {
+    if (boundary.type === 'CIRCLE') return { ...boundary, center: to };
+    const from = boundaryCenter(boundary);
+    return { type: 'POLYGON', points: boundary.points.map(p => {
+        const { x, y } = toLocal(from, p);
+        return offsetPoint(to, y, x);
+    }) };
+}
+
+// squared distance from p to the segment a–b
+function distanceToSegmentSq(p: Local, a: Local, b: Local): number {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lengthSq = dx * dx + dy * dy;
+    const t = lengthSq === 0 ? 0 : Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSq));
+    const ex = a.x + t * dx - p.x;
+    const ey = a.y + t * dy - p.y;
+    return ex * ex + ey * ey;
+}
+
+// Ramer–Douglas–Peucker: the indices of the points to keep so nothing strays more than `tolerance`
+function simplify(points: Local[], tolerance: number): Local[] {
+    if (points.length < 3) return points;
+    const keep = new Array<boolean>(points.length).fill(false);
+    keep[0] = keep[points.length - 1] = true;
+    const stack: [number, number][] = [[0, points.length - 1]];
+    const toleranceSq = tolerance * tolerance;
+    while (stack.length) {
+        const [first, last] = stack.pop()!;
+        let worst = -1, worstSq = toleranceSq;
+        for (let i = first + 1; i < last; i++) {
+            const d = distanceToSegmentSq(points[i], points[first], points[last]);
+            if (d > worstSq) {
+                worst = i;
+                worstSq = d;
+            }
+        }
+        if (worst !== -1) {
+            keep[worst] = true;
+            stack.push([first, worst], [worst, last]);
+        }
+    }
+    return points.filter((_, i) => keep[i]);
+}
+
+/**
+ * Turns a freehand outline into a polygon with few enough corners to edit and save, or null when the
+ * stroke was too small to be a play area (a tap, a short flick).
+ */
+export function polygonFromStroke(stroke: GeoPoint[]): GameBoundary | null {
+    if (stroke.length < 3) return null;
+    const origin = stroke[0];
+    const local = stroke.map(p => toLocal(origin, p));
+    const span = spanOf(stroke);
+    if (span < SPAN_MIN) return null;
+    // a closed loop: start and end are the same corner, so the stroke is split at its farthest point
+    // and each half simplified, which keeps that far corner where the host drew it
+    let far = 0;
+    for (let i = 1; i < local.length; i++) if (Math.hypot(local[i].x, local[i].y) > Math.hypot(local[far].x, local[far].y)) far = i;
+    let tolerance = Math.max(1, span * 0.02);
+    let ring: Local[] = [];
+    for (let attempt = 0; attempt < 40; attempt++) {
+        const first = simplify(local.slice(0, far + 1), tolerance);
+        const second = simplify([...local.slice(far), local[0]], tolerance);
+        ring = [...first, ...second.slice(1, -1)];
+        if (ring.length <= DRAWN_POINTS_TARGET) break;
+        tolerance *= 1.4;
+    }
+    // drop corners closer together than a step, e.g. where the end of the stroke met its start
+    const minGap = Math.max(2, span * 0.05);
+    const spaced = ring.filter((p, i) => i === 0 || Math.hypot(p.x - ring[i - 1].x, p.y - ring[i - 1].y) >= minGap);
+    while (spaced.length > 3 && Math.hypot(spaced[0].x - spaced.at(-1)!.x, spaced[0].y - spaced.at(-1)!.y) < minGap) spaced.pop();
+    if (spaced.length < 3) return null;
+    return { type: 'POLYGON', points: spaced.map(p => offsetPoint(origin, p.y, p.x)) };
+}
+
+/** A preset shape centred on `center`, `radiusMeters` from the middle to the corners, as an editable polygon or circle. */
+export function presetAt(shape: PresetShape, center: GeoPoint, radiusMeters: number): GameBoundary {
+    const radius = Math.min(CIRCLE_RADIUS_MAX, Math.max(CIRCLE_RADIUS_MIN, Math.round(radiusMeters / 10) * 10));
+    return presetBoundary(shape, center, radius);
+}
+
+/** "Circle, 300 m radius" or "7 corners, 640 m across", for the lobby and the editor. */
+export function describeBoundary(boundary: GameBoundary): string {
+    if (boundary.type === 'CIRCLE') return `Circle, ${formatDistance(boundary.radiusMeters)} radius`;
+    return `${boundary.points.length} corners, ${formatDistance(spanOf(boundary.points))} across`;
+}
+
+function formatDistance(meters: number): string {
+    return meters >= 1000 ? `${(meters / 1000).toFixed(1).replace(/\.0$/, '')} km` : `${Math.round(meters)} m`;
+}

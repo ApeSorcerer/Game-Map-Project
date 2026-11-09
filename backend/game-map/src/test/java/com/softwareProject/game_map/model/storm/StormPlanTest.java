@@ -26,8 +26,21 @@ class StormPlanTest {
                 new Case("triangle", triangle(), 60),
                 new Case("L-shape", lShape(), 50),
                 new Case("arrow", arrow(), 40),
+                new Case("drawn blob", drawnBlob(), 75),
                 // the largest final radius validation allows (0.9 x inscribed), so the zone has little room to move
                 new Case("tight circle", circle(100), 90));
+    }
+
+    // what a freehand drawing gives: 30 corners on a wavy, star-like outline about 1.5 km across, concave
+    static GameBoundary drawnBlob() {
+        double[] xy = new double[60];
+        for (int i = 0; i < 30; i++) {
+            double a = 2 * Math.PI * i / 30;
+            double r = 600 + 250 * Math.sin(5 * a) + 80 * Math.sin(13 * a);
+            xy[2 * i] = r * Math.cos(a);
+            xy[2 * i + 1] = r * Math.sin(a);
+        }
+        return polygon(xy);
     }
 
     static GameSettings settings(GameBoundary boundary, int phases, int grace, double speed, double finalRadius) {

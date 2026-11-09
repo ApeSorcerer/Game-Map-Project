@@ -1,0 +1,606 @@
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+
+import {
+    CircleShapeIcon,
+    CloseIcon,
+    CrosshairIcon,
+    PencilIcon,
+    PolygonIcon,
+    SquareShapeIcon,
+    TrashIcon,
+    TriangleShapeIcon,
+    UndoIcon,
+} from './icons';
+import { Button } from './ui/button';
+import {
+    boundaryCenter,
+    boundaryProblem,
+    CIRCLE_RADIUS_MAX,
+    CIRCLE_RADIUS_MIN,
+    describeBoundary,
+    metersBetween,
+    moveBoundary,
+    offsetPoint,
+    POLYGON_POINTS_MAX,
+    polygonFromStroke,
+    presetAt,
+    type PresetShape,
+} from '../lib/boundary';
+import { cn } from '../lib/utils';
+import type { GameBoundary, GeoPoint } from '../types';
+
+const FALLBACK_CENTER: L.LatLngTuple = [53.2745, -9.049]; // Eyre Square
+// a new preset fills this share of the smaller side of what's on screen
+const PRESET_SHARE = 0.3;
+// freehand points closer than this on screen add nothing but work
+const STROKE_STEP_PX = 4;
+// an edge shorter than this on screen gets no + handle, which would sit on top of its corners
+const ADD_HANDLE_MIN_EDGE_PX = 80;
+
+// edit: drag handles; draw: freehand outline; corners: each tap on the map adds a corner
+type Tool = 'edit' | 'draw' | 'corners';
+type Snapshot = { draft: GameBoundary | null; tool: Tool };
+
+type Props = {
+    initial: GameBoundary | null;
+    onDone: (boundary: GameBoundary | null) => void;
+    onCancel: () => void;
+};
+
+function token(name: string, fallback: string): string {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+}
+
+const toLatLng = (p: GeoPoint): L.LatLngTuple => [p.lat, p.lng];
+const toPoint = (l: L.LatLng): GeoPoint => ({ lat: l.lat, lng: l.lng });
+
+// A handle is a big transparent touch target (44 px) around a small visible dot, so fingers can grab it.
+function handleIcon(kind: 'corner' | 'corner-selected' | 'corner-first' | 'add' | 'move' | 'radius'): L.DivIcon {
+    const inner = {
+        corner: '<span class="pa-dot"></span>',
+        'corner-selected': '<span class="pa-dot pa-dot-selected"></span>',
+        'corner-first': '<span class="pa-dot pa-dot-first"></span>',
+        add: '<span class="pa-add">+</span>',
+        radius: '<span class="pa-dot pa-dot-radius"></span>',
+        move:
+            '<span class="pa-move"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+            '<path d="M12 3v18M3 12h18M12 3 9.5 5.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/></svg></span>',
+    }[kind];
+    return L.divIcon({ className: 'pa-handle', html: inner, iconSize: [44, 44], iconAnchor: [22, 22] });
+}
+
+/**
+ * Full-screen map for drawing the play area: freehand, corner by corner, or from a shape, then
+ * reshaped by dragging corners and moved anywhere. Nothing reaches the lobby until Done.
+ */
+export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
+    const titleId = useId();
+    const hintId = useId();
+    const containerRef = useRef<HTMLDivElement>(null);
+    const mapRef = useRef<L.Map | null>(null);
+    const shapeLayerRef = useRef<L.LayerGroup | null>(null);
+    const handleLayerRef = useRef<L.LayerGroup | null>(null);
+    const meLayerRef = useRef<L.LayerGroup | null>(null);
+    const doneRef = useRef<HTMLButtonElement>(null);
+
+    const [draft, setDraft] = useState<GameBoundary | null>(initial);
+    const [tool, setTool] = useState<Tool>('edit');
+    const [history, setHistory] = useState<Snapshot[]>([]);
+    // the corner picked for deleting
+    const [selected, setSelected] = useState<number | null>(null);
+    // a one-off message, e.g. after a scribble too small to be a play area
+    const [notice, setNotice] = useState<string | null>(null);
+    // with no area yet the map opens on the host's position, so it starts out looking for it
+    const [locating, setLocating] = useState(initial === null);
+    // which + handles fit depends on the zoom
+    const [zoom, setZoom] = useState<number | null>(null);
+
+    const corners = draft?.type === 'POLYGON' ? draft.points.length : 0;
+    const problem = draft && !(tool === 'corners' && corners < 3) ? boundaryProblem(draft) : null;
+    const canFinish = tool !== 'draw' && !(tool === 'corners' && corners < 3) && !problem;
+    const canDeleteCorner = draft?.type === 'POLYGON' && selected !== null && draft.points.length > 3;
+
+    function commit(next: GameBoundary | null, nextTool: Tool = tool) {
+        setHistory(h => [...h, { draft, tool }]);
+        setDraft(next);
+        setTool(nextTool);
+        setSelected(null);
+        setNotice(null);
+    }
+
+    function undo() {
+        const last = history.at(-1);
+        if (!last) return;
+        setHistory(h => h.slice(0, -1));
+        setDraft(last.draft);
+        setTool(last.tool);
+        setSelected(null);
+        setNotice(null);
+    }
+
+    function deleteCorner() {
+        if (draft?.type !== 'POLYGON' || selected === null || draft.points.length <= 3) return;
+        commit({ type: 'POLYGON', points: draft.points.filter((_, i) => i !== selected) });
+    }
+
+    function placePreset(shape: PresetShape) {
+        const map = mapRef.current;
+        if (!map) return;
+        const bounds = map.getBounds();
+        const middle = bounds.getCenter();
+        const wide = metersBetween(toPoint(bounds.getNorthWest()), toPoint(bounds.getNorthEast()));
+        const tall = metersBetween(toPoint(bounds.getNorthWest()), toPoint(bounds.getSouthWest()));
+        commit(presetAt(shape, toPoint(middle), PRESET_SHARE * Math.min(wide, tall)), 'edit');
+    }
+
+    function startCorners() {
+        commit({ type: 'POLYGON', points: [] }, 'corners');
+    }
+
+    function finishCorners() {
+        if (corners < 3) return;
+        setTool('edit');
+        setSelected(null);
+    }
+
+    function locate() {
+        setLocating(true);
+        mapRef.current?.locate({ setView: true, maxZoom: 17, enableHighAccuracy: true });
+    }
+
+    // the latest handlers, for map and keyboard listeners registered once
+    const actions = useRef({ undo, deleteCorner, onCancel, commit, finishCorners });
+    useEffect(() => {
+        actions.current = { undo, deleteCorner, onCancel, commit, finishCorners };
+    });
+
+    // the map, made once; the page behind can't scroll while the editor covers it
+    useEffect(() => {
+        if (!containerRef.current) return;
+        const map = L.map(containerRef.current, { center: FALLBACK_CENTER, zoom: 15, zoomControl: false });
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; OpenStreetMap contributors',
+        }).addTo(map);
+        L.control.zoom({ position: 'bottomright' }).addTo(map);
+        shapeLayerRef.current = L.layerGroup().addTo(map);
+        meLayerRef.current = L.layerGroup().addTo(map);
+        handleLayerRef.current = L.layerGroup().addTo(map);
+        mapRef.current = map;
+
+        map.on('zoomend', () => setZoom(map.getZoom()));
+        map.on('locationfound', (e: L.LocationEvent) => {
+            setLocating(false);
+            meLayerRef.current?.clearLayers();
+            L.circleMarker(e.latlng, {
+                radius: 7,
+                color: '#fff',
+                weight: 3,
+                fillColor: token('--color-beacon', '#1a6bdb'),
+                fillOpacity: 1,
+                interactive: false,
+            }).addTo(meLayerRef.current!);
+        });
+        map.on('locationerror', () => {
+            setLocating(false);
+            setNotice("Couldn't find your location. Move the map by hand instead.");
+        });
+
+        // open on the saved area, otherwise on the host so they can look around from there
+        if (initial) {
+            const shape = initial.type === 'CIRCLE'
+                ? L.circle(toLatLng(initial.center), { radius: initial.radiusMeters })
+                : L.polygon(initial.points.map(toLatLng));
+            // a circle has no bounds until it's on a map
+            shape.addTo(map);
+            map.fitBounds(shape.getBounds(), { padding: [32, 32] });
+            shape.remove();
+        } else {
+            map.locate({ setView: true, maxZoom: 16 });
+        }
+        // the container got its size from the portal after Leaflet measured it
+        const frame = requestAnimationFrame(() => map.invalidateSize());
+
+        const overflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        doneRef.current?.focus();
+        return () => {
+            document.body.style.overflow = overflow;
+            cancelAnimationFrame(frame);
+            // a position arriving after close would move a map that's gone
+            map.stopLocate();
+            map.remove();
+            mapRef.current = null;
+        };
+        // initial is only where to open the map
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    // keyboard: Escape cancels, Ctrl+Z undoes, Delete removes the picked corner
+    useEffect(() => {
+        function onKey(e: KeyboardEvent) {
+            if (e.key === 'Escape') actions.current.onCancel();
+            else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+                e.preventDefault();
+                actions.current.undo();
+            } else if ((e.key === 'Delete' || e.key === 'Backspace') && !(e.target instanceof HTMLInputElement)) {
+                actions.current.deleteCorner();
+            }
+        }
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, []);
+
+    // The shape and its handles. Dragging moves the drawn shape directly; letting go commits it,
+    // which redraws everything from the new draft.
+    useEffect(() => {
+        const shapeLayer = shapeLayerRef.current;
+        const handleLayer = handleLayerRef.current;
+        if (!shapeLayer || !handleLayer) return;
+        shapeLayer.clearLayers();
+        handleLayer.clearLayers();
+        if (!draft) return;
+
+        const color = problem ? token('--color-alarm', '#d3261f') : token('--color-course', '#b0207a');
+        const style: L.PathOptions = { color, weight: 3, fillColor: color, fillOpacity: 0.12, interactive: false };
+        const drawing = tool === 'draw';
+
+        if (draft.type === 'CIRCLE') {
+            const circle = L.circle(toLatLng(draft.center), { ...style, radius: draft.radiusMeters }).addTo(shapeLayer);
+            if (drawing) return;
+            const edgeOf = (center: GeoPoint, radius: number) => toLatLng(offsetPoint(center, 0, radius));
+            const radiusHandle = L.marker(edgeOf(draft.center, draft.radiusMeters), {
+                icon: handleIcon('radius'),
+                draggable: true,
+                keyboard: false,
+                title: 'Drag to resize',
+            }).addTo(handleLayer);
+            const move = L.marker(toLatLng(draft.center), { icon: handleIcon('move'), draggable: true, keyboard: false, title: 'Drag to move' })
+                .addTo(handleLayer);
+            const clampRadius = (r: number) => Math.min(CIRCLE_RADIUS_MAX, Math.max(CIRCLE_RADIUS_MIN, r));
+            radiusHandle.on('drag', () => {
+                circle.setRadius(clampRadius(metersBetween(draft.center, toPoint(radiusHandle.getLatLng()))));
+            });
+            radiusHandle.on('dragend', () => {
+                const radius = Math.round(clampRadius(metersBetween(draft.center, toPoint(radiusHandle.getLatLng()))));
+                actions.current.commit({ ...draft, radiusMeters: radius });
+            });
+            move.on('drag', () => {
+                circle.setLatLng(move.getLatLng());
+                radiusHandle.setLatLng(edgeOf(toPoint(move.getLatLng()), draft.radiusMeters));
+            });
+            move.on('dragend', () => actions.current.commit({ ...draft, center: toPoint(move.getLatLng()) }));
+            return;
+        }
+
+        const points = draft.points;
+        const closed = points.length >= 3;
+        const outline = closed
+            ? L.polygon(points.map(toLatLng), style).addTo(shapeLayer)
+            : L.polyline(points.map(toLatLng), { ...style, dashArray: '6 8' }).addTo(shapeLayer);
+        if (drawing) return;
+
+        const editing = tool === 'edit' && closed;
+        const adders: L.Marker[] = [];
+        let move: L.Marker | null = null;
+        const hideExtras = () => {
+            adders.forEach(m => m.setOpacity(0));
+            move?.setOpacity(0);
+        };
+
+        points.forEach((p, i) => {
+            const kind = i === selected ? 'corner-selected' : tool === 'corners' && i === 0 && closed ? 'corner-first' : 'corner';
+            const marker = L.marker(toLatLng(p), {
+                icon: handleIcon(kind),
+                draggable: true,
+                keyboard: false,
+                title: tool === 'corners' && i === 0 && closed ? 'Tap to finish' : 'Drag to move this corner, tap to pick it',
+                zIndexOffset: 1000,
+            }).addTo(handleLayer);
+            marker.on('dragstart', hideExtras);
+            marker.on('drag', () => {
+                const moved = points.map((q, j) => (j === i ? marker.getLatLng() : toLatLng(q)));
+                outline.setLatLngs(moved);
+            });
+            marker.on('dragend', () => {
+                actions.current.commit({ type: 'POLYGON', points: points.map((q, j) => (j === i ? toPoint(marker.getLatLng()) : q)) });
+            });
+            marker.on('click', () => {
+                if (tool === 'corners' && i === 0 && closed) actions.current.finishCorners();
+                else if (tool === 'edit') setSelected(current => (current === i ? null : i));
+            });
+        });
+
+        if (!editing) return;
+
+        // a "+" halfway along each edge: tap it to add a corner there, or drag it to add and place one
+        const map = mapRef.current;
+        if (map && points.length < POLYGON_POINTS_MAX) {
+            points.forEach((a, i) => {
+                const b = points[(i + 1) % points.length];
+                if (map.latLngToContainerPoint(toLatLng(a)).distanceTo(map.latLngToContainerPoint(toLatLng(b))) < ADD_HANDLE_MIN_EDGE_PX) return;
+                const middle = L.latLng((a.lat + b.lat) / 2, (a.lng + b.lng) / 2);
+                const adder = L.marker(middle, { icon: handleIcon('add'), draggable: true, keyboard: false, title: 'Add a corner here' })
+                    .addTo(handleLayer);
+                adders.push(adder);
+                const withCorner = (at: L.LatLng) => [...points.slice(0, i + 1), toPoint(at), ...points.slice(i + 1)];
+                adder.on('dragstart', hideExtras);
+                adder.on('drag', () => outline.setLatLngs(withCorner(adder.getLatLng()).map(toLatLng)));
+                adder.on('dragend', () => actions.current.commit({ type: 'POLYGON', points: withCorner(adder.getLatLng()) }));
+                adder.on('click', () => actions.current.commit({ type: 'POLYGON', points: withCorner(middle) }));
+            });
+        }
+
+        // the whole shape moves with the handle in its middle
+        const center = boundaryCenter(draft);
+        move = L.marker(toLatLng(center), { icon: handleIcon('move'), draggable: true, keyboard: false, title: 'Drag to move the play area' })
+            .addTo(handleLayer);
+        move.on('dragstart', () => {
+            adders.forEach(m => m.setOpacity(0));
+            handleLayer.eachLayer(layer => {
+                if (layer !== move) (layer as L.Marker).setOpacity(0);
+            });
+        });
+        move.on('drag', () => {
+            const moved = moveBoundary(draft, toPoint(move!.getLatLng()));
+            if (moved.type === 'POLYGON') outline.setLatLngs(moved.points.map(toLatLng));
+        });
+        move.on('dragend', () => actions.current.commit(moveBoundary(draft, toPoint(move!.getLatLng()))));
+    }, [draft, tool, selected, problem, zoom]);
+
+    // corners: each tap on the map is the next corner
+    useEffect(() => {
+        const map = mapRef.current;
+        if (!map || tool !== 'corners') return;
+        const onClick = (e: L.LeafletMouseEvent) => {
+            const points = draft?.type === 'POLYGON' ? draft.points : [];
+            if (points.length >= POLYGON_POINTS_MAX) return;
+            actions.current.commit({ type: 'POLYGON', points: [...points, toPoint(e.latlng)] });
+        };
+        map.on('click', onClick);
+        const container = map.getContainer();
+        container.style.cursor = 'crosshair';
+        return () => {
+            map.off('click', onClick);
+            container.style.cursor = '';
+        };
+    }, [tool, draft]);
+
+    // draw: the map holds still and one finger (or the mouse) traces the outline
+    useEffect(() => {
+        const map = mapRef.current;
+        if (!map || tool !== 'draw') return;
+        const container = map.getContainer();
+        map.dragging.disable();
+        map.touchZoom.disable();
+        map.doubleClickZoom.disable();
+        map.boxZoom.disable();
+        container.style.touchAction = 'none';
+        container.style.cursor = 'crosshair';
+        const trailLayer = L.layerGroup().addTo(map);
+        let stroke: GeoPoint[] = [];
+        let lastPixel: L.Point | null = null;
+        let trail: L.Polyline | null = null;
+        let pointerId: number | null = null;
+
+        const onDown = (e: PointerEvent) => {
+            // a second finger means a pinch, not a line
+            if (pointerId !== null) {
+                pointerId = null;
+                trailLayer.clearLayers();
+                return;
+            }
+            if ((e.target as Element).closest('.leaflet-control')) return;
+            pointerId = e.pointerId;
+            container.setPointerCapture(e.pointerId);
+            const at = map.mouseEventToLatLng(e);
+            stroke = [toPoint(at)];
+            lastPixel = map.mouseEventToContainerPoint(e);
+            trail = L.polyline([at], { color: token('--color-course', '#b0207a'), weight: 4, interactive: false }).addTo(trailLayer);
+        };
+        const onMove = (e: PointerEvent) => {
+            if (e.pointerId !== pointerId || !trail || !lastPixel) return;
+            const pixel = map.mouseEventToContainerPoint(e);
+            if (pixel.distanceTo(lastPixel) < STROKE_STEP_PX) return;
+            lastPixel = pixel;
+            const at = map.mouseEventToLatLng(e);
+            stroke.push(toPoint(at));
+            trail.addLatLng(at);
+        };
+        const onUp = (e: PointerEvent) => {
+            if (e.pointerId !== pointerId) return;
+            pointerId = null;
+            trailLayer.clearLayers();
+            const shape = polygonFromStroke(stroke);
+            stroke = [];
+            if (shape) actions.current.commit(shape, 'edit');
+            else setNotice('Draw a loop all the way around the play area.');
+        };
+        const onCancelPointer = (e: PointerEvent) => {
+            if (e.pointerId !== pointerId) return;
+            pointerId = null;
+            trailLayer.clearLayers();
+        };
+        container.addEventListener('pointerdown', onDown);
+        container.addEventListener('pointermove', onMove);
+        container.addEventListener('pointerup', onUp);
+        container.addEventListener('pointercancel', onCancelPointer);
+        return () => {
+            container.removeEventListener('pointerdown', onDown);
+            container.removeEventListener('pointermove', onMove);
+            container.removeEventListener('pointerup', onUp);
+            container.removeEventListener('pointercancel', onCancelPointer);
+            trailLayer.remove();
+            map.dragging.enable();
+            map.touchZoom.enable();
+            map.doubleClickZoom.enable();
+            map.boxZoom.enable();
+            container.style.touchAction = '';
+            container.style.cursor = '';
+        };
+    }, [tool]);
+
+    let hint: ReactNode;
+    let tools: ReactNode;
+    if (tool === 'draw') {
+        hint = 'Trace the edge of the play area with one finger, then lift it.';
+        tools = (
+            <ToolButton onClick={() => setTool('edit')}>
+                <CloseIcon />
+                Stop drawing
+            </ToolButton>
+        );
+    } else if (tool === 'corners') {
+        hint = corners < 3
+            ? `Tap the map to place each corner. ${corners === 0 ? 'Start anywhere.' : `${3 - corners} more to make a shape.`}`
+            : `${corners} corners. Keep tapping to add more, or tap the first corner to finish.`;
+        tools = (
+            <>
+                <ToolButton onClick={undo} disabled={history.length === 0}>
+                    <UndoIcon />
+                    Undo
+                </ToolButton>
+                <ToolButton onClick={finishCorners} disabled={corners < 3} primary>
+                    Finish shape
+                </ToolButton>
+            </>
+        );
+    } else if (!draft) {
+        hint = 'Move the map to where you will play, then draw the edge or start from a shape.';
+        tools = (
+            <>
+                <div className="grid grid-cols-2 gap-2">
+                    <ToolButton onClick={() => { setNotice(null); setTool('draw'); }} primary>
+                        <PencilIcon />
+                        Draw
+                    </ToolButton>
+                    <ToolButton onClick={startCorners}>
+                        <PolygonIcon />
+                        Tap corners
+                    </ToolButton>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                    <ToolButton onClick={() => placePreset('CIRCLE')}>
+                        <CircleShapeIcon />
+                        Circle
+                    </ToolButton>
+                    <ToolButton onClick={() => placePreset('SQUARE')}>
+                        <SquareShapeIcon />
+                        Square
+                    </ToolButton>
+                    <ToolButton onClick={() => placePreset('TRIANGLE')}>
+                        <TriangleShapeIcon />
+                        Triangle
+                    </ToolButton>
+                </div>
+                {/* after Start over, the shape that was there is one undo away */}
+                {history.length > 0 && (
+                    <ToolButton onClick={undo}>
+                        <UndoIcon />
+                        Undo
+                    </ToolButton>
+                )}
+            </>
+        );
+    } else {
+        hint = draft.type === 'CIRCLE'
+            ? 'Drag the middle to move the circle, or the dot on its edge to resize it.'
+            : 'Drag a corner to reshape, a + to add a corner, or the middle to move it all. Tap a corner to pick it.';
+        tools = (
+            <div className="grid grid-cols-3 gap-2">
+                <ToolButton onClick={undo} disabled={history.length === 0}>
+                    <UndoIcon />
+                    Undo
+                </ToolButton>
+                <ToolButton onClick={deleteCorner} disabled={!canDeleteCorner} label="Delete the picked corner">
+                    <TrashIcon />
+                    Delete
+                </ToolButton>
+                <ToolButton onClick={() => commit(null, 'edit')}>
+                    <CloseIcon />
+                    Start over
+                </ToolButton>
+            </div>
+        );
+    }
+
+    const status = problem ?? notice;
+
+    return createPortal(
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            aria-describedby={hintId}
+            className="fixed inset-0 z-50 isolate flex flex-col bg-paper"
+        >
+            <header className="flex items-center gap-2 border-b border-rule bg-surface px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
+                <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+                    Cancel
+                </Button>
+                <h2 id={titleId} className="min-w-0 flex-1 truncate text-center text-lg font-bold text-ink">
+                    Play area
+                </h2>
+                <Button ref={doneRef} type="button" size="sm" disabled={!canFinish} onClick={() => onDone(draft)}>
+                    Done
+                </Button>
+            </header>
+
+            <div className="relative min-h-0 flex-1">
+                <div ref={containerRef} className="play-area-map absolute inset-0" />
+                <Button
+                    type="button"
+                    variant="float"
+                    size="icon"
+                    className="absolute top-3 right-3 z-[1000]"
+                    aria-label="Show my location"
+                    loading={locating}
+                    onClick={locate}
+                >
+                    {!locating && <CrosshairIcon />}
+                </Button>
+            </div>
+
+            <div className="flex flex-col gap-3 border-t border-rule bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+                <div className="mx-auto flex w-full max-w-md flex-col gap-3">
+                    {draft && tool === 'edit' && (
+                        <p className="text-base font-bold text-ink">{describeBoundary(draft)}</p>
+                    )}
+                    <p id={hintId} className="text-sm text-ink-2">{hint}</p>
+                    {status && (
+                        <p role="status" className={cn('text-sm font-bold', problem ? 'text-alarm-strong' : 'text-ink-2')}>
+                            {status}
+                        </p>
+                    )}
+                    <div className="flex flex-col gap-2 [&>button]:w-full">{tools}</div>
+                </div>
+            </div>
+        </div>,
+        document.body,
+    );
+}
+
+function ToolButton({ children, onClick, disabled, primary, label }: {
+    children: ReactNode;
+    onClick: () => void;
+    disabled?: boolean;
+    primary?: boolean;
+    label?: string;
+}) {
+    return (
+        <Button
+            type="button"
+            size="sm"
+            variant={primary ? 'default' : 'secondary'}
+            className="h-12 min-w-0 px-2"
+            onClick={onClick}
+            disabled={disabled}
+            aria-label={label}
+        >
+            {children}
+        </Button>
+    );
+}
