@@ -64,9 +64,16 @@ const toLatLng = (p: GeoPoint): L.LatLngTuple => [p.lat, p.lng];
 // longitudes can be past ±180 here, on a copy of the world; commit() moves the whole shape back
 const toPoint = (l: L.LatLng): GeoPoint => ({ lat: l.lat, lng: l.lng });
 
-// Leaflet counts a press that moves 3 px as a drag; a finger wobbles more than that on a tap
-const TAP_PX = 10;
-const TAP_MS = 600;
+// Leaflet counts a press that moves 3 px as a drag; a finger wobbles more than that on a tap.
+// A mouse doesn't, and small drags with it are meant.
+const tapSlopPx = (pointerType: string) => (pointerType === 'mouse' ? 3 : 10);
+// where the size-and-turn handle may sit, as compass bearings in degrees: the first with room on screen
+const TRANSFORM_BEARINGS = [90, 270, 0, 180, 45, 135, 225, 315];
+// how far inside the map's edge a handle must be to count as on screen
+const ON_SCREEN_MARGIN_PX = 28;
+// Every handle drags. Leaflet would also pan the map to a handle as it takes focus, even when pressed at
+// the screen's edge, which moves it from under the finger; keyboardHandle pans for keyboard focus instead.
+const HANDLE = { draggable: true, autoPanOnFocus: false } as const;
 // one arrow key press on the size handle: grow or shrink by this share, or turn by this much
 const SCALE_STEP = 0.05;
 const SCALE_STEP_FAR = 0.2;
@@ -117,6 +124,9 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
     const handleLayerRef = useRef<L.LayerGroup | null>(null);
     const meLayerRef = useRef<L.LayerGroup | null>(null);
     const doneRef = useRef<HTMLButtonElement>(null);
+    const dialogRef = useRef<HTMLDivElement>(null);
+    // what the last press on the map was made with, to tell taps from drags
+    const pointerTypeRef = useRef('touch');
 
     const [draft, setDraft] = useState<GameBoundary | null>(initial);
     const [tool, setTool] = useState<Tool>('edit');
@@ -265,7 +275,13 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         // the editor is portalled outside the app, so making the app inert keeps focus and taps in here
         const app = document.getElementById('root');
         app?.setAttribute('inert', '');
-        doneRef.current?.focus();
+        // nothing to finish yet means Done is disabled and can't take focus
+        if (doneRef.current && !doneRef.current.disabled) doneRef.current.focus();
+        else dialogRef.current?.focus();
+        const notePointer = (e: PointerEvent) => {
+            pointerTypeRef.current = e.pointerType;
+        };
+        map.getContainer().addEventListener('pointerdown', notePointer, { capture: true });
         return () => {
             document.body.style.overflow = overflow;
             app?.removeAttribute('inert');
@@ -274,6 +290,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
             map.stopLocate();
             map.getContainer().removeEventListener('pointerdown', stopFollowing);
             map.getContainer().removeEventListener('wheel', stopFollowing);
+            map.getContainer().removeEventListener('pointerdown', notePointer, { capture: true });
             map.remove();
             mapRef.current = null;
         };
@@ -315,6 +332,10 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
             if (!element) return;
             element.setAttribute('role', 'button');
             element.setAttribute('aria-label', label);
+            // a handle reached with Tab is brought into view (see HANDLE)
+            element.addEventListener('focus', () => {
+                if (element.matches(':focus-visible')) mapRef.current?.panInside(marker.getLatLng(), { padding: [48, 48] });
+            });
             element.addEventListener('keydown', e => {
                 const arrow = ARROWS[e.key];
                 const press = e.key === 'Enter' || e.key === ' ';
@@ -335,7 +356,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         };
 
         // a handle let go within a finger's wobble of where it started was tapped, not dragged
-        const tapped = (e: L.LeafletEvent) => (e as L.DragEndEvent).distance < TAP_PX;
+        const tapped = (e: L.LeafletEvent) => (e as L.DragEndEvent).distance < tapSlopPx(pointerTypeRef.current);
 
         const color = problem ? token('--color-alarm', '#d3261f') : token('--color-course', '#b0207a');
         const style: L.PathOptions = { color, weight: 3, fillColor: color, fillOpacity: 0.12, interactive: false };
@@ -347,10 +368,10 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
             const edgeOf = (center: GeoPoint, radius: number) => toLatLng(offsetPoint(center, 0, radius));
             const radiusHandle = L.marker(edgeOf(draft.center, draft.radiusMeters), {
                 icon: handleIcon('radius'),
-                draggable: true,
+                ...HANDLE,
                 title: 'Drag to resize',
             }).addTo(handleLayer);
-            const move = L.marker(toLatLng(draft.center), { icon: handleIcon('move'), draggable: true, title: 'Drag to move' })
+            const move = L.marker(toLatLng(draft.center), { icon: handleIcon('move'), ...HANDLE, title: 'Drag to move' })
                 .addTo(handleLayer);
             const clampRadius = (r: number) => Math.min(CIRCLE_RADIUS_MAX, Math.max(CIRCLE_RADIUS_MIN, r));
             keyboardHandle(radiusHandle, 'Circle size: arrow keys make it bigger or smaller', { kind: 'radius' }, (north, east) => {
@@ -394,7 +415,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
             const kind = i === selected ? 'corner-selected' : tool === 'corners' && i === 0 && closed ? 'corner-first' : 'corner';
             const marker = L.marker(toLatLng(p), {
                 icon: handleIcon(kind),
-                draggable: true,
+                ...HANDLE,
                 title: tool === 'corners' && i === 0 && closed ? 'Tap to finish' : 'Drag to move this corner, tap to pick it',
                 zIndexOffset: 1000,
             }).addTo(handleLayer);
@@ -437,7 +458,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
                 const b = points[(i + 1) % points.length];
                 if (map.latLngToContainerPoint(toLatLng(a)).distanceTo(map.latLngToContainerPoint(toLatLng(b))) < ADD_HANDLE_MIN_EDGE_PX) return;
                 const middle = L.latLng((a.lat + b.lat) / 2, (a.lng + b.lng) / 2);
-                const adder = L.marker(middle, { icon: handleIcon('add'), draggable: true, title: 'Add a corner here' })
+                const adder = L.marker(middle, { icon: handleIcon('add'), ...HANDLE, title: 'Add a corner here' })
                     .addTo(handleLayer);
                 keyboardHandle(adder, `Add a corner between corners ${i + 1} and ${((i + 1) % points.length) + 1}`, null);
                 adders.push(adder);
@@ -457,7 +478,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
 
         // the whole shape moves with the handle in its middle
         const center = boundaryCenter(draft);
-        move = L.marker(toLatLng(center), { icon: handleIcon('move'), draggable: true, title: 'Drag to move the play area' })
+        move = L.marker(toLatLng(center), { icon: handleIcon('move'), ...HANDLE, title: 'Drag to move the play area' })
             .addTo(handleLayer);
         keyboardHandle(move, 'Move the play area with the arrow keys', { kind: 'move' }, (north, east) => {
             actions.current.commit(moveBoundary(draft, offsetPoint(center, north, east)));
@@ -477,14 +498,27 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         // Size and turn: a handle beyond the furthest corner. Dragging it away from the middle makes the
         // shape bigger, towards the middle smaller, and around the middle turns it.
         const reach = boundaryReach(draft) * TRANSFORM_HANDLE_GAP;
+        const at = (bearing: number) => {
+            const radians = (bearing * Math.PI) / 180;
+            return toLatLng(offsetPoint(center, reach * Math.cos(radians), reach * Math.sin(radians)));
+        };
+        // on the first side with room on screen, so it isn't off the edge of a phone
+        const size = map?.getSize();
+        const onScreen = (bearing: number) => {
+            if (!map || !size) return true;
+            const p = map.latLngToContainerPoint(at(bearing));
+            return p.x >= ON_SCREEN_MARGIN_PX && p.y >= ON_SCREEN_MARGIN_PX
+                && p.x <= size.x - ON_SCREEN_MARGIN_PX && p.y <= size.y - ON_SCREEN_MARGIN_PX;
+        };
+        const startBearing = TRANSFORM_BEARINGS.find(onScreen) ?? TRANSFORM_BEARINGS[0];
         const transformAt = (latlng: L.LatLng) => {
             const { north, east } = offsetBetween(center, toPoint(latlng));
-            // the handle starts due east (90°); how far round and out it is now
-            return { scale: Math.hypot(north, east) / reach, radians: Math.atan2(east, north) - Math.PI / 2 };
+            // how far round from where it started, and how far out
+            return { scale: Math.hypot(north, east) / reach, radians: Math.atan2(east, north) - (startBearing * Math.PI) / 180 };
         };
-        const transform = L.marker(toLatLng(offsetPoint(center, 0, reach)), {
+        const transform = L.marker(at(startBearing), {
             icon: handleIcon('transform'),
-            draggable: true,
+            ...HANDLE,
             title: 'Drag to resize or turn the play area',
         }).addTo(handleLayer);
         keyboardHandle(
@@ -516,29 +550,45 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         });
     }, [draft, tool, selected, problem, zoom, redraws]);
 
+    // A swapped tool panel or a redraw can remove the focused control; focus then goes back to the
+    // dialog rather than to the page behind it.
+    useEffect(() => {
+        if (!document.activeElement || document.activeElement === document.body) dialogRef.current?.focus({ preventScroll: true });
+    });
+
     // Corners: each tap on the map is the next corner. Taps are read from the pointer rather than
     // Leaflet's click, which a finger moving 3 px turns into a tiny pan instead.
     useEffect(() => {
         const map = mapRef.current;
         if (!map || tool !== 'corners') return;
         const container = map.getContainer();
-        let down: { id: number; x: number; y: number; at: number } | null = null;
-        const onDown = (e: PointerEvent) => {
-            // a second finger is a pinch
-            down = down || !e.isPrimary ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp };
-        };
-        const onUp = (e: PointerEvent) => {
-            const start = down;
-            down = null;
-            if (!start || start.id !== e.pointerId) return;
-            if (Math.hypot(e.clientX - start.x, e.clientY - start.y) >= TAP_PX || e.timeStamp - start.at > TAP_MS) return;
-            if ((e.target as Element).closest('.pa-handle, .leaflet-control')) return;
+        let down: { id: number; x: number; y: number } | null = null;
+        const addCorner = (at: L.LatLng) => {
             const points = draft?.type === 'POLYGON' ? draft.points : [];
             if (points.length >= POLYGON_POINTS_MAX) {
                 setNotice(`${POLYGON_POINTS_MAX} corners is the most. Finish the shape, then drag corners to adjust it.`);
                 return;
             }
-            actions.current.commit({ type: 'POLYGON', points: [...points, toPoint(map.mouseEventToLatLng(e))] });
+            actions.current.commit({ type: 'POLYGON', points: [...points, toPoint(at)] });
+        };
+        const onDown = (e: PointerEvent) => {
+            // a second finger is a pinch
+            down = down || !e.isPrimary ? null : { id: e.pointerId, x: e.clientX, y: e.clientY };
+        };
+        // a press held still as long as the host likes is still a tap; moving is what makes it a pan
+        const onUp = (e: PointerEvent) => {
+            const start = down;
+            down = null;
+            if (!start || start.id !== e.pointerId) return;
+            if (Math.hypot(e.clientX - start.x, e.clientY - start.y) >= tapSlopPx(e.pointerType)) return;
+            if ((e.target as Element).closest('.pa-handle, .leaflet-control')) return;
+            addCorner(map.mouseEventToLatLng(e));
+        };
+        // keyboard: the arrow keys pan the focused map, Enter puts a corner at its middle (the crosshair)
+        const onKey = (e: KeyboardEvent) => {
+            if (e.target !== container || (e.key !== 'Enter' && e.key !== ' ')) return;
+            e.preventDefault();
+            addCorner(map.getCenter());
         };
         const onCancelPointer = () => {
             down = null;
@@ -546,11 +596,15 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         container.addEventListener('pointerdown', onDown);
         container.addEventListener('pointerup', onUp);
         container.addEventListener('pointercancel', onCancelPointer);
+        container.addEventListener('keydown', onKey);
+        container.classList.add('pa-corners');
         container.style.cursor = 'crosshair';
         return () => {
             container.removeEventListener('pointerdown', onDown);
             container.removeEventListener('pointerup', onUp);
             container.removeEventListener('pointercancel', onCancelPointer);
+            container.removeEventListener('keydown', onKey);
+            container.classList.remove('pa-corners');
             container.style.cursor = '';
         };
     }, [tool, draft]);
@@ -717,11 +771,13 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
 
     return createPortal(
         <div
+            ref={dialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
             aria-describedby={hintId}
-            className="fixed inset-0 z-50 isolate flex flex-col bg-paper"
+            className="fixed inset-0 z-50 isolate flex flex-col bg-paper outline-none"
         >
             <header className="flex items-center gap-2 border-b border-rule bg-surface px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
                 <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
@@ -737,6 +793,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
 
             <div className="relative min-h-0 flex-1">
                 <div ref={containerRef} className="play-area-map absolute inset-0" />
+                <div aria-hidden="true" className="pa-crosshair" />
                 <Button
                     type="button"
                     variant="float"
@@ -758,7 +815,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
                     <p id={hintId} className="text-sm text-ink-2">
                         {hint}
                         <span className="sr-only">
-                            {' '}With a keyboard, Tab to a handle on the map and use the arrow keys to move it. Delete removes the picked corner, Ctrl+Z undoes.
+                            {' '}With a keyboard, Tab to a handle on the map and use the arrow keys to move it. Delete removes the picked corner, Ctrl+Z undoes. When tapping corners, Tab to the map, move it with the arrow keys and press Enter to put a corner at its middle.
                         </span>
                     </p>
                     {/* always there, so screen readers are listening before a message arrives */}

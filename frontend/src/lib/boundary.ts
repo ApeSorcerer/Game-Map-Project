@@ -133,16 +133,9 @@ function hasCrossingEdges(points: GeoPoint[]): boolean {
     return false;
 }
 
-// shoelace area in square metres
+// area in square metres
 function areaOf(points: GeoPoint[]): number {
-    const ring = points.map(p => toLocal(points[0], p));
-    let twice = 0;
-    for (let i = 0; i < ring.length; i++) {
-        const a = ring[i];
-        const b = ring[(i + 1) % ring.length];
-        twice += a.x * b.y - b.x * a.y;
-    }
-    return Math.abs(twice) / 2;
+    return localArea(points.map(p => toLocal(points[0], p)));
 }
 
 /** What's wrong with a play area, in words for the host, or null when it's fine to save. */
@@ -297,7 +290,8 @@ function closeLoop(stroke: Local[]): Local[] {
         }
     }
     // The end can also run back alongside the start without crossing it. Then stop it where it came
-    // closest to the start, if it came close: it's a loop and the rest is overshoot.
+    // closest to the start, if it came close and then went clearly further again: that part is overshoot.
+    // A stroke that simply ends short of its start is left alone.
     let span = 0;
     for (const p of stroke) span = Math.max(span, Math.hypot(p.x - stroke[0].x, p.y - stroke[0].y));
     let closest = -1;
@@ -309,7 +303,17 @@ function closeLoop(stroke: Local[]): Local[] {
             closestDistance = d;
         }
     }
-    return closest === -1 ? stroke : stroke.slice(0, closest + 1);
+    if (closest === -1) return stroke;
+    const last = stroke[n - 1];
+    const endDistance = Math.hypot(last.x - stroke[0].x, last.y - stroke[0].y);
+    if (closestDistance > 0.5 * endDistance) return stroke;
+    // An overshoot passes the start heading the way the stroke set off. The far side of a narrow strip
+    // also passes close to the start, but heading back the other way, and must be kept.
+    const away = stroke.find(p => Math.hypot(p.x - stroke[0].x, p.y - stroke[0].y) > span * 0.05) ?? stroke[1];
+    const before = stroke[Math.max(tailStart, closest - 3)];
+    const after = stroke[Math.min(n - 1, closest + 3)];
+    const sameWay = (away.x - stroke[0].x) * (after.x - before.x) + (away.y - stroke[0].y) * (after.y - before.y) > 0;
+    return sameWay ? stroke.slice(0, closest + 1) : stroke;
 }
 
 /**
@@ -322,25 +326,55 @@ export function polygonFromStroke(stroke: GeoPoint[]): GameBoundary | null {
     const local = closeLoop(stroke.map(p => toLocal(origin, p)));
     const span = spanOf(stroke);
     if (span < SPAN_MIN) return null;
-    // a closed loop: start and end are the same corner, so the stroke is split at its farthest point
-    // and each half simplified, which keeps that far corner where the host drew it
+    // A closed loop: start and end are the same corner, so the stroke is split at its farthest point
+    // and each half simplified, which keeps that far corner where the host drew it.
     let far = 0;
     for (let i = 1; i < local.length; i++) if (Math.hypot(local[i].x, local[i].y) > Math.hypot(local[far].x, local[far].y)) far = i;
-    let tolerance = Math.max(1, span * 0.02);
-    let ring: Local[] = [];
-    for (let attempt = 0; attempt < 40; attempt++) {
+    const outline = (tolerance: number) => {
         const first = simplify(local.slice(0, far + 1), tolerance);
         const second = simplify([...local.slice(far), local[0]], tolerance);
-        ring = [...first, ...second.slice(1, -1)];
+        return tidy([...first, ...second.slice(1, -1)], span);
+    };
+    // Simplify harder until there are few enough corners to grab, but stop before it changes the area
+    // by more than a tenth: a narrow strip or the arm of an L is worth more corners, up to the limit.
+    const drawnArea = localArea(local);
+    let best: Local[] | null = null;
+    let tolerance = Math.max(1, span * 0.01);
+    for (let attempt = 0; attempt < 40; attempt++, tolerance *= 1.3) {
+        const ring = outline(tolerance);
+        if (ring.length < 3 || Math.abs(localArea(ring) - drawnArea) > 0.1 * drawnArea) break;
+        if (ring.length <= POLYGON_POINTS_MAX) best = ring;
         if (ring.length <= DRAWN_POINTS_TARGET) break;
-        tolerance *= 1.4;
     }
-    // drop corners closer together than a step, e.g. where the end of the stroke met its start
-    const minGap = Math.max(2, span * 0.08);
+    // too intricate to keep that close to: as close as the corner limit allows
+    if (!best) {
+        tolerance = Math.max(1, span * 0.01);
+        for (let attempt = 0; attempt < 40 && !best; attempt++, tolerance *= 1.3) {
+            const ring = outline(tolerance);
+            if (ring.length <= POLYGON_POINTS_MAX) best = ring;
+        }
+    }
+    if (!best || best.length < 3) return null;
+    return { type: 'POLYGON', points: best.map(p => offsetPoint(origin, p.y, p.x)) };
+}
+
+// Drops corners a step or less from the one before, e.g. where the end of the stroke met its start.
+function tidy(ring: Local[], span: number): Local[] {
+    const minGap = Math.max(2, span * 0.01);
     const spaced = ring.filter((p, i) => i === 0 || Math.hypot(p.x - ring[i - 1].x, p.y - ring[i - 1].y) >= minGap);
     while (spaced.length > 3 && Math.hypot(spaced[0].x - spaced.at(-1)!.x, spaced[0].y - spaced.at(-1)!.y) < minGap) spaced.pop();
-    if (spaced.length < 3) return null;
-    return { type: 'POLYGON', points: spaced.map(p => offsetPoint(origin, p.y, p.x)) };
+    return spaced;
+}
+
+// shoelace area of a ring in the local frame, in square metres
+function localArea(ring: Local[]): number {
+    let twice = 0;
+    for (let i = 0; i < ring.length; i++) {
+        const a = ring[i];
+        const b = ring[(i + 1) % ring.length];
+        twice += a.x * b.y - b.x * a.y;
+    }
+    return Math.abs(twice) / 2;
 }
 
 /** A preset shape centred on `center`, `radiusMeters` from the middle to the corners, as an editable polygon or circle. */
