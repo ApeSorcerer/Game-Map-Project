@@ -79,10 +79,10 @@ const CONTROLS_CLEARANCE_PX = 72;
 // what the map is called for screen readers; corners mode adds what Enter does
 const MAP_LABEL = 'Map. Arrow keys move it.';
 
-// Whether a point on the map is under its buttons: locate at the top right, zoom and the
+// Whether a point on the map is under its buttons: locate at the top left, zoom and the
 // attribution at the bottom right.
 function underControls(p: L.Point, size: L.Point): boolean {
-    return (p.x > size.x - CONTROLS_CLEARANCE_PX && p.y < CONTROLS_CLEARANCE_PX)
+    return (p.x < CONTROLS_CLEARANCE_PX && p.y < CONTROLS_CLEARANCE_PX)
         || (p.x > size.x - 60 && p.y > size.y - 100)
         || (p.x > size.x - 260 && p.y > size.y - 24);
 }
@@ -128,7 +128,8 @@ function showWithRoom(map: L.Map, boundary: GameBoundary) {
         const middle = toLatLng(boundaryCenter(boundary));
         let zoom = map.getZoom();
         map.setView(middle, zoom, { animate: false });
-        for (let step = 0; step < 8 && !handlesFit(map, boundary) && zoom > map.getMinZoom(); step++) {
+        // as far as it takes: an area put together corner by corner close in can be several levels out
+        while (!handlesFit(map, boundary) && zoom > map.getMinZoom()) {
             zoom -= 0.5;
             map.setView(middle, zoom, { animate: false });
         }
@@ -884,7 +885,8 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
                     type="button"
                     variant="float"
                     size="icon"
-                    className="absolute top-3 right-3 z-[1000]"
+                    // top left, across from the zoom buttons, so the two never overlap on a short landscape map
+                    className="absolute top-3 left-3 z-[1000]"
                     aria-label="Show my location"
                     loading={locating}
                     onClick={locate}
