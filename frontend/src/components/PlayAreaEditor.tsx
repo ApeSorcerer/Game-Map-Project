@@ -353,7 +353,9 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
     useEffect(() => {
         if (!containerRef.current) return;
         // worldCopyJump brings the view back from Leaflet's sideways copies of the world
-        const map = L.map(containerRef.current, { center: FALLBACK_CENTER, zoom: 15, zoomControl: false, worldCopyJump: true });
+        // trackResize off: the ResizeObserver below handles every size change, window ones included,
+        // and Leaflet's own window listener would pan under a handle being dragged
+        const map = L.map(containerRef.current, { center: FALLBACK_CENTER, zoom: 15, zoomControl: false, worldCopyJump: true, trackResize: false });
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
             attribution: '&copy; OpenStreetMap contributors',
@@ -364,7 +366,11 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         handleLayerRef.current = L.layerGroup().addTo(map);
         mapRef.current = map;
 
-        map.on('zoomend', () => setZoom(map.getZoom()));
+        map.on('zoomend', () => {
+            // the zoom places the handles again; a handle with keyboard focus gets it back
+            if (document.activeElement?.closest('.pa-handle')) refocusRef.current = focusedHandleRef.current;
+            setZoom(map.getZoom());
+        });
         // A one-off position request can't be cancelled, and Leaflet's own check that the map still
         // exists passes when React makes a new map in the same container, so the handlers check.
         let removed = false;
