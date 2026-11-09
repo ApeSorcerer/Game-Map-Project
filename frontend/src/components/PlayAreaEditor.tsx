@@ -119,6 +119,9 @@ function shapeSizePx(map: L.Map, boundary: GameBoundary): number {
 // it the shortest way that stays inside. Leaflet's panInside would also round a half-step zoom from
 // showWithRoom to a whole one, which can push the rest of the shape off screen.
 function bringIntoView(map: L.Map, at: L.LatLng) {
+    // A pan still running (an arrow key on the map just before Tab) would carry the handle back off
+    // afterwards. Leaflet's public stop() would also round a half-step zoom; its _stop() only halts the pan.
+    (map as unknown as { _stop(): void })._stop();
     const size = map.getSize();
     const p = map.latLngToContainerPoint(at);
     const margin = Math.min(ON_SCREEN_MARGIN_PX, size.x / 4, size.y / 4);
@@ -430,9 +433,14 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
             const size = `${Math.round(box.width)}x${Math.round(box.height)}`;
             if (size === lastSize) return;
             lastSize = size;
+            // A drag that's under way ends in a commit, which places the handles again anyway. Until then
+            // the map's contents stay put, so the dragged handle stays under the finger.
+            if (draggingRef.current) {
+                map.invalidateSize({ pan: false });
+                return;
+            }
             map.invalidateSize();
-            // a drag that's under way ends in a commit, which places them again anyway
-            if (!draggingRef.current) actions.current.afterFit();
+            actions.current.afterFit();
         });
         resized.observe(map.getContainer());
 
