@@ -312,13 +312,16 @@ function closeLoop(stroke: Local[]): Local[] {
     const last = stroke[n - 1];
     const endDistance = Math.hypot(last.x - stroke[0].x, last.y - stroke[0].y);
     if (closestDistance > 0.5 * endDistance) return stroke;
-    // An overshoot passes the start heading the way the stroke set off. The far side of a narrow strip
-    // also passes close to the start, but heading back the other way, and must be kept.
+    // Anything but heading back the way the stroke set off is overshoot: straight on past the start, or
+    // round a corner or a tip it started at (90° and more). The far side of a narrow strip also passes
+    // close to the start, but heading back the opposite way, and must be kept.
     const away = stroke.find(p => Math.hypot(p.x - stroke[0].x, p.y - stroke[0].y) > span * 0.05) ?? stroke[1];
     const before = stroke[Math.max(tailStart, closest - 3)];
     const after = stroke[Math.min(n - 1, closest + 3)];
-    const sameWay = (away.x - stroke[0].x) * (after.x - before.x) + (away.y - stroke[0].y) * (after.y - before.y) > 0;
-    return sameWay ? stroke.slice(0, closest + 1) : stroke;
+    const ax = away.x - stroke[0].x, ay = away.y - stroke[0].y;
+    const tx = after.x - before.x, ty = after.y - before.y;
+    const headingBack = ax * tx + ay * ty <= -0.7 * Math.hypot(ax, ay) * Math.hypot(tx, ty);
+    return headingBack ? stroke : stroke.slice(0, closest + 1);
 }
 
 /**
@@ -341,9 +344,9 @@ export function polygonFromStroke(stroke: GeoPoint[]): GameBoundary | null {
         return straighten(tidy([...first, ...second.slice(1, -1)]), tolerance);
     };
     // Every outline from barely simplified to very simplified. Each is judged by how far it strays from
-    // the drawn line (the simplifying tolerance) and how much area it gains or loses. Take the simplest
-    // that's faithful on both with few enough corners to grab; if none is (waves, a narrow strip, the
-    // arm of an L), more corners up to the limit; only then loosen.
+    // the drawn line (the simplifying tolerance, at most 3% of the size) and how much area it gains or
+    // loses (at most 5%). Take the simplest that's faithful on both with few enough corners to grab; if
+    // none is (waves, a narrow strip, the arm of an L), more corners up to the limit; only then loosen.
     const drawnArea = localArea(local);
     const candidates: { ring: Local[]; tolerance: number; error: number }[] = [];
     for (let tolerance = 0.5; tolerance < span; tolerance *= 1.3) {
@@ -353,7 +356,7 @@ export function polygonFromStroke(stroke: GeoPoint[]): GameBoundary | null {
             candidates.push({ ring, tolerance, error: Math.abs(localArea(ring) - drawnArea) / drawnArea });
         }
     }
-    const close = (c: typeof candidates[number]) => c.tolerance <= span * 0.025 && c.error <= 0.03;
+    const close = (c: typeof candidates[number]) => c.tolerance <= span * 0.03 && c.error <= 0.05;
     const graspable = (c: typeof candidates[number]) => c.ring.length <= DRAWN_POINTS_TARGET;
     const best = (candidates.filter(c => close(c) && graspable(c)).at(-1)
         ?? candidates.filter(close).at(-1)
