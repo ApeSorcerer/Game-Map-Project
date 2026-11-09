@@ -277,6 +277,8 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
     const refocusRef = useRef<FocusedHandle | null>(null);
     // the handle that has keyboard focus, so it can get it back when the handles are placed again
     const focusedHandleRef = useRef<FocusedHandle | null>(null);
+    // a handle is being dragged; placing the handles again then would drop the drag
+    const draggingRef = useRef(false);
 
     // after showWithRoom or a resize: place the handles for the new view, keeping keyboard focus where it was
     function afterFit() {
@@ -429,7 +431,8 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
             if (size === lastSize) return;
             lastSize = size;
             map.invalidateSize();
-            actions.current.afterFit();
+            // a drag that's under way ends in a commit, which places them again anyway
+            if (!draggingRef.current) actions.current.afterFit();
         });
         resized.observe(map.getContainer());
 
@@ -487,6 +490,8 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         if (!shapeLayer || !handleLayer) return;
         shapeLayer.clearLayers();
         handleLayer.clearLayers();
+        // no handle left to be dragging
+        draggingRef.current = false;
         if (!draft) return;
 
         // Keyboard: Tab reaches each handle, the arrow keys nudge it (Shift for further), Enter picks a
@@ -496,6 +501,12 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         const keyboardHandle = (marker: L.Marker, label: string, id: FocusedHandle | null, nudge?: (north: number, east: number) => void) => {
             const element = marker.getElement();
             if (!element) return;
+            marker.on('dragstart', () => {
+                draggingRef.current = true;
+            });
+            marker.on('dragend', () => {
+                draggingRef.current = false;
+            });
             element.setAttribute('role', 'button');
             element.setAttribute('aria-label', label);
             // a handle reached with Tab is brought into view (see HANDLE)
