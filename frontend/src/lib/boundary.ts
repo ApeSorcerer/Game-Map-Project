@@ -122,7 +122,10 @@ function segmentsCross(a1: Local, a2: Local, b1: Local, b2: Local): boolean {
 }
 
 function hasCrossingEdges(points: GeoPoint[]): boolean {
-    const ring = points.map(p => toLocal(points[0], p));
+    return ringCrosses(points.map(p => toLocal(points[0], p)));
+}
+
+function ringCrosses(ring: Local[]): boolean {
     const n = ring.length;
     for (let i = 0; i < n; i++) {
         for (let j = i + 1; j < n; j++) {
@@ -283,56 +286,61 @@ function crossingPoint(a1: Local, a2: Local, b1: Local, b2: Local): Local | null
 // A loop drawn by hand usually runs a little past where it started. Cut it where the end crosses the
 // beginning, so the overshoot doesn't become a hook that crosses the outline.
 // The most of a stroke that can be overshoot: a loop carried on for 80° past its start is about 18%,
-// more with a wobble. A lobe that's part of the shape is usually more.
+// more with a wobble.
 const OVERSHOOT_SHARE = 0.25;
 
 function closeLoop(stroke: Local[]): Local[] {
     const n = stroke.length;
     if (n < 6) return stroke;
+    const distance = (a: Local, b: Local) => Math.hypot(a.x - b.x, a.y - b.y);
+    const along = [0];
+    for (let k = 1; k < n; k++) along.push(along[k - 1] + distance(stroke[k], stroke[k - 1]));
+    const total = along[n - 1];
+    // Overshoot is judged by its shape, not its heading: a short run-on that heads off and doesn't come
+    // back. An inlet, a gap or the far side of a strip comes back out again, and a second lobe past a
+    // narrow neck is long, so neither is cut off even when it passes close to the start.
+    const runsOn = (points: Local[], from: Local) => {
+        let furthest = 0;
+        for (const p of points) furthest = Math.max(furthest, distance(p, from));
+        return points.length === 0 || distance(points[points.length - 1], from) >= 0.7 * furthest;
+    };
+    const short = (length: number) => length <= OVERSHOOT_SHARE * total;
+
     // the start and the end of the stroke; a crossing in between is the host's own figure, left alone
     const headEnd = Math.floor(n * 0.4);
     const tailStart = Math.ceil(n * 0.6);
-    // Overshoot is a short bit at the end (and before the crossing, at the start). Whatever a cut would
-    // throw away must be short next to the whole stroke, or it's part of the shape: a second lobe past
-    // a narrow neck, say, whose way back runs near the start.
-    const along = [0];
-    for (let k = 1; k < n; k++) along.push(along[k - 1] + Math.hypot(stroke[k].x - stroke[k - 1].x, stroke[k].y - stroke[k - 1].y));
-    const total = along[n - 1];
-    const short = (dropped: number) => dropped <= OVERSHOOT_SHARE * total;
     for (let j = tailStart; j < n - 1; j++) {
         for (let i = 0; i < headEnd && i < j - 1; i++) {
             const at = crossingPoint(stroke[j], stroke[j + 1], stroke[i], stroke[i + 1]);
-            if (at && short(along[i] + total - along[j + 1])) return [at, ...stroke.slice(i + 1, j + 1)];
+            if (!at) continue;
+            // what's cut: the end after the crossing, and the start before it, each read from the crossing
+            const end = stroke.slice(j + 1);
+            const start = stroke.slice(0, i + 1).reverse();
+            if (short(total - along[j + 1]) && short(along[i]) && runsOn(end, at) && runsOn(start, at)) {
+                return [at, ...stroke.slice(i + 1, j + 1)];
+            }
         }
     }
-    // The end can also run back alongside the start without crossing it. Then stop it where it came
-    // closest to the start, if it came close and then went clearly further again: that part is overshoot.
-    // A stroke that simply ends short of its start is left alone.
+
+    // The end can also run on past the start without crossing it. Then stop it where it came closest
+    // to the start, if that's close and what follows is overshoot. A stroke that simply ends short of
+    // its start is left alone.
     let span = 0;
-    for (const p of stroke) span = Math.max(span, Math.hypot(p.x - stroke[0].x, p.y - stroke[0].y));
+    for (const p of stroke) span = Math.max(span, distance(p, stroke[0]));
     let closest = -1;
     let closestDistance = span * 0.15;
     for (let j = tailStart; j < n; j++) {
-        const d = Math.hypot(stroke[j].x - stroke[0].x, stroke[j].y - stroke[0].y);
+        const d = distance(stroke[j], stroke[0]);
         if (d < closestDistance) {
             closest = j;
             closestDistance = d;
         }
     }
-    if (closest === -1 || !short(total - along[closest])) return stroke;
-    const last = stroke[n - 1];
-    const endDistance = Math.hypot(last.x - stroke[0].x, last.y - stroke[0].y);
-    if (closestDistance > 0.5 * endDistance) return stroke;
-    // Anything but heading back the way the stroke set off is overshoot: straight on past the start, or
-    // round a corner or a tip it started at (90° and more). The far side of a narrow strip also passes
-    // close to the start, but heading back the opposite way, and must be kept.
-    const away = stroke.find(p => Math.hypot(p.x - stroke[0].x, p.y - stroke[0].y) > span * 0.05) ?? stroke[1];
-    const before = stroke[Math.max(tailStart, closest - 3)];
-    const after = stroke[Math.min(n - 1, closest + 3)];
-    const ax = away.x - stroke[0].x, ay = away.y - stroke[0].y;
-    const tx = after.x - before.x, ty = after.y - before.y;
-    const headingBack = ax * tx + ay * ty <= -0.7 * Math.hypot(ax, ay) * Math.hypot(tx, ty);
-    return headingBack ? stroke : stroke.slice(0, closest + 1);
+    if (closest === -1) return stroke;
+    const after = stroke.slice(closest);
+    const endDistance = distance(stroke[n - 1], stroke[0]);
+    const overshoot = endDistance >= 2 * closestDistance && short(total - along[closest]) && runsOn(after, stroke[0]);
+    return overshoot ? stroke.slice(0, closest + 1) : stroke;
 }
 
 /**
@@ -367,6 +375,10 @@ export function polygonFromStroke(stroke: GeoPoint[]): GameBoundary | null {
             candidates.push({ ring, tolerance, error: Math.abs(localArea(ring) - drawnArea) / drawnArea });
         }
     }
+    // Simplifying a hairpin or a comb can make its sides cross where the drawing didn't. Prefer outlines
+    // that don't; if every one does, the host is shown the problem and can fix it.
+    const uncrossed = candidates.filter(c => !ringCrosses(c.ring));
+    if (uncrossed.length) candidates.splice(0, candidates.length, ...uncrossed);
     const close = (c: typeof candidates[number]) => c.tolerance <= span * 0.03 && c.error <= 0.05;
     const graspable = (c: typeof candidates[number]) => c.ring.length <= DRAWN_POINTS_TARGET;
     const best = (candidates.filter(c => close(c) && graspable(c)).at(-1)

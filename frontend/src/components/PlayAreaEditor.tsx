@@ -74,8 +74,10 @@ const ON_SCREEN_MARGIN_PX = 28;
 // Every handle drags. Leaflet would also pan the map to a handle as it takes focus, even when pressed at
 // the screen's edge, which moves it from under the finger; keyboardHandle pans for keyboard focus instead.
 const HANDLE = { draggable: true, autoPanOnFocus: false } as const;
-// room kept clear around a shape for its handles and the map's buttons
+// the corner of the map the locate button takes, with a margin
 const CONTROLS_CLEARANCE_PX = 72;
+// what the map is called for screen readers; corners mode adds what Enter does
+const MAP_LABEL = 'Map. Arrow keys move it.';
 
 // Whether a point on the map is under its buttons: locate at the top right, zoom and the
 // attribution at the bottom right.
@@ -85,27 +87,55 @@ function underControls(p: L.Point, size: L.Point): boolean {
         || (p.x > size.x - 260 && p.y > size.y - 24);
 }
 
-// Zooms out, if needed, so the whole shape, its size-and-turn handle and its corners are clear of the
-// map's edges and buttons; a loop traced to the edge of a phone screen otherwise has handles under them.
-function showWithRoom(map: L.Map, boundary: GameBoundary) {
-    const middle = boundaryCenter(boundary);
+// Where the size-and-turn handle goes on a compass bearing: beyond the corner furthest from the middle.
+function transformHandleAt(boundary: GameBoundary, bearing: number): L.LatLngTuple {
     const reach = boundaryReach(boundary) * TRANSFORM_HANDLE_GAP;
-    // the shape, and its handle where it goes first: due east (TRANSFORM_BEARINGS)
-    const shape = boundary.type === 'CIRCLE'
-        ? [offsetPoint(middle, boundary.radiusMeters, boundary.radiusMeters), offsetPoint(middle, -boundary.radiusMeters, -boundary.radiusMeters)]
-        : boundary.points;
-    const bounds = L.latLngBounds([...shape, offsetPoint(middle, 0, reach)].map(toLatLng));
-    const size = map.getSize();
-    // a short landscape map may have less room than the clearance; keep at least half of it for the shape
-    const pad = L.point(Math.min(CONTROLS_CLEARANCE_PX, size.x / 4), Math.min(CONTROLS_CLEARANCE_PX, size.y / 4));
-    const ne = map.latLngToContainerPoint(bounds.getNorthEast());
-    const sw = map.latLngToContainerPoint(bounds.getSouthWest());
-    const fits = sw.x >= pad.x && ne.x <= size.x - pad.x && ne.y >= pad.y && sw.y <= size.y - pad.y;
-    if (fits) return;
-    // only ever out: this is to make room, never to fill the screen with a small shape
-    const zoom = Math.min(map.getZoom(), map.getBoundsZoom(bounds, false, pad.multiplyBy(2)));
-    map.setView(bounds.getCenter(), zoom);
+    const radians = (bearing * Math.PI) / 180;
+    return toLatLng(offsetPoint(boundaryCenter(boundary), reach * Math.cos(radians), reach * Math.sin(radians)));
 }
+
+// Whether a handle at this point can be grabbed: inside the map's edge and not under its buttons.
+function handleFits(map: L.Map, at: L.LatLngTuple): boolean {
+    const size = map.getSize();
+    const p = map.latLngToContainerPoint(at);
+    return p.x >= ON_SCREEN_MARGIN_PX && p.y >= ON_SCREEN_MARGIN_PX
+        && p.x <= size.x - ON_SCREEN_MARGIN_PX && p.y <= size.y - ON_SCREEN_MARGIN_PX
+        && !underControls(p, size);
+}
+
+// whether every handle of the shape can be grabbed where the map is now
+function handlesFit(map: L.Map, boundary: GameBoundary): boolean {
+    const middle = boundaryCenter(boundary);
+    const handles = boundary.type === 'CIRCLE'
+        ? [middle, offsetPoint(middle, 0, boundary.radiusMeters)]
+        : [...boundary.points, middle];
+    if (!handles.every(h => handleFits(map, toLatLng(h)))) return false;
+    // the size-and-turn handle needs one side with room
+    return boundary.type === 'CIRCLE' || TRANSFORM_BEARINGS.some(bearing => handleFits(map, transformHandleAt(boundary, bearing)));
+}
+
+// After drawing, a shape traced to the edge of a phone screen has handles off it or under the map's
+// buttons. Centre it, and zoom out half a step at a time only as far as that takes; never in. Done
+// once the panel below the map has its new height, and with half steps only for this, so the zoom
+// buttons still land on whole levels where the map's labels are sharp.
+function showWithRoom(map: L.Map, boundary: GameBoundary) {
+    requestAnimationFrame(() => {
+        if (!map.getContainer().isConnected) return;
+        map.invalidateSize();
+        if (handlesFit(map, boundary)) return;
+        const snap = map.options.zoomSnap;
+        map.options.zoomSnap = 0.5;
+        const middle = toLatLng(boundaryCenter(boundary));
+        let zoom = map.getZoom();
+        map.setView(middle, zoom, { animate: false });
+        for (let step = 0; step < 8 && !handlesFit(map, boundary) && zoom > map.getMinZoom(); step++) {
+            zoom -= 0.5;
+            map.setView(middle, zoom, { animate: false });
+        }
+        map.options.zoomSnap = snap;
+    });
+}
+
 // one arrow key press on the size handle: grow or shrink by this share, or turn by this much
 const SCALE_STEP = 0.05;
 const SCALE_STEP_FAR = 0.2;
@@ -227,6 +257,8 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         if (corners < 3) return;
         setTool('edit');
         setSelected(null);
+        // e.g. "Corner 4 placed", which is about corners mode
+        setNotice(null);
         // corners tapped right at the screen's edge would leave handles under the buttons
         if (mapRef.current && draft) showWithRoom(mapRef.current, draft);
     }
@@ -247,8 +279,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
     useEffect(() => {
         if (!containerRef.current) return;
         // worldCopyJump brings the view back from Leaflet's sideways copies of the world
-        // half zoom steps, so fitting a shape to the screen zooms out no further than it needs to
-        const map = L.map(containerRef.current, { center: FALLBACK_CENTER, zoom: 15, zoomControl: false, worldCopyJump: true, zoomSnap: 0.5 });
+        const map = L.map(containerRef.current, { center: FALLBACK_CENTER, zoom: 15, zoomControl: false, worldCopyJump: true });
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
             attribution: '&copy; OpenStreetMap contributors',
@@ -304,6 +335,8 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         };
         map.getContainer().addEventListener('pointerdown', stopFollowing);
         map.getContainer().addEventListener('wheel', stopFollowing, { passive: true });
+        // Leaflet makes the map focusable for its arrow keys, but gives it no name
+        map.getContainer().setAttribute('aria-label', MAP_LABEL);
         // The map's height changes with the panel below it (a different tool, a message), and Leaflet
         // only measures on its own; out of date, its middle isn't the crosshair's and taps land off.
         // The middle stays put, so a corner just placed at the crosshair stays under it.
@@ -545,20 +578,9 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         // Size and turn: a handle beyond the furthest corner. Dragging it away from the middle makes the
         // shape bigger, towards the middle smaller, and around the middle turns it.
         const reach = boundaryReach(draft) * TRANSFORM_HANDLE_GAP;
-        const at = (bearing: number) => {
-            const radians = (bearing * Math.PI) / 180;
-            return toLatLng(offsetPoint(center, reach * Math.cos(radians), reach * Math.sin(radians)));
-        };
+        const at = (bearing: number) => transformHandleAt(draft, bearing);
         // on the first side with room on screen, so it isn't off the edge of a phone
-        const size = map?.getSize();
-        const onScreen = (bearing: number) => {
-            if (!map || !size) return true;
-            const p = map.latLngToContainerPoint(at(bearing));
-            return p.x >= ON_SCREEN_MARGIN_PX && p.y >= ON_SCREEN_MARGIN_PX
-                && p.x <= size.x - ON_SCREEN_MARGIN_PX && p.y <= size.y - ON_SCREEN_MARGIN_PX
-                && !underControls(p, size);
-        };
-        const startBearing = TRANSFORM_BEARINGS.find(onScreen) ?? TRANSFORM_BEARINGS[0];
+        const startBearing = TRANSFORM_BEARINGS.find(bearing => !map || handleFits(map, at(bearing))) ?? TRANSFORM_BEARINGS[0];
         const transformAt = (latlng: L.LatLng) => {
             const { north, east } = offsetBetween(center, toPoint(latlng));
             // how far round from where it started, and how far out
@@ -664,7 +686,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
             container.classList.remove('pa-corners');
             container.removeAttribute('role');
             container.removeAttribute('aria-roledescription');
-            container.removeAttribute('aria-label');
+            container.setAttribute('aria-label', MAP_LABEL);
             container.style.cursor = '';
         };
     }, [tool, draft]);
