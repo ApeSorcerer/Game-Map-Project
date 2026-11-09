@@ -87,6 +87,17 @@ function underControls(p: L.Point, size: L.Point): boolean {
         || (p.x > size.x - 260 && p.y > size.y - 24);
 }
 
+// Pans just enough to bring a point 48 px inside the map. Leaflet's panInside would also round a
+// half-step zoom from showWithRoom to a whole one, which can push the rest of the shape off screen.
+function bringIntoView(map: L.Map, at: L.LatLng) {
+    const size = map.getSize();
+    const p = map.latLngToContainerPoint(at);
+    const margin = 48;
+    const dx = p.x < margin ? p.x - margin : p.x > size.x - margin ? p.x - (size.x - margin) : 0;
+    const dy = p.y < margin ? p.y - margin : p.y > size.y - margin ? p.y - (size.y - margin) : 0;
+    if (dx || dy) map.panBy([dx, dy]);
+}
+
 // Where the size-and-turn handle goes on a compass bearing: beyond the corner furthest from the middle.
 function transformHandleAt(boundary: GameBoundary, bearing: number): L.LatLngTuple {
     const reach = boundaryReach(boundary) * TRANSFORM_HANDLE_GAP;
@@ -424,7 +435,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
             // a handle reached with Tab is brought into view (see HANDLE)
             element.addEventListener('focus', () => {
                 focusedHandleRef.current = id;
-                if (element.matches(':focus-visible')) mapRef.current?.panInside(marker.getLatLng(), { padding: [48, 48] });
+                if (element.matches(':focus-visible') && mapRef.current) bringIntoView(mapRef.current, marker.getLatLng());
             });
             element.addEventListener('keydown', e => {
                 const arrow = ARROWS[e.key];
