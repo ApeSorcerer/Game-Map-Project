@@ -3,7 +3,6 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import * as api from './api';
 import {
   clearSession,
-  deviceId,
   loadSession,
   ROOM_CODE_PATTERN,
   roomCodeFromUrl,
@@ -53,6 +52,7 @@ export function useGameSession() {
   const [view, setView] = useState<View>(initialView);
   const [room, setRoom] = useState<Room | null>(null);
   const [me, setMe] = useState<Player | null>(null);
+  const [token, setToken] = useState<string | null>(null);
   const [name, setNameValue] = useState(() => loadSession()?.player.name ?? '');
   const [code, setCodeValue] = useState(() => roomCodeFromUrl() ?? '');
   const [busy, setBusy] = useState(false);
@@ -143,10 +143,15 @@ export function useGameSession() {
   }, [view, roomCode]);
 
   useEffect(() => {
-    if (roomCode && me && (view === 'lobby' || view === 'game')) {
-      saveSession({ roomCode, player: me, inGame: view === 'game' });
+    if (roomCode && me && token && (view === 'lobby' || view === 'game')) {
+      saveSession({
+        roomCode,
+        player: me,
+        token,
+        inGame: view === 'game'
+      });
     }
-  }, [roomCode, me, view]);
+  }, [roomCode, me, token, view]);
 
   // ---- websocket ----------------------------------------------------------------------------
 
@@ -448,19 +453,43 @@ export function useGameSession() {
   }
 
   const createRoom = () =>
-    run(async () => {
-      const player = { id: deviceId(), name: validateName(name) };
-      const newRoom : Room = await api.createRoom(player);
-      enterRoom(newRoom, player);
-    });
+      run(async () => {
+        const playerName = validateName(name);
+        const result = await api.createRoom({ name: playerName });
+
+        const player = result.room.players.find(
+            p => p.id === result.playerId
+        );
+
+        if (!player) throw new api.ApiError('Player not found in room.');
+
+        enterRoom(result.room, player);
+        setToken(result.token);
+      });
 
   const joinRoom = () =>
-    run(async () => {
-      const roomCodeInput = code.trim();
-      if (!ROOM_CODE_PATTERN.test(roomCodeInput)) throw new api.ApiError('Room codes are 6 digits.', 'code');
-      const joined = await api.joinRoom(roomCodeInput, { id: deviceId(), name: validateName(name) });
-      enterRoom(joined.room, joined.player);
-    });
+      run(async () => {
+        const roomCodeInput = code.trim();
+
+        if (!ROOM_CODE_PATTERN.test(roomCodeInput)) {
+          throw new api.ApiError('Room codes are 6 digits.', 'code');
+        }
+
+        const playerName = validateName(name);
+        const result = await api.joinRoom(
+            roomCodeInput,
+            { name: playerName }
+        );
+
+        const player = result.room.players.find(
+            p => p.id === result.playerId
+        );
+
+        if (!player) throw new api.ApiError('Player not found in room.');
+
+        enterRoom(result.room, player);
+        setToken(result.token);
+      });
 
   const saveSettings = (settings: GameSettings) =>
     run(async () => {

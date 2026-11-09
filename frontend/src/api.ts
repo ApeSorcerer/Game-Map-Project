@@ -1,4 +1,4 @@
-import { type GameSettings, type Player, type Room } from './types';
+import { type GameSettings, type Room } from './types';
 
 // which input an error is about, so the screen can show it on that field
 export type ErrorField = 'name' | 'code' | 'settings';
@@ -13,6 +13,11 @@ export function normalizeRoom(room: Room): Room {
       : '';
   return { ...room, roomCode };
 }
+export type RoomSessionResponse = {
+  room: Room;
+  playerId: number;
+  token: string;
+};
 
 export class ApiError extends Error {
   readonly field: ErrorField | null;
@@ -57,21 +62,32 @@ export function getRoom(roomCode: string): Promise<Room | null> {
   return request<Room>(`/rooms/${encodeURIComponent(roomCode)}`).then(room => room && normalizeRoom(room));
 }
 
-export async function createRoom(host: Player): Promise<Room> {
-  const room = await request<Room>('/rooms', { method: 'POST', body: JSON.stringify(host) });
-  if (!room) throw new ApiError('The server did not return a room.');
-  return normalizeRoom(room);
+export async function createRoom(host: { name: string}): Promise<RoomSessionResponse> {
+  const response = await request<RoomSessionResponse>('/rooms',{
+    method: 'POST',
+    body: JSON.stringify({ name: host.name}),
+  })
+  if (!response){
+    throw new ApiError("The server did not return a room")
+  }
+  return {
+    ...response,
+    room: normalizeRoom(response.room),
+  };
 }
 
 // Resolves to the room and the player we are in it, which differs from `player` when rejoining.
-export async function joinRoom(roomCode: string, player: Player): Promise<{ room: Room; player: Player }> {
-  const room = await request<Room>(`/rooms/${encodeURIComponent(roomCode)}/join`, {
-    method: 'POST',
-    body: JSON.stringify(player),
+export async function joinRoom(roomCode: string, player: { name: string }): Promise<RoomSessionResponse> {
+  const response = await request<RoomSessionResponse>(`/rooms/${encodeURIComponent(roomCode)}/join`,{
+    method: 'POST', body: JSON.stringify({ name: player.name}),
   });
-  if (!room) throw new ApiError('The server did not return the room.');
-  const normalized = normalizeRoom(room);
-  return { room: normalized, player: normalized.players.find(existing => existing.id === player.id) ?? player };
+  if (!response) {
+    throw new ApiError('The server did not return the room.');
+  }
+  return {
+    ...response,
+    room: normalizeRoom(response.room),
+  };
 }
 
 export async function updateSettings(roomCode: string, playerId: number, settings: GameSettings): Promise<Room> {

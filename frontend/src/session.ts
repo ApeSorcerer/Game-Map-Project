@@ -7,17 +7,25 @@ export type StoredSession = {
   roomCode: string;
   player: Player;
   inGame: boolean;
+  token: string;
 };
 
 const KEY = 'game-map:session';
-const DEVICE_KEY = 'game-map:device-id';
 
 export function loadSession(): StoredSession | null {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return null;
     const value = JSON.parse(raw) as StoredSession;
-    if (typeof value?.roomCode !== 'string' || typeof value?.player?.id !== 'number') return null;
+
+    if (
+        typeof value?.roomCode !== 'string' ||
+        typeof value?.player?.id !== 'number' ||
+        typeof value?.token !== 'string' ||
+        !value.token
+    ){
+    return null;
+    }
     return value;
   } catch {
     return null;
@@ -39,29 +47,6 @@ export function clearSession() {
   } catch {
     // ignore
   }
-}
-
-// This browser's player id, created once and reused for every room, so someone who closed the tab
-// can rejoin as the same player. Browsers expose no hardware id; clearing site data makes a new one.
-let fallbackDeviceId: number | null = null;
-export function deviceId(): number {
-  try {
-    const stored = Number(localStorage.getItem(DEVICE_KEY));
-    if (Number.isSafeInteger(stored) && stored > 0) return stored;
-    const id = newPlayerId();
-    localStorage.setItem(DEVICE_KEY, String(id));
-    return id;
-  } catch {
-    fallbackDeviceId ??= newPlayerId();
-    return fallbackDeviceId;
-  }
-}
-
-// Random 53-bit id: Date.now() collides when two people create or join in the same millisecond,
-// and the id must stay within Number.MAX_SAFE_INTEGER to survive the round trip through Java's long.
-export function newPlayerId(): number {
-  const [high, low] = crypto.getRandomValues(new Uint32Array(2));
-  return (high & 0x1fffff) * 2 ** 32 + low || 1;
 }
 
 export const ROOM_CODE_PATTERN = /^\d{6}$/;
