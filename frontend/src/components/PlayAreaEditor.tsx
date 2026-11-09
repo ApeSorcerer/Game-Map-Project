@@ -87,14 +87,28 @@ function underControls(p: L.Point, size: L.Point): boolean {
         || (p.x > size.x - 260 && p.y > size.y - 24);
 }
 
-// Pans just enough to bring a point 48 px inside the map. Leaflet's panInside would also round a
+// the size a shape is kept on screen at least, however short the map
+const MIN_SHAPE_PX = 150;
+
+// the larger side, on screen, of the box around a shape
+function shapeSizePx(map: L.Map, boundary: GameBoundary): number {
+    const middle = boundaryCenter(boundary);
+    const reach = boundaryReach(boundary);
+    const a = map.latLngToContainerPoint(toLatLng(offsetPoint(middle, reach, -reach)));
+    const b = map.latLngToContainerPoint(toLatLng(offsetPoint(middle, -reach, reach)));
+    return Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+}
+
+// Pans just enough to bring a point clear of the map's edges and buttons. Leaflet's panInside would also round a
 // half-step zoom from showWithRoom to a whole one, which can push the rest of the shape off screen.
 function bringIntoView(map: L.Map, at: L.LatLng) {
     const size = map.getSize();
     const p = map.latLngToContainerPoint(at);
-    const margin = 48;
-    const dx = p.x < margin ? p.x - margin : p.x > size.x - margin ? p.x - (size.x - margin) : 0;
-    const dy = p.y < margin ? p.y - margin : p.y > size.y - margin ? p.y - (size.y - margin) : 0;
+    // the locate button's corner is wider than the other edges need; both shrink on a short map
+    const near = Math.min(CONTROLS_CLEARANCE_PX, size.x / 4, size.y / 4);
+    const far = Math.min(48, size.x / 4, size.y / 4);
+    const dx = p.x < near ? p.x - near : p.x > size.x - far ? p.x - (size.x - far) : 0;
+    const dy = p.y < near ? p.y - near : p.y > size.y - far ? p.y - (size.y - far) : 0;
     if (dx || dy) map.panBy([dx, dy]);
 }
 
@@ -140,8 +154,10 @@ function showWithRoom(map: L.Map, boundary: GameBoundary, done: () => void) {
         const middle = toLatLng(boundaryCenter(boundary));
         let zoom = map.getZoom();
         map.setView(middle, zoom, { animate: false });
-        // as far as it takes: an area put together corner by corner close in can be several levels out
-        while (!handlesFit(map, boundary) && zoom > map.getMinZoom()) {
+        // As far as it takes: an area put together corner by corner close in can be several levels out.
+        // But not past where the shape gets too small to work on: on a map too short for every handle
+        // to fit, it would otherwise go on out to the whole world.
+        while (!handlesFit(map, boundary) && zoom > map.getMinZoom() && shapeSizePx(map, boundary) >= MIN_SHAPE_PX) {
             zoom -= 0.5;
             map.setView(middle, zoom, { animate: false });
         }
@@ -231,7 +247,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
     // the handle that has keyboard focus, so it can get it back when the handles are placed again
     const focusedHandleRef = useRef<FocusedHandle | null>(null);
 
-    // after showWithRoom: place the handles for the new view, keeping keyboard focus where it was
+    // after showWithRoom or a resize: place the handles for the new view, keeping keyboard focus where it was
     function afterFit() {
         if (document.activeElement?.closest('.pa-handle')) refocusRef.current = focusedHandleRef.current;
         redraw();
@@ -365,7 +381,17 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         // The map's height changes with the panel below it (a different tool, a message), and Leaflet
         // only measures on its own; out of date, its middle isn't the crosshair's and taps land off.
         // The middle stays put, so a corner just placed at the crosshair stays under it.
-        const resized = new ResizeObserver(() => map.invalidateSize());
+        // the handles are placed again too (keeping keyboard focus): which side the size-and-turn one goes
+        // on depends on the size
+        let lastSize = '';
+        const resized = new ResizeObserver(entries => {
+            const box = entries[0].contentRect;
+            const size = `${Math.round(box.width)}x${Math.round(box.height)}`;
+            if (size === lastSize) return;
+            lastSize = size;
+            map.invalidateSize();
+            actions.current.afterFit();
+        });
         resized.observe(map.getContainer());
 
         const overflow = document.body.style.overflow;
@@ -899,7 +925,8 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
                 </Button>
             </header>
 
-            <div className="relative min-h-0 flex-1">
+            {/* the map keeps at least 40% of the height; the panel below scrolls instead of squeezing it */}
+            <div className="relative min-h-[40%] flex-1">
                 <div ref={containerRef} className="play-area-map absolute inset-0" />
                 <div aria-hidden="true" className="pa-crosshair" />
                 <Button
@@ -916,7 +943,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
                 </Button>
             </div>
 
-            <div className="flex flex-col gap-3 border-t border-rule bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <div className="flex min-h-0 shrink flex-col gap-3 overflow-y-auto border-t border-rule bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                 <div className="mx-auto flex w-full max-w-md flex-col gap-3">
                     {draft && tool === 'edit' && (
                         <p className="text-base font-bold text-ink">{describeBoundary(draft)}</p>
