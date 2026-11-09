@@ -74,18 +74,34 @@ const ON_SCREEN_MARGIN_PX = 28;
 // Every handle drags. Leaflet would also pan the map to a handle as it takes focus, even when pressed at
 // the screen's edge, which moves it from under the finger; keyboardHandle pans for keyboard focus instead.
 const HANDLE = { draggable: true, autoPanOnFocus: false } as const;
-// the corner of the map the locate button takes, with a margin
-const CONTROLS_CLEARANCE_PX = 72;
+// how far a handle keeps from the map's buttons
+const CONTROLS_GAP_PX = 8;
 // what the map is called for screen readers; corners mode adds what Enter does
 const MAP_LABEL = 'Map. Arrow keys move it.';
 
-// Whether a point on the map is under its buttons: locate at the top left, zoom and the
-// attribution at the bottom right.
-function underControls(p: L.Point, size: L.Point): boolean {
-    return (p.x < CONTROLS_CLEARANCE_PX && p.y < CONTROLS_CLEARANCE_PX)
-        || (p.x > size.x - 60 && p.y > size.y - 100)
-        || (p.x > size.x - 260 && p.y > size.y - 24);
+type Box = { left: number; top: number; right: number; bottom: number };
+
+// Where the map's buttons are, in map pixels, with a gap around each: locate at the top left (marked
+// data-map-control), zoom and the attribution at the bottom right. Measured, as their size and room vary.
+function controlBoxes(map: L.Map): Box[] {
+    const container = map.getContainer();
+    const origin = container.getBoundingClientRect();
+    const buttons = [
+        ...container.querySelectorAll('.leaflet-control-zoom, .leaflet-control-attribution'),
+        ...(container.parentElement?.querySelectorAll('[data-map-control]') ?? []),
+    ];
+    return buttons.map(element => {
+        const r = element.getBoundingClientRect();
+        return {
+            left: r.left - origin.left - CONTROLS_GAP_PX,
+            top: r.top - origin.top - CONTROLS_GAP_PX,
+            right: r.right - origin.left + CONTROLS_GAP_PX,
+            bottom: r.bottom - origin.top + CONTROLS_GAP_PX,
+        };
+    });
 }
+
+const inBox = (p: L.Point, box: Box) => p.x > box.left && p.x < box.right && p.y > box.top && p.y < box.bottom;
 
 // the size a shape is kept on screen at least, however short the map
 const MIN_SHAPE_PX = 150;
@@ -99,17 +115,30 @@ function shapeSizePx(map: L.Map, boundary: GameBoundary): number {
     return Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
 }
 
-// Pans just enough to bring a point clear of the map's edges and buttons. Leaflet's panInside would also round a
-// half-step zoom from showWithRoom to a whole one, which can push the rest of the shape off screen.
+// Pans just enough to bring a point inside the map's edges, then, if it's under a button, out from under
+// it the shortest way that stays inside. Leaflet's panInside would also round a half-step zoom from
+// showWithRoom to a whole one, which can push the rest of the shape off screen.
 function bringIntoView(map: L.Map, at: L.LatLng) {
     const size = map.getSize();
     const p = map.latLngToContainerPoint(at);
-    // the locate button's corner is wider than the other edges need; both shrink on a short map
-    const near = Math.min(CONTROLS_CLEARANCE_PX, size.x / 4, size.y / 4);
-    const far = Math.min(48, size.x / 4, size.y / 4);
-    const dx = p.x < near ? p.x - near : p.x > size.x - far ? p.x - (size.x - far) : 0;
-    const dy = p.y < near ? p.y - near : p.y > size.y - far ? p.y - (size.y - far) : 0;
-    if (dx || dy) map.panBy([dx, dy]);
+    const margin = Math.min(ON_SCREEN_MARGIN_PX, size.x / 4, size.y / 4);
+    const clamp = (v: number, max: number) => Math.min(max - margin, Math.max(margin, v));
+    // where the point should end up
+    const to = L.point(clamp(p.x, size.x), clamp(p.y, size.y));
+    const box = controlBoxes(map).find(b => inBox(to, b));
+    if (box) {
+        const ways = [
+            L.point(box.left, to.y), L.point(box.right, to.y), L.point(to.x, box.top), L.point(to.x, box.bottom),
+        ].filter(q => q.x >= margin && q.x <= size.x - margin && q.y >= margin && q.y <= size.y - margin);
+        const nearest = ways.sort((a, b) => a.distanceTo(to) - b.distanceTo(to))[0];
+        if (nearest) {
+            to.x = nearest.x;
+            to.y = nearest.y;
+        }
+    }
+    // panBy moves the view, so the point moves the other way. Not animated: Tab pressed again while a
+    // pan is still moving would start the next one from the wrong place.
+    if (to.x !== p.x || to.y !== p.y) map.panBy([p.x - to.x, p.y - to.y], { animate: false });
 }
 
 // Where the size-and-turn handle goes on a compass bearing: beyond the corner furthest from the middle.
@@ -120,12 +149,13 @@ function transformHandleAt(boundary: GameBoundary, bearing: number): L.LatLngTup
 }
 
 // Whether a handle at this point can be grabbed: inside the map's edge and not under its buttons.
-function handleFits(map: L.Map, at: L.LatLngTuple): boolean {
+// `boxes` can be passed in when checking many points at once, to measure the buttons only once.
+function handleFits(map: L.Map, at: L.LatLngTuple, boxes = controlBoxes(map)): boolean {
     const size = map.getSize();
     const p = map.latLngToContainerPoint(at);
     return p.x >= ON_SCREEN_MARGIN_PX && p.y >= ON_SCREEN_MARGIN_PX
         && p.x <= size.x - ON_SCREEN_MARGIN_PX && p.y <= size.y - ON_SCREEN_MARGIN_PX
-        && !underControls(p, size);
+        && !boxes.some(box => inBox(p, box));
 }
 
 // whether every handle of the shape can be grabbed where the map is now
@@ -134,9 +164,10 @@ function handlesFit(map: L.Map, boundary: GameBoundary): boolean {
     const handles = boundary.type === 'CIRCLE'
         ? [middle, offsetPoint(middle, 0, boundary.radiusMeters)]
         : [...boundary.points, middle];
-    if (!handles.every(h => handleFits(map, toLatLng(h)))) return false;
+    const boxes = controlBoxes(map);
+    if (!handles.every(h => handleFits(map, toLatLng(h), boxes))) return false;
     // the size-and-turn handle needs one side with room
-    return boundary.type === 'CIRCLE' || TRANSFORM_BEARINGS.some(bearing => handleFits(map, transformHandleAt(boundary, bearing)));
+    return boundary.type === 'CIRCLE' || TRANSFORM_BEARINGS.some(bearing => handleFits(map, transformHandleAt(boundary, bearing), boxes));
 }
 
 // After drawing, a shape traced to the edge of a phone screen has handles off it or under the map's
@@ -373,6 +404,14 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         };
         map.getContainer().addEventListener('pointerdown', stopFollowing);
         map.getContainer().addEventListener('wheel', stopFollowing, { passive: true });
+        // Focusing a handle off the edge makes the browser scroll the map's clipped box to show it, which
+        // Leaflet doesn't know about: the drawing and the handles then no longer line up. Undo it at once;
+        // bringIntoView pans the map instead.
+        const unscroll = () => {
+            const container = map.getContainer();
+            if (container.scrollLeft || container.scrollTop) container.scrollTo(0, 0);
+        };
+        map.getContainer().addEventListener('scroll', unscroll);
         // Leaflet makes the map focusable for its arrow keys, but gives it no role or name; as an
         // application, screen readers pass the arrow keys to it rather than reading on
         map.getContainer().setAttribute('role', 'application');
@@ -414,6 +453,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
             map.stopLocate();
             map.getContainer().removeEventListener('pointerdown', stopFollowing);
             map.getContainer().removeEventListener('wheel', stopFollowing);
+            map.getContainer().removeEventListener('scroll', unscroll);
             map.getContainer().removeEventListener('pointerdown', notePointer, { capture: true });
             mapRef.current = null;
             // Leaflet finishes a zoom animation on a timer, which fails on a removed map; let it finish
@@ -461,7 +501,11 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
             // a handle reached with Tab is brought into view (see HANDLE)
             element.addEventListener('focus', () => {
                 focusedHandleRef.current = id;
-                if (element.matches(':focus-visible') && mapRef.current) bringIntoView(mapRef.current, marker.getLatLng());
+                const map = mapRef.current;
+                if (!map) return;
+                // the browser may have scrolled the map's box to show this handle (see unscroll)
+                map.getContainer().scrollTo(0, 0);
+                if (element.matches(':focus-visible')) bringIntoView(map, marker.getLatLng());
             });
             element.addEventListener('keydown', e => {
                 const arrow = ARROWS[e.key];
@@ -935,6 +979,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
                     size="icon"
                     // top left, across from the zoom buttons, so the two never overlap on a short landscape map
                     className="absolute top-3 left-3 z-[1000]"
+                    data-map-control
                     aria-label="Show my location"
                     loading={locating}
                     onClick={locate}
