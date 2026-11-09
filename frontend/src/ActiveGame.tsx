@@ -17,7 +17,7 @@ import { Spinner } from './components/ui/spinner';
 import { drawBoundary } from './lib/boundary';
 import { cn } from './lib/utils';
 import { playerColors } from './lib/playerColor';
-import { formatClock, isAnimating, sameCircle, stormMaskLatLngs, stormStatus, zoneAt } from './lib/storm';
+import { canStrokeStormMask, formatClock, isAnimating, sameCircle, stormMaskLatLngs, stormStatus, zoneAt } from './lib/storm';
 import { VISIBILITY_LABELS, type GameBoundary, type GameSettings, type Player, type PlayerLocation, type StormSegmentKind } from './types';
 import { useGeolocation, type GeolocationState } from './useGeolocation';
 import type { GameSession, StormSync } from './useGameSession';
@@ -200,6 +200,7 @@ function ActiveGame({ room, me, settings, connection, locations: received, storm
     const mask = L.polygon(stormMaskLatLngs(zone, settings.boundary), {
       pane: STORM_PANE,
       interactive: false,
+      stroke: canStrokeStormMask(settings.boundary),
       color,
       weight: 2,
       fillColor: color,

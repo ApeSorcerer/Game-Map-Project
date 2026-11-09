@@ -194,6 +194,24 @@ function clipToConvex(subject: L.LatLngTuple[], clip: L.LatLngTuple[]): L.LatLng
   return output;
 }
 
+// Whether a polygon turns the same way at every corner. Clipping a concave one can leave zero-width
+// bridges between the pieces, which are invisible when filled but show when stroked.
+function isConvex(points: L.LatLngTuple[]): boolean {
+  let turn = 0;
+  for (let i = 0; i < points.length; i++) {
+    const s = side(points[i], points[(i + 1) % points.length], points[(i + 2) % points.length]);
+    if (s === 0) continue;
+    if (turn !== 0 && Math.sign(s) !== turn) return false;
+    turn = Math.sign(s);
+  }
+  return true;
+}
+
+/** Whether the storm mask's edge can be stroked without stray lines (see isConvex). */
+export function canStrokeStormMask(boundary: GameBoundary | null): boolean {
+  return !boundary || isConvex(boundaryLatLngs(boundary));
+}
+
 // Rings for an L.polygon covering the world with the safe area cut out of it: the storm.
 // The safe area is the play area and the zone together, so ground outside a square play area but
 // inside the first (enclosing) circle is tinted too.
