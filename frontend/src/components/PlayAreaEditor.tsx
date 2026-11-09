@@ -269,8 +269,10 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         };
         map.getContainer().addEventListener('pointerdown', stopFollowing);
         map.getContainer().addEventListener('wheel', stopFollowing, { passive: true });
-        // the container got its size from the portal after Leaflet measured it
-        const frame = requestAnimationFrame(() => map.invalidateSize());
+        // The map's height changes with the panel below it (a different tool, a message), and Leaflet
+        // only measures on its own; out of date, its middle isn't the crosshair's and taps land off.
+        const resized = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+        resized.observe(map.getContainer());
 
         const overflow = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
@@ -287,14 +289,16 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         return () => {
             document.body.style.overflow = overflow;
             app?.removeAttribute('inert');
-            cancelAnimationFrame(frame);
+            resized.disconnect();
             removed = true;
             map.stopLocate();
             map.getContainer().removeEventListener('pointerdown', stopFollowing);
             map.getContainer().removeEventListener('wheel', stopFollowing);
             map.getContainer().removeEventListener('pointerdown', notePointer, { capture: true });
-            map.remove();
             mapRef.current = null;
+            // Leaflet finishes a zoom animation on a timer, which fails on a removed map; let it finish
+            if ((map as unknown as { _animatingZoom?: boolean })._animatingZoom) map.once('zoomend', () => map.remove());
+            else map.remove();
         };
         // initial is only where to open the map
         // eslint-disable-next-line react-hooks/exhaustive-deps

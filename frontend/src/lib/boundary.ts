@@ -338,37 +338,57 @@ export function polygonFromStroke(stroke: GeoPoint[]): GameBoundary | null {
     const outline = (tolerance: number) => {
         const first = simplify(local.slice(0, far + 1), tolerance);
         const second = simplify([...local.slice(far), local[0]], tolerance);
-        return tidy([...first, ...second.slice(1, -1)], span);
+        return straighten(tidy([...first, ...second.slice(1, -1)]), tolerance);
     };
-    // Simplify harder until there are few enough corners to grab, but stop before it changes the area
-    // by more than a tenth: a narrow strip or the arm of an L is worth more corners, up to the limit.
+    // Every outline from barely simplified to very simplified. Each is judged by how far it strays from
+    // the drawn line (the simplifying tolerance) and how much area it gains or loses. Take the simplest
+    // that's faithful on both with few enough corners to grab; if none is (waves, a narrow strip, the
+    // arm of an L), more corners up to the limit; only then loosen.
     const drawnArea = localArea(local);
-    let best: Local[] | null = null;
-    let tolerance = Math.max(1, span * 0.01);
-    for (let attempt = 0; attempt < 40; attempt++, tolerance *= 1.3) {
+    const candidates: { ring: Local[]; tolerance: number; error: number }[] = [];
+    for (let tolerance = 0.5; tolerance < span; tolerance *= 1.3) {
         const ring = outline(tolerance);
-        if (ring.length < 3 || Math.abs(localArea(ring) - drawnArea) > 0.1 * drawnArea) break;
-        if (ring.length <= POLYGON_POINTS_MAX) best = ring;
-        if (ring.length <= DRAWN_POINTS_TARGET) break;
-    }
-    // too intricate to keep that close to: as close as the corner limit allows
-    if (!best) {
-        tolerance = Math.max(1, span * 0.01);
-        for (let attempt = 0; attempt < 40 && !best; attempt++, tolerance *= 1.3) {
-            const ring = outline(tolerance);
-            if (ring.length <= POLYGON_POINTS_MAX) best = ring;
+        if (ring.length < 3) break;
+        if (ring.length <= POLYGON_POINTS_MAX) {
+            candidates.push({ ring, tolerance, error: Math.abs(localArea(ring) - drawnArea) / drawnArea });
         }
     }
+    const close = (c: typeof candidates[number]) => c.tolerance <= span * 0.025 && c.error <= 0.03;
+    const graspable = (c: typeof candidates[number]) => c.ring.length <= DRAWN_POINTS_TARGET;
+    const best = (candidates.filter(c => close(c) && graspable(c)).at(-1)
+        ?? candidates.filter(close).at(-1)
+        ?? candidates.filter(c => c.error <= 0.1 && graspable(c)).at(-1)
+        ?? candidates.filter(c => c.error <= 0.1).at(-1)
+        // too intricate to keep that close within the limit: the closest that fits
+        ?? candidates.reduce<typeof candidates[number] | undefined>((a, c) => (!a || c.error < a.error ? c : a), undefined))?.ring;
     if (!best || best.length < 3) return null;
     return { type: 'POLYGON', points: best.map(p => offsetPoint(origin, p.y, p.x)) };
 }
 
-// Drops corners a step or less from the one before, e.g. where the end of the stroke met its start.
-function tidy(ring: Local[], span: number): Local[] {
-    const minGap = Math.max(2, span * 0.01);
-    const spaced = ring.filter((p, i) => i === 0 || Math.hypot(p.x - ring[i - 1].x, p.y - ring[i - 1].y) >= minGap);
-    while (spaced.length > 3 && Math.hypot(spaced[0].x - spaced.at(-1)!.x, spaced[0].y - spaced.at(-1)!.y) < minGap) spaced.pop();
+// Drops corners within a couple of metres of the last one kept, e.g. where the end of the stroke met its
+// start. Only that close: in a narrow strip, corners a few metres apart are the strip's ends.
+const SAME_CORNER_M = 2;
+function tidy(ring: Local[]): Local[] {
+    const spaced: Local[] = [];
+    for (const p of ring) {
+        const last = spaced.at(-1);
+        if (!last || Math.hypot(p.x - last.x, p.y - last.y) >= SAME_CORNER_M) spaced.push(p);
+    }
+    while (spaced.length > 3 && Math.hypot(spaced[0].x - spaced.at(-1)!.x, spaced[0].y - spaced.at(-1)!.y) < SAME_CORNER_M) spaced.pop();
     return spaced;
+}
+
+// Drops corners that sit within `tolerance` of the straight line between their neighbours. The stroke's
+// start and the point split at are always kept by the simplifying, even halfway along a straight edge.
+function straighten(ring: Local[], tolerance: number): Local[] {
+    const kept = [...ring];
+    for (let i = 0; i < kept.length && kept.length > 3; ) {
+        const before = kept[(i - 1 + kept.length) % kept.length];
+        const after = kept[(i + 1) % kept.length];
+        if (distanceToSegmentSq(kept[i], before, after) < tolerance * tolerance) kept.splice(i, 1);
+        else i++;
+    }
+    return kept;
 }
 
 // shoelace area of a ring in the local frame, in square metres
