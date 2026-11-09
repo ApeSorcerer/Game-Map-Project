@@ -26,7 +26,8 @@ export function BoundaryEditor({ value, onChange, disabled }: Props) {
 
     function close() {
         setEditing(false);
-        editButtonRef.current?.focus();
+        // after the editor has gone and the page is no longer inert
+        requestAnimationFrame(() => editButtonRef.current?.focus());
     }
 
     return (
@@ -83,6 +84,10 @@ function BoundaryPreview({ boundary, onOpen }: { boundary: GameBoundary; onOpen?
     useEffect(() => {
         if (!containerRef.current) return;
         const map = L.map(containerRef.current, {
+            // a map without a view doesn't place layers, and a circle has no bounds until it's placed;
+            // the area's own bounds replace this straight away
+            center: [0, 0],
+            zoom: 2,
             zoomControl: false,
             dragging: false,
             touchZoom: false,

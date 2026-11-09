@@ -140,6 +140,8 @@ function areaOf(points: GeoPoint[]): number {
 
 /** What's wrong with a play area, in words for the host, or null when it's fine to save. */
 export function boundaryProblem(boundary: GameBoundary): string | null {
+    const corners = boundary.type === 'CIRCLE' ? [boundary.center] : boundary.points;
+    if (!corners.every(p => Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180)) return 'Part of the play area is off the edge of the map.';
     if (boundary.type === 'CIRCLE') {
         if (boundary.radiusMeters < CIRCLE_RADIUS_MIN) return `Make the circle at least ${CIRCLE_RADIUS_MIN} m from the middle to the edge.`;
         if (boundary.radiusMeters > CIRCLE_RADIUS_MAX) return `Make the circle at most ${CIRCLE_RADIUS_MAX} m from the middle to the edge.`;
