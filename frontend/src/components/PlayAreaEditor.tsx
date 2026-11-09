@@ -96,11 +96,15 @@ function showWithRoom(map: L.Map, boundary: GameBoundary) {
         : boundary.points;
     const bounds = L.latLngBounds([...shape, offsetPoint(middle, 0, reach)].map(toLatLng));
     const size = map.getSize();
+    // a short landscape map may have less room than the clearance; keep at least half of it for the shape
+    const pad = L.point(Math.min(CONTROLS_CLEARANCE_PX, size.x / 4), Math.min(CONTROLS_CLEARANCE_PX, size.y / 4));
     const ne = map.latLngToContainerPoint(bounds.getNorthEast());
     const sw = map.latLngToContainerPoint(bounds.getSouthWest());
-    const fits = sw.x >= CONTROLS_CLEARANCE_PX && ne.x <= size.x - CONTROLS_CLEARANCE_PX
-        && ne.y >= CONTROLS_CLEARANCE_PX && sw.y <= size.y - CONTROLS_CLEARANCE_PX;
-    if (!fits) map.fitBounds(bounds, { padding: [CONTROLS_CLEARANCE_PX, CONTROLS_CLEARANCE_PX] });
+    const fits = sw.x >= pad.x && ne.x <= size.x - pad.x && ne.y >= pad.y && sw.y <= size.y - pad.y;
+    if (fits) return;
+    // only ever out: this is to make room, never to fill the screen with a small shape
+    const zoom = Math.min(map.getZoom(), map.getBoundsZoom(bounds, false, pad.multiplyBy(2)));
+    map.setView(bounds.getCenter(), zoom);
 }
 // one arrow key press on the size handle: grow or shrink by this share, or turn by this much
 const SCALE_STEP = 0.05;

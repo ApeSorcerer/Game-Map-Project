@@ -282,16 +282,27 @@ function crossingPoint(a1: Local, a2: Local, b1: Local, b2: Local): Local | null
 
 // A loop drawn by hand usually runs a little past where it started. Cut it where the end crosses the
 // beginning, so the overshoot doesn't become a hook that crosses the outline.
+// The most of a stroke that can be overshoot: a loop carried on for 80° past its start is about 18%,
+// more with a wobble. A lobe that's part of the shape is usually more.
+const OVERSHOOT_SHARE = 0.25;
+
 function closeLoop(stroke: Local[]): Local[] {
     const n = stroke.length;
     if (n < 6) return stroke;
     // the start and the end of the stroke; a crossing in between is the host's own figure, left alone
     const headEnd = Math.floor(n * 0.4);
     const tailStart = Math.ceil(n * 0.6);
+    // Overshoot is a short bit at the end (and before the crossing, at the start). Whatever a cut would
+    // throw away must be short next to the whole stroke, or it's part of the shape: a second lobe past
+    // a narrow neck, say, whose way back runs near the start.
+    const along = [0];
+    for (let k = 1; k < n; k++) along.push(along[k - 1] + Math.hypot(stroke[k].x - stroke[k - 1].x, stroke[k].y - stroke[k - 1].y));
+    const total = along[n - 1];
+    const short = (dropped: number) => dropped <= OVERSHOOT_SHARE * total;
     for (let j = tailStart; j < n - 1; j++) {
         for (let i = 0; i < headEnd && i < j - 1; i++) {
             const at = crossingPoint(stroke[j], stroke[j + 1], stroke[i], stroke[i + 1]);
-            if (at) return [at, ...stroke.slice(i + 1, j + 1)];
+            if (at && short(along[i] + total - along[j + 1])) return [at, ...stroke.slice(i + 1, j + 1)];
         }
     }
     // The end can also run back alongside the start without crossing it. Then stop it where it came
@@ -308,7 +319,7 @@ function closeLoop(stroke: Local[]): Local[] {
             closestDistance = d;
         }
     }
-    if (closest === -1) return stroke;
+    if (closest === -1 || !short(total - along[closest])) return stroke;
     const last = stroke[n - 1];
     const endDistance = Math.hypot(last.x - stroke[0].x, last.y - stroke[0].y);
     if (closestDistance > 0.5 * endDistance) return stroke;
