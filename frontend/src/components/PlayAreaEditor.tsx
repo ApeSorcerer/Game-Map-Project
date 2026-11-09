@@ -256,7 +256,9 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
                 : L.polygon(initial.points.map(toLatLng));
             // a circle has no bounds until it's on a map
             shape.addTo(map);
-            map.fitBounds(shape.getBounds(), { padding: [32, 32] });
+            // with room around it for the size-and-turn handle, which sits beyond the furthest corner;
+            // not animated, since closing mid-animation leaves Leaflet finishing it on a removed map
+            map.fitBounds(shape.getBounds().pad((TRANSFORM_HANDLE_GAP - 1) * 1.2), { padding: [32, 32], animate: false });
             shape.remove();
         } else {
             map.locate();
@@ -599,7 +601,10 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         container.addEventListener('keydown', onKey);
         container.classList.add('pa-corners');
         container.style.cursor = 'crosshair';
+        // two quick taps are two corners, not a zoom
+        map.doubleClickZoom.disable();
         return () => {
+            map.doubleClickZoom.enable();
             container.removeEventListener('pointerdown', onDown);
             container.removeEventListener('pointerup', onUp);
             container.removeEventListener('pointercancel', onCancelPointer);

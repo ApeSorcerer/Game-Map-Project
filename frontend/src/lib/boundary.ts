@@ -175,13 +175,16 @@ export function boundaryCenter(boundary: GameBoundary): GeoPoint {
         cx += (a.x + b.x) * cross;
         cy += (a.y + b.y) * cross;
     }
-    // a degenerate outline has no area to take the centre of; use its corners instead
-    if (Math.abs(twice) < 1e-6) {
-        cx = ring.reduce((sum, p) => sum + p.x, 0) / ring.length;
-        cy = ring.reduce((sum, p) => sum + p.y, 0) / ring.length;
-    } else {
-        cx /= 3 * twice;
-        cy /= 3 * twice;
+    cx /= 3 * twice;
+    cy /= 3 * twice;
+    // A flat outline has no area to take the centre of, and a crossed one whose halves nearly cancel
+    // can have it far away; use the corners' average then, so the handles stay on the shape.
+    const xs = ring.map(p => p.x);
+    const ys = ring.map(p => p.y);
+    const inBox = cx >= Math.min(...xs) && cx <= Math.max(...xs) && cy >= Math.min(...ys) && cy <= Math.max(...ys);
+    if (Math.abs(twice) < 1e-6 || !inBox) {
+        cx = xs.reduce((sum, x) => sum + x, 0) / ring.length;
+        cy = ys.reduce((sum, y) => sum + y, 0) / ring.length;
     }
     return offsetPoint(origin, cy, cx);
 }
@@ -222,7 +225,9 @@ export function boundaryReach(boundary: GameBoundary): number {
  */
 export function wrapBoundary(boundary: GameBoundary): GameBoundary {
     if (boundary.type === 'POLYGON' && boundary.points.length === 0) return boundary;
-    const turns = Math.round(boundaryCenter(boundary).lng / 360);
+    // the corners' average, not the area's centre, which a nearly cancelling crossed outline can put far away
+    const lngs = boundary.type === 'CIRCLE' ? [boundary.center.lng] : boundary.points.map(p => p.lng);
+    const turns = Math.round(lngs.reduce((sum, lng) => sum + lng, 0) / lngs.length / 360);
     if (turns === 0) return boundary;
     const shift = (p: GeoPoint) => ({ lat: p.lat, lng: p.lng - 360 * turns });
     return boundary.type === 'CIRCLE'
