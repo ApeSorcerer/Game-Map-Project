@@ -31,6 +31,7 @@ import {
 } from '../types';
 import type { GameSession } from '../useGameSession';
 import { BoundaryEditor } from '../components/BoundaryEditor';
+import {validateBoundary } from '../lib/boundary';
 
 
 type Props = Pick<
@@ -339,6 +340,7 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
     || Number(uavRadius) !== initial.UAV_radius_meters;
   // unsaved defaults can be saved too, but they don't hold up starting the game
   const dirty = !saved || changed;
+  const boundaryProblem = validateBoundary(boundary);
 
 
   useEffect(() => {
@@ -354,6 +356,7 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
         aria-labelledby={titleId}
         onSubmit={event => {
           event.preventDefault();
+          if (boundaryProblem ) return; // catch bad form submit
           void onSave({
             locationVisibility: visibility,
             playerLimit: Number(limit),
@@ -468,7 +471,7 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
           type="submit"
           variant="secondary"
           size="lg"
-          disabled={busy || !dirty}
+          disabled={busy || !dirty || boundaryProblem !== null}
           loading={busy}
           // "Saved" is a status, not a blocked action, so it keeps the normal cursor
           className={cn('w-full', !dirty && !busy && 'border-go text-go-strong disabled:cursor-default disabled:opacity-100')}
