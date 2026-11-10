@@ -21,7 +21,7 @@ import {
   type SocketMessage,
 } from './types';
 
-export type View = 'restoring' | 'home' | 'join' | 'lobby' | 'game';
+export type View = 'restoring' | 'home' | 'join' | 'lobby' | 'game' | 'finished';
 
 const MAX_NAME_LENGTH = 24;
 const RECONNECT_ATTEMPTS = 8;
@@ -120,7 +120,7 @@ export function useGameSession() {
         }
         setRoom(found);
         setMe(stored.player);
-        setView(stored.inGame || found.started === true ? 'game' : 'lobby');
+        setView(found.status === 'FINISHED' ? 'finished' : found.status === 'IN_PROGRESS' ? 'game' : 'lobby');
       })
       .catch(err => {
         if (ignore) return;
@@ -135,7 +135,7 @@ export function useGameSession() {
 
   // keep the URL and the stored session in step with where we are
   useEffect(() => {
-    if (view === 'lobby' || view === 'game') {
+    if (view === 'lobby' || view === 'game' || view === 'finished') {
       if (roomCode) setUrlRoom(roomCode);
     } else if (view === 'home') {
       setUrlRoom(null);
@@ -143,7 +143,7 @@ export function useGameSession() {
   }, [view, roomCode]);
 
   useEffect(() => {
-    if (roomCode && me && (view === 'lobby' || view === 'game')) {
+    if (roomCode && me && (view === 'lobby' || view === 'game' || view === 'finished')) {
       saveSession({ roomCode, player: me, inGame: view === 'game' });
     }
   }, [roomCode, me, view]);
@@ -163,7 +163,11 @@ export function useGameSession() {
       const fresh = await api.getRoom(roomCode);
       if (roomCodeRef.current !== roomCode) return;
       if (!fresh) resetToHome('The room no longer exists.');
-      else setRoom(fresh);
+      else {
+        setRoom(fresh);
+        if (fresh.status === 'FINISHED') setView('finished');
+        else if (fresh.status === 'IN_PROGRESS') setView('game');
+      }
     } catch {
       // keep the room we have; the next update will try again
     }
@@ -307,14 +311,19 @@ export function useGameSession() {
           if (updatedMe) setMe(updatedMe);
         }
         setRoom(updatedRoom);
+        if (updatedRoom.status === 'FINISHED') setView('finished');
         break;
       }
       case 'GAME_START':
         if (room && message.from === room.host.id) {
           // take the settings from the start message so location sharing never runs on stale settings
-          setRoom(prev => (prev?.roomCode === room.roomCode ? { ...prev, settings: message.settings ?? prev.settings, started: true } : prev));
+          setRoom(prev => (prev?.roomCode === room.roomCode ? { ...prev, settings: message.settings ?? prev.settings, status: 'IN_PROGRESS' } : prev));
           setView(v => (v === 'lobby' ? 'game' : v));
         }
+        break;
+      case 'GAME_END':
+        setRoom(prev => prev ? { ...prev, status: 'FINISHED' } : prev);
+        setView('finished');
         break;
       case 'PLAYER_LOCATION':
         if (message.data.playerId !== myId) {
@@ -444,7 +453,7 @@ export function useGameSession() {
     setLocations({});
     latestCoords.current = null;
     lastSentAt.current = 0;
-    setView(joined.started ? 'game' : 'lobby');
+    setView(joined.status === 'FINISHED' ? 'finished' : joined.status === 'IN_PROGRESS' ? 'game' : 'lobby');
   }
 
   const createRoom = () =>
@@ -498,6 +507,12 @@ export function useGameSession() {
     if (!send({ type: 'GAME_START', from: me.id, settings: roomSettings(room) })) {
       showError('Not connected to the game server, so the other players would not be told. Try again in a moment.');
     }
+  };
+
+  const endGame = () => {
+    if (!isHost) return;
+    showError(null);
+    if (!send({ type: 'END_GAME' })) showError('Not connected to the game server. Reconnect and try again.');
   };
 
   const leave = () => {
@@ -576,6 +591,7 @@ export function useGameSession() {
     createTeam,
     assignTeam,
     startGame,
+    endGame,
     leave,
     goToJoin,
     goHome,

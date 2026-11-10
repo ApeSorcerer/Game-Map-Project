@@ -3,6 +3,7 @@ package com.softwareProject.game_map.adapters.websocket;
 import com.softwareProject.game_map.application.LocationVisibilityService;
 import com.softwareProject.game_map.application.PowerupsService;
 import com.softwareProject.game_map.application.RoomManager;
+import com.softwareProject.game_map.application.RoomNotFoundException;
 import com.softwareProject.game_map.application.TeamService;
 import com.softwareProject.game_map.application.commands.UsePowerupCommand;
 import com.softwareProject.game_map.domain.model.Player;
@@ -11,6 +12,7 @@ import com.softwareProject.game_map.domain.model.PlayerLocationData;
 import com.softwareProject.game_map.domain.model.Powerup;
 import com.softwareProject.game_map.domain.model.Room;
 import com.softwareProject.game_map.domain.model.TeamId;
+import com.softwareProject.game_map.domain.model.GameStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -69,6 +71,12 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         JsonNode json = objectMapper.readTree(message.getPayload());
         String type = json.get("type").asText();
 
+        if (room.getStatus() == GameStatus.FINISHED
+                && !"PLAYER_LEFT".equals(type)) {
+            sendFailure(roomCode, senderId, "GAME_ACTION_RESULT", "The game has finished");
+            return;
+        }
+
         switch (type) {
             //Recieve a location update from a player
             case "PLAYER_LOCATION":
@@ -126,6 +134,18 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 started.put("from", senderId.value());
                 started.put("settings", room.getSettings());
                 webSocketMessageService.broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(started)));
+                break;
+            }
+            case "END_GAME": {
+                try {
+                    roomManager.endGame(roomCode, senderId);
+                } catch (IllegalArgumentException | IllegalStateException | RoomNotFoundException e) {
+                    sendFailure(roomCode, senderId, "GAME_END_RESULT", e.getMessage());
+                }
+                break;
+            }
+            case "GAME_END": {
+                sendFailure(roomCode, senderId, "GAME_ACTION_RESULT", "GAME_END is a server event");
                 break;
             }
             case "PLAYER_LEFT": {
@@ -225,6 +245,15 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) throws Exception {
         connections.remove(session);
+    }
+
+    private void sendFailure(String roomCode, PlayerId playerId, String type, String detail) throws Exception {
+        Map<String, Object> response = new HashMap<>();
+        response.put("type", type);
+        response.put("success", false);
+        response.put("message", detail);
+        webSocketMessageService.sendToPlayer(roomCode, playerId.value(),
+                new TextMessage(objectMapper.writeValueAsString(response)));
     }
 }
 

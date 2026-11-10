@@ -26,4 +26,13 @@ public class WebSocketRoomUpdateNotifier implements RoomUpdateNotifier {
             logger.error("Failed to broadcast room update for {}", roomCode, e);
         }
     }
+
+    @Override
+    public void notifyGameEnded(String roomCode, Room room) {
+        try {
+            webSocketMessageService.broadcastGameEnded(roomCode);
+        } catch (Exception e) {
+            logger.error("Failed to broadcast game end for {}", roomCode, e);
+        }
+    }
 }

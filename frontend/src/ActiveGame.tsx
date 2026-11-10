@@ -24,7 +24,11 @@ import { drawBoundary } from './lib/boundary';
 import uavIcon from '../assets/uav_black.png';
 import seekAnDestroyIcon from '../assets/seek_and_destroy.png';
 
-type Props = Pick<GameSession, 'connection' | 'locations' | 'leave' | 'reconnect' | 'reportPosition' | 'useUav' | 'useSeekAndDestroy' | 'uavCooldownUntil' | 'uavCooldownStartedAt' | 'uavActiveUntil' | 'uavPending' | 'uavAwaitingVisibility' | 'seekAndDestroyCooldownUntil' | 'seekAndDestroyCooldownStartedAt' | 'seekAndDestroyActiveUntil' | 'seekAndDestroyPending'> & {
+type Props = Pick<GameSession, 'connection' | 'locations' | 'leave' | 'reconnect' | 'reportPosition' |
+  'useUav' | 'useSeekAndDestroy' | 'uavCooldownUntil' | 'uavCooldownStartedAt' | 'uavActiveUntil' | 'uavPending' |
+  'uavAwaitingVisibility' | 'seekAndDestroyCooldownUntil' | 'seekAndDestroyCooldownStartedAt' | 'seekAndDestroyActiveUntil' |
+  'seekAndDestroyPending' | 'endGame'> & {
+
   room: NonNullable<GameSession['room']>;
   me: NonNullable<GameSession['me']>;
   settings: GameSettings;
@@ -107,8 +111,12 @@ function hudPadding(
   return { paddingTopLeft: [margin, top], paddingBottomRight: [margin, bottom] };
 }
 
-function ActiveGame({ room, me, settings, connection, locations, leave, reconnect, reportPosition, useUav, useSeekAndDestroy, uavCooldownUntil, uavCooldownStartedAt, uavActiveUntil, uavPending, uavAwaitingVisibility, seekAndDestroyCooldownUntil, seekAndDestroyCooldownStartedAt, seekAndDestroyActiveUntil, seekAndDestroyPending }: Props) {
+function ActiveGame({ room, me, settings, connection, locations, leave, reconnect, reportPosition, useUav,
+    useSeekAndDestroy, uavCooldownUntil, uavCooldownStartedAt, uavActiveUntil, uavPending,
+    uavAwaitingVisibility, seekAndDestroyCooldownUntil, seekAndDestroyCooldownStartedAt, seekAndDestroyActiveUntil,
+    seekAndDestroyPending, endGame }: Props) {
   const currentPlayer = room.players.find(player => player.id === me.id) ?? me;
+
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const selfLayerRef = useRef<L.LayerGroup | null>(null);
@@ -312,6 +320,7 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
               <ExitIcon />
               Leave<span className="max-[379px]:sr-only"> game</span>
             </Button>
+            {isHost && <Button variant="float" size="sm" onClick={endGame} className="pointer-events-auto h-12 px-3.5">End game</Button>}
           </div>
 
           {connection === 'connecting' && (
