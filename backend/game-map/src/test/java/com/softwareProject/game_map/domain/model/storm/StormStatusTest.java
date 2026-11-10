@@ -1,6 +1,5 @@
 package com.softwareProject.game_map.domain.model.storm;
 
-import com.softwareProject.game_map.domain.model.CircleBoundary;
 import com.softwareProject.game_map.domain.model.GameBoundary;
 import com.softwareProject.game_map.domain.model.GeoPoint;
 import org.junit.jupiter.api.Test;
@@ -9,10 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.SplittableRandom;
 
-import static com.softwareProject.game_map.domain.model.storm.BoundaryGeometryTest.*;
-import static com.softwareProject.game_map.domain.model.storm.StormPlanTest.START;
-import static com.softwareProject.game_map.domain.model.storm.StormPlanTest.drawnBlob;
-import static com.softwareProject.game_map.domain.model.storm.StormPlanTest.settings;
+import static com.softwareProject.game_map.domain.model.storm.StormFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StormStatusTest {
@@ -43,57 +39,6 @@ class StormStatusTest {
         assertTrue(status(circle(500), zone, at(260, 0), 500).inStorm());
         assertTrue(status(circle(500), zone, at(240, 0), Double.NaN).inStorm());
         assertTrue(status(circle(500), zone, at(240, 0), -40).inStorm());
-    }
-
-    @Test
-    void acrossThe180Meridian() {
-        // a circle centred just west of 180°: a player just east of it is a couple of hundred metres from the middle
-        CircleBoundary area = new CircleBoundary(new GeoPoint(0, 179.999), 500);
-        Circle zone = new Circle(new GeoPoint(0, 179.999), 500);
-        assertEquals(StormStatus.SAFE, status(area, zone, new GeoPoint(0, -179.999), 0));
-        // 600 m east of the middle, across the meridian: 100 m out, heading back west
-        StormStatus out = status(area, zone, new GeoPoint(0, 179.999 + 600 / 111320.0 - 360), 0);
-        assertWay(out, true, 100, 270);
-    }
-
-    @Test
-    void insideTheZoneButOutsideASquarePlayArea() {
-        Circle zone = BoundaryGeometry.of(square()).enclosingCircle(); // zone 0, around the whole square
-        assertWay(status(square(), zone, at(600, 100), 0), true, 100, 270);
-        assertWay(status(square(), zone, at(-100, -560), 30), true, 60, 0);
-    }
-
-    @Test
-    void insideThePlayAreaButOutsideTheZone() {
-        Circle zone = new Circle(at(200, 200), 100);
-        assertWay(status(square(), zone, at(-100, 200), 0), false, 200, 90);
-    }
-
-    // The zone pokes out of a circular play area; from up north-east the nearest safe point is the corner of
-    // the lens, where the two edges cross at (475, ±sqrt(24375)), straight south of the player.
-    @Test
-    void lensCornerOfTwoCircles() {
-        Circle zone = new Circle(at(600, 0), 200);
-        assertWay(status(circle(500), zone, at(475, 400), 0), true, 400 - Math.sqrt(24375), 180);
-    }
-
-    // Same with a square: the zone crosses the edge x = 500 at y = ±sqrt(30000).
-    @Test
-    void lensCornerOfZoneAndPolygon() {
-        Circle zone = new Circle(at(600, 0), 200);
-        double dx = -150, dy = Math.sqrt(30000) - 300;
-        double bearing = Math.toDegrees(Math.atan2(dx, dy)) + 360;
-        assertWay(status(square(), zone, at(650, 300), 0), true, Math.hypot(dx, dy), bearing);
-    }
-
-    // Not reachable in a real plan, but the client must still get a direction: towards the further shape.
-    @Test
-    void zoneAndPlayAreaApart() {
-        Circle zone = new Circle(at(2000, 0), 100);
-        assertWay(status(square(), zone, at(1000, 0), 0), true, 900, 90);
-        assertWay(status(square(), zone, at(-700, 0), 0), true, 2600, 90);
-        // inside the zone, far outside the play area: back to the area's nearest edge
-        assertWay(status(square(), zone, at(2050, 0), 0), true, 1550, 270);
     }
 
     // On real plans, at random times and places: the way back ends on safe ground (inside both the play

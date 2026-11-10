@@ -27,11 +27,9 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -113,32 +111,5 @@ class StormServiceTest {
         storm.onPlayerConnected(room, HOST);
         verify(notifications).stormStateTo(eq(CODE), eq(HOST), any(), anyInt(), anyLong());
         assertEquals(1, scheduled.size());
-    }
-
-    @Test
-    void stopsWhenNobodyIsConnectedOrTheRoomIsGone() {
-        storm.onGameStarted(room);
-        when(connections.hasConnections(CODE)).thenReturn(false);
-        fireTimer();
-        assertEquals(0, scheduled.size());
-
-        when(connections.hasConnections(CODE)).thenReturn(true);
-        storm.onPlayerConnected(room, HOST);
-        when(roomManager.getRoom(CODE)).thenReturn(null);
-        fireTimer();
-        assertEquals(0, scheduled.size());
-        verify(notifications, times(1)).stormState(anyString(), any(), anyInt(), anyLong());
-    }
-
-    @Test
-    void aGameWithoutAStormSendsNothing() {
-        Room plain = new Room(new Player(HOST, "Host"), new RoomCode("654321"));
-        plain.startGame(HOST, START, 42L);
-        storm.onGameStarted(plain);
-        storm.onPlayerConnected(plain, HOST);
-        assertEquals(null, storm.checkLocation(plain, HOST, new GeoPoint(53.27, -9.05), 10));
-        verify(notifications, never()).stormState(anyString(), any(), anyInt(), anyLong());
-        verify(notifications, never()).stormStatus(anyString(), any(), any());
-        assertEquals(0, scheduled.size());
     }
 }

@@ -23,15 +23,12 @@ class RoomPersistenceMapperTest {
         return mapper.toEntity(room);
     }
 
+    // the pace is saved and loaded back; rows saved before paces existed hold null, and a name from a newer
+    // version must not break loading
     @Test
-    void stormPaceSurvivesARoundTrip() {
-        assertEquals(StormPace.FAST, mapper.toDomain(savedRoom(StormPace.FAST)).getSettings().getStormPace());
-    }
-
-    // rows saved before paces existed hold null; a name from a newer version must not break loading
-    @Test
-    void missingOrUnknownPaceLoadsAsNormal() {
+    void stormPaceLoadsBackOrFallsBackToNormal() {
         RoomJpaEntity row = savedRoom(StormPace.FAST);
+        assertEquals(StormPace.FAST, mapper.toDomain(row).getSettings().getStormPace());
         row.getSettings().setStormPace(null);
         assertEquals(StormPace.NORMAL, mapper.toDomain(row).getSettings().getStormPace());
         row.getSettings().setStormPace("LUDICROUS");

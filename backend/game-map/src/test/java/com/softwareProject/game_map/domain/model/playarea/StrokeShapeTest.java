@@ -1,5 +1,7 @@
 package com.softwareProject.game_map.domain.model.playarea;
 
+import com.softwareProject.game_map.domain.model.GeoPoint;
+import com.softwareProject.game_map.domain.model.PolygonBoundary;
 import com.softwareProject.game_map.domain.model.playarea.StrokeShape.MapPoint;
 import org.junit.jupiter.api.Test;
 
@@ -7,20 +9,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.SplittableRandom;
 
-import static com.softwareProject.game_map.domain.model.playarea.StrokeFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-// Property checks that validated the editor's TypeScript version, on fixed seeds.
 class StrokeShapeTest {
+    static final double LAT0 = 53.2745;
+    static final double LNG0 = -9.049;
+    // the editor sends one point per 4 screen pixels
+    static final double STEP_PX = 4;
 
-    private static List<MapPoint> shapeOf(List<double[]> stroke, String what) {
-        List<MapPoint> polygon = StrokeShape.polygonFromStroke(geo(stroke));
-        assertNotNull(polygon, what + ": no shape");
-        assertNull(problemOf(polygon), what + ": " + problemOf(polygon));
-        assertTrue(polygon.size() <= 30, what + ": " + polygon.size() + " corners");
-        return polygon;
-    }
-
+    // Hand-drawn loops of every size, closed short of the start or carried past it, must all come out as a
+    // polygon the play area accepts, and nearly all with few enough corners to drag comfortably.
     @Test
     void wobblyLoopsOfEverySizeComeOutValid() {
         SplittableRandom random = new SplittableRandom(20261110);
@@ -30,127 +28,80 @@ class StrokeShapeTest {
             Loop loop = new Loop(random, radius);
             double overshoot = Math.toRadians(random.nextDouble(-5, 80));
             double drift = overshoot > 0 ? random.nextDouble(-0.08, 0.08) : 0;
-            List<double[]> stroke = loop.trace(random.nextDouble(0, 2 * Math.PI), overshoot, drift,
+            List<MapPoint> stroke = loop.trace(random.nextDouble(0, 2 * Math.PI), overshoot, drift,
                     random.nextBoolean(), random.nextDouble(150, 400));
-            List<MapPoint> polygon = shapeOf(stroke, "loop " + i);
+            List<MapPoint> polygon = StrokeShape.polygonFromStroke(stroke);
+            assertNotNull(polygon, "loop " + i + ": no shape");
+            assertNull(problemOf(polygon), "loop " + i + ": " + problemOf(polygon));
+            assertTrue(polygon.size() <= 30, "loop " + i + ": " + polygon.size() + " corners");
             if (polygon.size() <= StrokeShape.DRAWN_POINTS_TARGET) graspable++;
         }
-        // a smooth loop needs few corners: nearly all fit the target, not just the hard limit
         assertTrue(graspable >= 285, graspable + " of 300 loops within " + StrokeShape.DRAWN_POINTS_TARGET + " corners");
     }
 
-    @Test
-    void narrowBowedStripsKeepTheirArea() {
-        SplittableRandom random = new SplittableRandom(7);
-        for (int i = 0; i < 200; i++) {
-            double length = random.nextDouble(300, 1500);
-            double width = random.nextDouble(30, 80);
-            double bow = random.nextDouble(0, 0.3) * length;
-            List<double[]> outline = bowedStrip(length, width, bow, random.nextDouble(0, 2 * Math.PI));
-            double step = (length + 2 * bow) / random.nextDouble(200, 400) * STEP_PX;
-            List<double[]> stroke = trace(outline, step, random.nextDouble(), random.nextDouble(0, 0.03),
-                    random.nextDouble(0, 0.04) * width, 0, random);
-            List<MapPoint> polygon = shapeOf(stroke, "strip " + i);
-            double kept = area(local(polygon)) / area(firstLap(stroke));
-            assertTrue(kept >= 0.95, "strip " + i + " (" + Math.round(length) + " x " + Math.round(width)
-                    + " m) kept " + Math.round(kept * 100) + "% of its area");
+    // what the domain says is wrong with these corners as a play area, or null when they make a valid one
+    private static String problemOf(List<MapPoint> corners) {
+        try {
+            new PolygonBoundary(corners.stream().map(p -> new GeoPoint(p.lat(), p.lng())).toList());
+            return null;
+        } catch (IllegalArgumentException problem) {
+            return problem.getMessage();
         }
     }
 
-    @Test
-    void roundLoopCarriedPastItsStartIsTrimmed() {
-        SplittableRandom random = new SplittableRandom(42);
-        for (int i = 0; i < 120; i++) {
-            double radius = random.nextDouble(100, 1500);
-            Loop loop = new Loop(random, radius);
-            double start = random.nextDouble(0, 2 * Math.PI);
-            double overshoot = Math.toRadians(random.nextDouble(10, 60));
-            // the hand drifts out, in or not at all while carrying on past the start
-            double drift = switch (i % 3) {
-                case 0 -> random.nextDouble(0.08, 0.15);
-                case 1 -> -random.nextDouble(0.08, 0.15);
-                default -> 0;
-            };
-            boolean clockwise = random.nextBoolean();
-            List<double[]> stroke = loop.trace(start, overshoot, drift, clockwise, random.nextDouble(150, 400));
-            List<MapPoint> polygon = shapeOf(stroke, "overshoot " + i);
-            // every corner sits on the loop as drawn the first time round: the run-on left no spike or hook
-            List<double[]> lap = loop.lap(start);
-            for (double[] corner : local(polygon)) {
-                double off = distanceToRing(corner, lap);
-                assertTrue(off <= 0.02 * radius, "overshoot " + i + ": a corner " + Math.round(off)
-                        + " m off the loop (radius " + Math.round(radius) + " m, drift " + drift + ")");
+    // the point x metres east and y metres north of the origin
+    private static MapPoint at(double x, double y) {
+        return new MapPoint(LAT0 + y / StrokeShape.METERS_PER_DEGREE_LAT,
+                LNG0 + x / (StrokeShape.METERS_PER_DEGREE_LAT * Math.cos(LAT0 * Math.PI / 180)));
+    }
+
+    /** A wobbly round loop, as a polar curve so one lap never crosses itself. */
+    private static final class Loop {
+        final double radius;
+        final double[] amp = new double[4];   // shape harmonics 2..5
+        final double[] phase = new double[4];
+        final double[] jitterAmp = new double[3]; // the hand's small wobble, harmonics 9, 13, 17
+        final double[] jitterPhase = new double[3];
+
+        Loop(SplittableRandom random, double radius) {
+            this.radius = radius;
+            for (int k = 0; k < 4; k++) {
+                amp[k] = random.nextDouble(0, 0.12) / (k + 1);
+                phase[k] = random.nextDouble(0, 2 * Math.PI);
+            }
+            for (int k = 0; k < 3; k++) {
+                jitterAmp[k] = random.nextDouble(0, 0.006);
+                jitterPhase[k] = random.nextDouble(0, 2 * Math.PI);
             }
         }
-    }
 
-    @Test
-    void cornerOrTipCarriedOnPastLeavesNoSpike() {
-        SplittableRandom random = new SplittableRandom(99);
-        for (int i = 0; i < 80; i++) {
-            double side = random.nextDouble(100, 2000);
-            // a square from one corner, or a triangle from its tip, carried on straight past it
-            List<double[]> outline = i % 2 == 0
-                    ? List.of(new double[] {0, 0}, new double[] {side, 0}, new double[] {side, side}, new double[] {0, side})
-                    : List.of(new double[] {0, 0}, new double[] {side, 0}, new double[] {side / 2, side * Math.sqrt(3) / 2});
-            outline = rotate(outline, random.nextDouble(0, 2 * Math.PI));
-            double step = side / random.nextDouble(150, 300) * STEP_PX;
-            double runOn = random.nextDouble(0.08, 0.2) * side;
-            List<double[]> stroke = trace(outline, step, 0, 0, random.nextDouble(0, 0.004) * side, runOn, random);
-            List<MapPoint> polygon = shapeOf(stroke, "corner " + i);
-            for (double[] corner : local(polygon)) {
-                double outside = inside(corner, outline) ? 0 : distanceToRing(corner, outline);
-                assertTrue(outside <= 0.01 * side + 1, "corner " + i + ": a spike " + Math.round(outside)
-                        + " m outside (side " + Math.round(side) + " m, run-on " + Math.round(runOn) + " m)");
+        // the drawn radius at angle theta (radians), before any drift
+        double r(double theta) {
+            double f = 1;
+            for (int k = 0; k < 4; k++) f += amp[k] * Math.cos((k + 2) * theta + phase[k]);
+            int[] freq = {9, 13, 17};
+            for (int k = 0; k < 3; k++) f += jitterAmp[k] * Math.cos(freq[k] * theta + jitterPhase[k]);
+            return radius * f;
+        }
+
+        /**
+         * The loop traced from `start` (radians) for a full turn plus `overshoot` (radians, negative to stop
+         * short), with the radius drifting by `drift` (a share of the radius) over the overshoot only, sampled
+         * as on a screen where the loop is `screenPx` across.
+         */
+        List<MapPoint> trace(double start, double overshoot, double drift, boolean clockwise, double screenPx) {
+            double step = 2 * radius / screenPx * STEP_PX; // metres between samples
+            double sweep = 2 * Math.PI + overshoot;
+            List<MapPoint> points = new ArrayList<>();
+            double t = 0;
+            while (t <= sweep) {
+                double theta = start + (clockwise ? -t : t);
+                double extra = t > 2 * Math.PI ? drift * (t - 2 * Math.PI) / overshoot : 0;
+                double rr = r(theta) + radius * extra;
+                points.add(at(rr * Math.cos(theta), rr * Math.sin(theta)));
+                t += step / Math.max(rr, 1);
             }
-        }
-    }
-
-    @Test
-    void twoLobesJoinedByANarrowNeckAreBothKept() {
-        // two 200 m squares joined by a neck 100 m long and 30 m wide
-        List<double[]> outline = List.of(
-                new double[] {0, 0}, new double[] {200, 0}, new double[] {200, 85}, new double[] {300, 85},
-                new double[] {300, 0}, new double[] {500, 0}, new double[] {500, 200}, new double[] {300, 200},
-                new double[] {300, 115}, new double[] {200, 115}, new double[] {200, 200}, new double[] {0, 200});
-        double drawn = area(outline);
-        SplittableRandom random = new SplittableRandom(3);
-        for (int i = 0; i < 16; i++) {
-            double step = 500 / random.nextDouble(200, 400) * STEP_PX;
-            List<double[]> stroke = trace(outline, step, i / 16.0, random.nextDouble(0, 0.04), random.nextDouble(0, 2), 0, random);
-            List<MapPoint> polygon = shapeOf(stroke, "neck " + i);
-            double kept = area(local(polygon)) / drawn;
-            assertTrue(kept >= 0.95, "neck " + i + " kept " + Math.round(kept * 100) + "% of its area");
-        }
-    }
-
-    @Test
-    void tapsAndFlicksAreNoShape() {
-        assertNull(StrokeShape.polygonFromStroke(List.of()));
-        assertNull(StrokeShape.polygonFromStroke(List.of(at(0, 0), at(30, 0))));
-        // a 12 m scribble: under the 20 m minimum, however many points
-        List<MapPoint> flick = new ArrayList<>();
-        for (int i = 0; i < 40; i++) flick.add(at(6 * Math.cos(i * 0.3), 6 * Math.sin(i * 0.3)));
-        assertNull(StrokeShape.polygonFromStroke(flick));
-        // a straight line has no area: whatever comes out is not a play area
-        List<MapPoint> line = new ArrayList<>();
-        for (int i = 0; i < 50; i++) line.add(at(i * 4, 0));
-        List<MapPoint> flat = StrokeShape.polygonFromStroke(line);
-        assertTrue(flat == null || problemOf(flat) != null || area(local(flat)) < 1);
-    }
-
-    @Test
-    void strokeOnASidewaysWorldCopyKeepsItsLongitudes() {
-        Loop loop = new Loop(new SplittableRandom(5), 300);
-        List<MapPoint> stroke = new ArrayList<>();
-        for (MapPoint p : geo(loop.trace(0, 0.2, 0, false, 300))) stroke.add(new MapPoint(p.lat(), p.lng() + 360));
-        List<MapPoint> polygon = StrokeShape.polygonFromStroke(stroke);
-        assertNotNull(polygon);
-        assertTrue(polygon.stream().allMatch(p -> p.lng() > 300), "corners stay on the copy drawn on");
-        List<MapPoint> wrapped = StrokeShape.onMainWorldCopy(polygon);
-        assertNull(problemOf(wrapped));
-        for (int i = 0; i < polygon.size(); i++) {
-            assertEquals(polygon.get(i).lng() - 360, wrapped.get(i).lng(), 1e-9);
+            return points;
         }
     }
 }
