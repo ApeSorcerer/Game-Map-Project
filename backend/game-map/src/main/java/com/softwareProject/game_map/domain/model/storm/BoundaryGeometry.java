@@ -198,22 +198,18 @@ public final class BoundaryGeometry {
         return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
     }
 
-    // Polylabel (as in Mapbox's polylabel): cover the bounding box with square cells and keep splitting any cell
+    // Polylabel (as in Mapbox's polylabel): start from one square over the bounding box and keep splitting any cell
     // that could still hold a better centre than the best found, i.e. whose middle's clearance plus half its
     // diagonal beats the best by more than INSCRIBED_PRECISION. A thin arm can't be missed: the cell over it keeps
     // a high bound until it is split down to the arm's width.
     private double[] findInscribed() {
         double width = maxX - minX, height = maxY - minY;
-        double size = Math.min(width, height);
-        if (!(size > 0)) {
+        if (!(Math.min(width, height) > 0)) {
             return new double[]{0, 0, 0};
         }
+        // one cell, not a grid of the shorter side: a near-zero-width area would otherwise start with millions
         PriorityQueue<double[]> cells = new PriorityQueue<>((a, b) -> Double.compare(b[4], a[4]));
-        for (double x = minX; x < maxX; x += size) {
-            for (double y = minY; y < maxY; y += size) {
-                cells.add(cell(x + size / 2, y + size / 2, size / 2));
-            }
-        }
+        cells.add(cell(minX + width / 2, minY + height / 2, Math.max(width, height) / 2));
         // start from the vertex centroid (the projection's origin) or the box's middle, whichever is deeper
         double[] best = cell(0, 0, 0);
         double[] middle = cell(minX + width / 2, minY + height / 2, 0);

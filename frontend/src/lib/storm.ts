@@ -39,9 +39,11 @@ export function zoneAt(segment: StormSegment, nowServerMs: number): StormCircle 
  */
 export function zoneNearPlayArea(zone: StormCircle, boundary: GameBoundary | null): StormCircle {
   if (!boundary) return zone;
-  const anchor = boundary.type === 'CIRCLE' ? boundary.center.lng : boundary.points[0].lng;
+  const anchor = playAreaLng(boundary);
   return { ...zone, center: { lat: zone.center.lat, lng: anchor + lngDelta(anchor, zone.center.lng) } };
 }
+
+const playAreaLng = (boundary: GameBoundary) => (boundary.type === 'CIRCLE' ? boundary.center.lng : boundary.points[0].lng);
 
 export const isAnimating = (segment: StormSegment) => segment.kind === 'SHRINK' || segment.kind === 'MOVE';
 
@@ -53,13 +55,17 @@ export function sameCircle(a: StormCircle, b: StormCircle): boolean {
 // ---- drawing ----------------------------------------------------------------------------------
 
 const ZONE_EDGE_POINTS = 96;
-// Leaflet clamps latitude to what Web Mercator can show, so this covers the whole map
-const WORLD: L.LatLngTuple[] = [
-  [-90, -180],
-  [-90, 180],
-  [90, 180],
-  [90, -180],
-];
+
+// One world's width centred on `lng`, so it encloses a safe area drawn near there even past ±180°.
+// Leaflet clamps latitude to what Web Mercator can show, so this covers the whole map.
+function worldAround(lng: number): L.LatLngTuple[] {
+  return [
+    [-90, lng - 180],
+    [-90, lng + 180],
+    [90, lng + 180],
+    [90, lng - 180],
+  ];
+}
 
 function circleLatLngs({ center, radiusMeters }: StormCircle): L.LatLngTuple[] {
   const points: L.LatLngTuple[] = [];
@@ -134,9 +140,10 @@ export function canStrokeStormMask(boundary: GameBoundary | null): boolean {
 // inside the first (enclosing) circle is tinted too.
 export function stormMaskLatLngs(zone: StormCircle, boundary: GameBoundary | null): L.LatLngTuple[][] {
   const circle = circleLatLngs(zoneNearPlayArea(zone, boundary));
-  if (!boundary) return [WORLD, circle];
+  const world = worldAround(boundary ? playAreaLng(boundary) : zone.center.lng);
+  if (!boundary) return [world, circle];
   const safe = clipToConvex(boundaryLatLngs(boundary), circle);
-  return safe.length >= 3 ? [WORLD, safe] : [WORLD];
+  return safe.length >= 3 ? [world, safe] : [world];
 }
 
 // ---- words -----------------------------------------------------------------------------------
