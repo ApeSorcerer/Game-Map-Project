@@ -3,7 +3,7 @@ import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef, useState } from 'react';
 
 import { Button } from './ui/button';
-import { drawBoundary, presetBoundary, type PresetShape } from '../lib/boundary';
+import { drawBoundary, presetBoundary, validateBoundary, type PresetShape } from '../lib/boundary';
 import type { GameBoundary, GeoPoint } from '../types';
 
 const SIZE_MIN = 50;
@@ -99,6 +99,21 @@ export function BoundaryEditor({ value, onChange, disabled }: Props) {
         };
     }, [shape, value, onChange, disabled]);
 
+    // Undo: Removes last added corner
+    function undo() {
+        if(value?.type !== 'POLYGON' || value.points.length === 0) return;
+        const points = value.points.slice(0,-1);
+        onChange(points.length > 0 ? { type: 'POLYGON', points } : null);
+    }
+
+    // Clears all points 
+    function clear() {
+        onChange(null);
+    }
+
+    const pointCount = value?.type === 'POLYGON' ? value.points.length : 0;
+    const problem = validateBoundary(value);
+
 
     function pickShape(next: Mode) {
         setShape(next);
@@ -119,14 +134,13 @@ export function BoundaryEditor({ value, onChange, disabled }: Props) {
         onChange(presetBoundary(next, nextCenter, size));
     }
 
-    // Slider
+    // Slider function
     function changeSize(nextSize: number) {
         setSize(nextSize);
         if (shape && shape !== 'CUSTOM' && center){
             onChange(presetBoundary(shape, center, nextSize));
         }
     }
-
 
     return (
         <div className="flex flex-col gap-3">
@@ -145,23 +159,43 @@ export function BoundaryEditor({ value, onChange, disabled }: Props) {
             </div>
             
             <div ref={containerRef} className="isolate h-60 w-full overflow-hidden rounded-lg md:h-80" />
-            
-            <label className="flex flex-col gap-1 text-sm text-ink-3">
-                <span>
-                    Size: <span className="font-mono tabular-nums">{size} m</span> from the middle to the edge
-                </span>
-                <input
-                    type="range"
-                    min={SIZE_MIN}
-                    max={SIZE_MAX}
-                    step={50}
-                    value={size}
-                    //Disabled for Custom shapes
-                    disabled={disabled || shape === null || shape === 'CUSTOM'}
-                    onChange={e => changeSize(Number(e.target.value))} />
-            </label>
+                {shape === 'CUSTOM' && (
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button type="button" size="sm" variant="outline" disabled={disabled || pointCount === 0}
+                        onClick={undo}>
+                            Undo
+                        </Button>
+                        <Button type="button" size="sm" variant="outline" disabled={disabled || pointCount === 0}
+                        onClick={clear}>
+                            Clear
+                        </Button>
+                        <span className="text-sm text-ink-3">{pointCount} / 30 points</span>
+                    </div>
+                )}
 
-            <p className="text-sm text-ink-3"> Move the map to where you want to play, then pick a shape.</p>
+                {shape !== 'CUSTOM' && (
+                    <label className="flex flex-col gap-1 text-sm text-ink-3">
+                        <span>
+                            Size: <span className="font-mono tabular-nums">{size} m</span> from the middle to the edge
+                        </span>
+                        <input
+                            type="range"
+                            min={SIZE_MIN}
+                            max={SIZE_MAX}
+                            step={50}
+                            value={size}
+                            onChange={e => changeSize(Number(e.target.value))} />
+                    </label>
+                )}
+                <p className="text-sm text-ink-3">
+                    {shape === 'CUSTOM'
+                        ? 'Tap the map to add corners, going around the edge of the play area in order.'
+                        : 'Move the map to where you want to play, then pick a shape.'}
+                </p>
+                {/* error message displayed*/}
+                {shape === 'CUSTOM' && pointCount > 0 && problem && (
+                    <p className="text-sm text-red-600">{problem}</p>
+                )}
         </div>
     );
 }
