@@ -16,7 +16,7 @@ import { Separator } from './components/ui/separator';
 import { Spinner } from './components/ui/spinner';
 import { cn } from './lib/utils';
 import { playerColors } from './lib/playerColor';
-import { canStrokeStormMask, compassPoint, formatClock, isAnimating, sameCircle, stormMaskLatLngs, zoneAt } from './lib/storm';
+import { canStrokeStormMask, compassPoint, formatClock, isAnimating, sameCircle, stormMaskLatLngs, zoneAt, zoneNearPlayArea } from './lib/storm';
 import { isPowerupAllowedForTeam, VISIBILITY_LABELS, type GameSettings, type Player, type PlayerLocation, type StormSegmentKind } from './types';
 import { useGeolocation, type GeolocationState } from './useGeolocation';
 import type { GameSession, StormSync, StormVerdict } from './useGameSession';
@@ -29,7 +29,7 @@ type Props = Pick<GameSession, 'connection' | 'locations' | 'storm' | 'stormVerd
   'leave' | 'reconnect' | 'reportPosition' |
   'useUav' | 'useSeekAndDestroy' | 'uavCooldownUntil' | 'uavCooldownStartedAt' | 'uavActiveUntil' | 'uavPending' |
   'uavAwaitingVisibility' | 'seekAndDestroyCooldownUntil' | 'seekAndDestroyCooldownStartedAt' | 'seekAndDestroyActiveUntil' |
-  'seekAndDestroyPending' | 'endGame' | 'isHost'> & {
+  'seekAndDestroyPending' | 'endGame'> & {
   room: NonNullable<GameSession['room']>;
   me: NonNullable<GameSession['me']>;
   settings: GameSettings;
@@ -125,7 +125,7 @@ function ActiveGame({ room, me, settings, connection, locations: received, storm
     leave, reconnect, reportPosition, useUav,
     useSeekAndDestroy, uavCooldownUntil, uavCooldownStartedAt, uavActiveUntil, uavPending,
     uavAwaitingVisibility, seekAndDestroyCooldownUntil, seekAndDestroyCooldownStartedAt, seekAndDestroyActiveUntil,
-    seekAndDestroyPending, endGame, isHost }: Props) {
+    seekAndDestroyPending, endGame }: Props) {
   const currentPlayer = room.players.find(player => player.id === me.id) ?? me;
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -232,7 +232,8 @@ function ActiveGame({ room, me, settings, connection, locations: received, storm
       fillColor: color,
       fillOpacity: 0.28,
     }).addTo(layer);
-    const next = L.circle([state.next.center.lat, state.next.center.lng], {
+    const nextZone = zoneNearPlayArea(state.next, settings.boundary).center;
+    const next = L.circle([nextZone.lat, nextZone.lng], {
       pane: ZONES_PANE,
       interactive: false,
       radius: state.next.radiusMeters,

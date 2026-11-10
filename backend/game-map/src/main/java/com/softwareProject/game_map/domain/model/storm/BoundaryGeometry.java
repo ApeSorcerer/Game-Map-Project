@@ -10,13 +10,13 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.PriorityQueue;
 import java.util.Random;
 
 // Geometry of the play area in a local flat projection (metres) around the boundary's centroid.
 public final class BoundaryGeometry {
-    private static final int GRID_CELLS = 48;       // grid search resolution for the inscribed circle
-    private static final int REFINE_CANDIDATES = 8; // best grid cells refined by local search
-    private static final double REFINE_STOP = 0.01; // metres
+    private static final double INSCRIBED_PRECISION = 0.05; // metres
+    private static final int INSCRIBED_MAX_CELLS = 200_000;  // a backstop; real play areas need a few thousand
 
     private final LocalProjection projection;
     private final double circleRadius; // circle boundary: its radius around (0,0); polygon: NaN
@@ -198,64 +198,43 @@ public final class BoundaryGeometry {
         return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
     }
 
-    // Grid search over the bounding box, then refine the best cells with a shrinking compass search.
+    // Polylabel (as in Mapbox's polylabel): cover the bounding box with square cells and keep splitting any cell
+    // that could still hold a better centre than the best found, i.e. whose middle's clearance plus half its
+    // diagonal beats the best by more than INSCRIBED_PRECISION. A thin arm can't be missed: the cell over it keeps
+    // a high bound until it is split down to the arm's width.
     private double[] findInscribed() {
-        double cell = Math.max(maxX - minX, maxY - minY) / GRID_CELLS;
-        if (!(cell > 0)) {
+        double width = maxX - minX, height = maxY - minY;
+        double size = Math.min(width, height);
+        if (!(size > 0)) {
             return new double[]{0, 0, 0};
         }
-        int nx = (int) Math.ceil((maxX - minX) / cell);
-        int ny = (int) Math.ceil((maxY - minY) / cell);
-        List<double[]> candidates = new ArrayList<>();
-        for (int i = 0; i < nx; i++) {
-            for (int j = 0; j < ny; j++) {
-                double x = minX + (i + 0.5) * cell;
-                double y = minY + (j + 0.5) * cell;
-                double c = clearance(x, y);
-                if (c > 0) {
-                    candidates.add(new double[]{x, y, c});
-                }
+        PriorityQueue<double[]> cells = new PriorityQueue<>((a, b) -> Double.compare(b[4], a[4]));
+        for (double x = minX; x < maxX; x += size) {
+            for (double y = minY; y < maxY; y += size) {
+                cells.add(cell(x + size / 2, y + size / 2, size / 2));
             }
         }
-        if (candidates.isEmpty()) {
-            // sliver polygon: no grid cell inside, fall back to the vertex centroid
-            return new double[]{0, 0, Math.max(0, clearance(0, 0))};
+        // start from the vertex centroid (the projection's origin) or the box's middle, whichever is deeper
+        double[] best = cell(0, 0, 0);
+        double[] middle = cell(minX + width / 2, minY + height / 2, 0);
+        if (middle[3] > best[3]) best = middle;
+        for (int visited = 0; !cells.isEmpty() && visited < INSCRIBED_MAX_CELLS; visited++) {
+            double[] c = cells.poll();
+            if (c[3] > best[3]) best = c;
+            if (c[4] - best[3] <= INSCRIBED_PRECISION) break; // the queue is ordered by bound: nothing better is left
+            double h = c[2] / 2;
+            cells.add(cell(c[0] - h, c[1] - h, h));
+            cells.add(cell(c[0] + h, c[1] - h, h));
+            cells.add(cell(c[0] - h, c[1] + h, h));
+            cells.add(cell(c[0] + h, c[1] + h, h));
         }
-        candidates.sort((a, b) -> Double.compare(b[2], a[2]));
-        double[] best = candidates.get(0);
-        for (int k = 0; k < Math.min(REFINE_CANDIDATES, candidates.size()); k++) {
-            double[] refined = refine(candidates.get(k), cell / 2);
-            if (refined[2] > best[2]) {
-                best = refined;
-            }
-        }
-        return best;
+        return new double[]{best[0], best[1], Math.max(0, best[3])};
     }
 
-    private double[] refine(double[] start, double step) {
-        double x = start[0], y = start[1], c = start[2];
-        for (int iter = 0; iter < 10_000 && step > REFINE_STOP; iter++) {
-            double bx = x, by = y, bc = c;
-            for (int d = 0; d < 8; d++) {
-                double a = d * Math.PI / 4;
-                double tx = x + step * Math.cos(a);
-                double ty = y + step * Math.sin(a);
-                double tc = clearance(tx, ty);
-                if (tc > bc) {
-                    bx = tx;
-                    by = ty;
-                    bc = tc;
-                }
-            }
-            if (bc > c) {
-                x = bx;
-                y = by;
-                c = bc;
-            } else {
-                step /= 2;
-            }
-        }
-        return new double[]{x, y, c};
+    // {x, y, half size, clearance at the middle, best clearance anywhere in the cell}
+    private double[] cell(double x, double y, double half) {
+        double d = clearance(x, y);
+        return new double[]{x, y, half, d, d + half * Math.sqrt(2)};
     }
 
     // Incremental smallest enclosing circle of the vertices (Welzl style), fixed shuffle so it is deterministic.

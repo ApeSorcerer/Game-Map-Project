@@ -20,8 +20,9 @@ import java.util.List;
 @CrossOrigin
 @RequestMapping("/play-area")
 public class PlayAreaController {
-    // a stroke sampled every 4 px is a few hundred points; this is far more than a hand draws
-    static final int STROKE_POINTS_MAX = 5000;
+    // A stroke sampled every 4 px is a few hundred points, and the editor thins longer ones to this. Shaping costs
+    // about n² for a zig-zag, so the cap also keeps one request from taking seconds of CPU.
+    static final int STROKE_POINTS_MAX = 1500;
     // Leaflet repeats the world sideways, so a stroke on a copy has longitudes past ±180°; a few copies out is plenty
     static final double STROKE_LNG_MAX = 1080;
     // what the editor shows when a stroke is too small to be a play area

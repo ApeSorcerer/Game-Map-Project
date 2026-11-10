@@ -7,8 +7,7 @@ import java.util.function.Predicate;
 
 /**
  * Turns a freehand outline, as the host traced it on the map, into a polygon with few enough corners to
- * edit and save. Ported from the editor's polygonFromStroke (frontend/src/lib/boundary.ts), with the same
- * thresholds. All the work happens in metres east (x) and north (y) of the stroke's first point.
+ * edit and save. All the work happens in metres east (x) and north (y) of the stroke's first point.
  */
 public final class StrokeShape {
     static final double METERS_PER_DEGREE_LAT = 111320;

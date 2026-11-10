@@ -15,7 +15,7 @@ import {
     UndoIcon,
 } from './icons';
 import { Button } from './ui/button';
-import { playAreaFromStroke } from '../api';
+import { errorMessage, playAreaFromStroke } from '../api';
 import {
     boundaryCenter,
     boundaryReach,
@@ -38,6 +38,14 @@ const FALLBACK_CENTER: L.LatLngTuple = [53.2745, -9.049]; // Eyre Square
 const PRESET_SHARE = 0.3;
 // freehand points closer than this on screen add nothing but work
 const STROKE_STEP_PX = 4;
+// the most points the server takes for a stroke; a longer one is thinned evenly
+const STROKE_POINTS_MAX = 1500;
+
+function thinStroke(points: GeoPoint[]): GeoPoint[] {
+  if (points.length <= STROKE_POINTS_MAX) return points;
+  const last = points.length - 1;
+  return Array.from({ length: STROKE_POINTS_MAX }, (_, i) => points[Math.round((i * last) / (STROKE_POINTS_MAX - 1))]);
+}
 // an edge shorter than this on screen gets no + handle, which would sit on top of its corners
 const ADD_HANDLE_MIN_EDGE_PX = 80;
 // the size handle sits this much further out than the furthest corner, clear of it
@@ -849,7 +857,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         const onUp = (e: PointerEvent) => {
             if (e.pointerId !== pointerId) return;
             pointerId = null;
-            const points = stroke;
+            const points = thinStroke(stroke);
             stroke = [];
             // the trail stays until the shape replaces it
             const controller = new AbortController();
@@ -863,10 +871,11 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
                     actions.current.commit(boundary, 'edit');
                     showWithRoom(map, boundary, () => actions.current.afterFit());
                 })
-                .catch(() => {
+                .catch(e => {
                     if (controller.signal.aborted) return;
                     trailLayer.clearLayers();
-                    setNotice("Couldn't reach the server to make the shape. Draw it again.");
+                    // "Could not reach the server…" when offline, or what the server found wrong with the stroke
+                    setNotice(errorMessage(e));
                 });
         };
         const onCancelPointer = (e: PointerEvent) => {

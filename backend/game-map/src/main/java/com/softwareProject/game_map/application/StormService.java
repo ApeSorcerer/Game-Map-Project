@@ -118,7 +118,17 @@ public class StormService {
     private void scheduleCheck(String roomCode, StormSegment ended, Duration delay) {
         Object token = new Object();
         timers.put(roomCode, token);
-        taskScheduler.schedule(() -> onSegmentEnded(roomCode, ended, token), delay);
+        taskScheduler.schedule(() -> {
+            try {
+                onSegmentEnded(roomCode, ended, token);
+            } catch (RuntimeException e) {
+                // the scheduler drops a task's exceptions; retry so the room's timer can't stay stuck
+                log.error("Storm timer for room {} failed; retrying", roomCode, e);
+                synchronized (this) {
+                    if (current(roomCode, token)) scheduleCheck(roomCode, ended, RETRY_DELAY);
+                }
+            }
+        }, delay);
     }
 
     // whether `token` is still the room's pending timer, i.e. stop() hasn't run and nothing replaced it

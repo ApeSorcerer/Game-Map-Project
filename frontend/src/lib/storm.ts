@@ -8,21 +8,39 @@ import type { GameBoundary, GeoPoint, StormCircle, StormPacePreview, StormSegmen
 
 // ---- the zone over time -----------------------------------------------------------------------
 
+// a longitude difference the short way round, in [-180, 180): across the 180° meridian it is small
+function lngDelta(from: number, to: number): number {
+  const d = to - from;
+  return d - 360 * Math.floor((d + 180) / 360);
+}
+
 // close enough for a metre test: play areas are at most about 10 km across
 function distanceMeters(a: GeoPoint, b: GeoPoint): number {
   const metersPerDegreeLng = METERS_PER_DEGREE_LAT * Math.cos((a.lat * Math.PI) / 180);
-  return Math.hypot((b.lng - a.lng) * metersPerDegreeLng, (b.lat - a.lat) * METERS_PER_DEGREE_LAT);
+  return Math.hypot(lngDelta(a.lng, b.lng) * metersPerDegreeLng, (b.lat - a.lat) * METERS_PER_DEGREE_LAT);
 }
 
 // Where the zone is at `nowServerMs`: from `from` to `to` linearly over the segment, held at either end.
+// The longitude goes the short way round, like the server's, so a zone crossing 180° doesn't sweep the globe.
 export function zoneAt(segment: StormSegment, nowServerMs: number): StormCircle {
   const { from, to, startsAt, endsAt } = segment;
   const t = endsAt > startsAt ? Math.min(1, Math.max(0, (nowServerMs - startsAt) / (endsAt - startsAt))) : 1;
   const mix = (a: number, b: number) => a + (b - a) * t;
   return {
-    center: { lat: mix(from.center.lat, to.center.lat), lng: mix(from.center.lng, to.center.lng) },
+    center: { lat: mix(from.center.lat, to.center.lat), lng: from.center.lng + lngDelta(from.center.lng, to.center.lng) * t },
     radiusMeters: mix(from.radiusMeters, to.radiusMeters),
   };
+}
+
+/**
+ * The zone moved onto the play area's copy of the world, so the two are drawn side by side near the 180°
+ * meridian (the server keeps longitudes within ±180°; a zone centred just past it would otherwise be drawn on
+ * the far side of the map).
+ */
+export function zoneNearPlayArea(zone: StormCircle, boundary: GameBoundary | null): StormCircle {
+  if (!boundary) return zone;
+  const anchor = boundary.type === 'CIRCLE' ? boundary.center.lng : boundary.points[0].lng;
+  return { ...zone, center: { lat: zone.center.lat, lng: anchor + lngDelta(anchor, zone.center.lng) } };
 }
 
 export const isAnimating = (segment: StormSegment) => segment.kind === 'SHRINK' || segment.kind === 'MOVE';
@@ -43,7 +61,7 @@ const WORLD: L.LatLngTuple[] = [
   [90, -180],
 ];
 
-export function circleLatLngs({ center, radiusMeters }: StormCircle): L.LatLngTuple[] {
+function circleLatLngs({ center, radiusMeters }: StormCircle): L.LatLngTuple[] {
   const points: L.LatLngTuple[] = [];
   for (let i = 0; i < ZONE_EDGE_POINTS; i++) {
     const radians = (2 * Math.PI * i) / ZONE_EDGE_POINTS;
@@ -115,7 +133,7 @@ export function canStrokeStormMask(boundary: GameBoundary | null): boolean {
 // The safe area is the play area and the zone together, so ground outside a square play area but
 // inside the first (enclosing) circle is tinted too.
 export function stormMaskLatLngs(zone: StormCircle, boundary: GameBoundary | null): L.LatLngTuple[][] {
-  const circle = circleLatLngs(zone);
+  const circle = circleLatLngs(zoneNearPlayArea(zone, boundary));
   if (!boundary) return [WORLD, circle];
   const safe = clipToConvex(boundaryLatLngs(boundary), circle);
   return safe.length >= 3 ? [WORLD, safe] : [WORLD];

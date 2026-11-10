@@ -31,7 +31,7 @@ final class LocalProjection {
     }
 
     // a longitude (or difference of two) in [-180, 180)
-    private static double wrap(double degrees) {
+    static double wrap(double degrees) {
         return degrees - 360 * Math.floor((degrees + 180) / 360);
     }
 }
