@@ -11,7 +11,7 @@ public class Room {
     private final List<Player> players;
     private Player host;
     private RoomCode roomCode;
-    private boolean started;
+    private GameStatus status = GameStatus.LOBBY;
     // set at game start when storm mode is on; the plan is regenerated from these, so they are never sent to clients
     private Long stormSeed;
     private Long stormStartedAt;
@@ -34,31 +34,8 @@ public class Room {
 
         players.add(host);
     }
-    /*
     public static Room restore(Player host, RoomCode roomCode, List<Player> players,
-                               Map<Long, Team> teams, GameSettings settings, boolean started) {
-        if (host == null || roomCode == null || players == null || teams == null) {
-            throw new IllegalArgumentException("Persisted room state is incomplete");
-        }
-        Room room = new Room(host, roomCode);
-        room.players.clear();
-        room.players.addAll(players);
-        if (room.players.stream().noneMatch(player -> player.getId() == host.getId())) {
-            room.players.add(host);
-        }
-        room.teams = new java.util.concurrent.ConcurrentHashMap<>(teams);
-        room.settings = settings == null ? null : new GameSettings(settings);
-        room.started = started;
-        return room;
-    }
-    */
-    public static Room restore(Player host, RoomCode roomCode, List<Player> players,
-                               Map<TeamId, Team> teams, GameSettings settings, boolean started) {
-        return restore(host, roomCode, players, teams, settings, started, null, null);
-    }
-
-    public static Room restore(Player host, RoomCode roomCode, List<Player> players,
-                               Map<TeamId, Team> teams, GameSettings settings, boolean started,
+                               Map<TeamId, Team> teams, GameSettings settings, GameStatus status,
                                Long stormSeed, Long stormStartedAt) {
         if (host == null || roomCode == null || players == null || teams == null) {
             throw new IllegalArgumentException("Persisted room state is incomplete");
@@ -140,7 +117,7 @@ public class Room {
 
         room.teams.putAll(validatedTeams);
         room.settings = restoredSettings;
-        room.started = started;
+        room.status = requireStatus(status);
         room.stormSeed = stormSeed;
         room.stormStartedAt = stormStartedAt;
 
@@ -201,7 +178,7 @@ public class Room {
         if (!host.getId().equals(playerId)){
             throw new IllegalArgumentException("Only the host can change settings");
         }
-        if (started){
+        if (status != GameStatus.LOBBY){
             throw new IllegalStateException("Settings cannot be changed after game starts");
         }
         if (settings == null){
@@ -238,32 +215,44 @@ public class Room {
         if (!host.getId().equals(playerId)){
             throw new IllegalArgumentException("Only host can start game");
         }
-        if (started){
-            throw new IllegalStateException("The game has already started");
+        if (status != GameStatus.LOBBY){
+            throw new IllegalStateException("Only a game in the lobby can be started");
         }
         if (settings == null){
             throw new IllegalStateException("The host must save settings before starting the game");
         }
-        started = true;
+        status = GameStatus.IN_PROGRESS;
         if (settings.isStormEnabled() && settings.getBoundary() != null) {
             this.stormSeed = stormSeed;
             this.stormStartedAt = nowMillis;
         }
     }
-    /** True when this game runs a storm, i.e. it started with storm mode on. */
+    public synchronized void endGame(PlayerId playerId) {
+        if (!host.getId().equals(playerId)) {
+            throw new IllegalArgumentException("Only host can end game");
+        }
+        if (status != GameStatus.IN_PROGRESS) {
+            throw new IllegalStateException("Only an in-progress game can be ended");
+        }
+        status = GameStatus.FINISHED;
+    }
+    public GameStatus getStatus() {
+        return status;
+    }
+    /** True while a game that started with storm mode on is still being played. */
     public boolean hasStorm() {
-        return started && stormSeed != null && stormStartedAt != null;
+        return status == GameStatus.IN_PROGRESS && stormSeed != null && stormStartedAt != null;
     }
     public Long getStormSeed() { return stormSeed; }
     public Long getStormStartedAt() { return stormStartedAt; }
-    public boolean isStarted() {
-        return started;
-    }
     public synchronized void addPlayer(Player player){
+        if (status == GameStatus.FINISHED) {
+            throw new IllegalStateException("Players cannot join a finished game");
+        }
         if (players.stream().anyMatch(p -> p.getId().equals(player.getId()))){
             return;
         }
-        if (started && (settings == null || !settings.isLetPlayersJoinMidgame())) throw new IllegalStateException("Players cannot join after the game has started.");
+        if (status == GameStatus.IN_PROGRESS && (settings == null || !settings.isLetPlayersJoinMidgame())) throw new IllegalStateException("Players cannot join after the game has started.");
         String normalizedName = player.getName().trim();
 
         if (players.stream().anyMatch(p -> p.getName().trim().equalsIgnoreCase(normalizedName))) {
@@ -274,8 +263,8 @@ public class Room {
         players.add(player);
     }
     public void validatePowerupUse(PlayerId playerId, Powerup powerup) {
-        if (!started) {
-            throw new IllegalStateException("Game has not started");
+        if (status != GameStatus.IN_PROGRESS) {
+            throw new IllegalStateException("Powerups can only be used during an in-progress game");
         }
 
         if (getPlayer(playerId) == null) {
@@ -322,6 +311,12 @@ public class Room {
         if (player == null) {
             throw new IllegalArgumentException("Player is required");
         }
+    }
+    private static GameStatus requireStatus(GameStatus status) {
+        if (status == null) {
+            throw new IllegalArgumentException("Game status is required");
+        }
+        return status;
     }
     private static void validateTeamSizes(List<Player> players,
                                           Map<TeamId, Team> teams, GameSettings settings) {

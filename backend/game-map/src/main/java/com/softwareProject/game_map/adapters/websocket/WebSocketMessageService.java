@@ -24,6 +24,10 @@ public class WebSocketMessageService {
         TextMessage textMessage = new TextMessage(json);
         broadcastToRoom(roomCode, textMessage);
     }
+    public void broadcastGameEnded(String roomCode) throws Exception {
+        String json = objectMapper.writeValueAsString(new WebSocketMessage("GAME_END", null));
+        broadcastToRoom(roomCode, new TextMessage(json));
+    }
     public void broadcastToRoom(String roomCode, TextMessage message) throws Exception {
 
         for (RoomConnectionRegistry.Connection client : connections.getRoomConnections(roomCode)) {

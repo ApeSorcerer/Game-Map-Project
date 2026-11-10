@@ -26,7 +26,7 @@ public class RoomPersistenceMapper {
     public RoomJpaEntity toEntity(Room room) {
         RoomJpaEntity entity = new RoomJpaEntity();
         entity.setRoomCode(room.getRoomCode());
-        entity.setStarted(room.isStarted());
+        entity.setStatus(room.getStatus());
         entity.setHostPlayerId(room.getHost().getId().value());
         entity.setStormSeed(room.getStormSeed());
         entity.setStormStartedAt(room.getStormStartedAt());
@@ -71,7 +71,7 @@ public class RoomPersistenceMapper {
                 players,
                 teams,
                 toDomain(entity.getSettings()),
-                entity.isStarted(),
+                entity.getStatus() == null ? GameStatus.LOBBY : entity.getStatus(),
                 entity.getStormSeed(),
                 entity.getStormStartedAt()
         );

@@ -8,6 +8,7 @@ import com.softwareProject.game_map.application.ports.PowerupStateRepository;// 
 import com.softwareProject.game_map.application.ports.SeekAndDestroyTargetRepository;
 
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.stereotype.Service;
 import java.security.SecureRandom;
 import java.time.Clock;
@@ -104,6 +105,13 @@ public class RoomManager {
         room.startGame(playerId, clock.millis(), secureRandom.nextLong());
 
         roomRepository.save(room);
+    }
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void endGame(String roomCode, PlayerId playerId) {
+        Room room = getRoomOrThrow(roomCode);
+        room.endGame(playerId);
+        roomRepository.save(room);
+        roomUpdateNotifier.notifyGameEnded(roomCode, room);
     }
     public void leaveRoom(String roomCode, PlayerId playerId) {
         Room room = getRoom(roomCode);

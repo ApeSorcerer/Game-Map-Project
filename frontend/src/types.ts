@@ -44,6 +44,7 @@ export type GameSettings = {
   stormFinalRadiusMeters: number;
 };
 
+
 export type TeamPowerupSettings = {
   allowedPowerups: Record<Powerup, boolean>;
   UAV_cooldown_seconds: number;
@@ -53,6 +54,8 @@ export type TeamPowerupSettings = {
 };
 
 export type Powerup = 'UAV' | 'SeekAndDestroy';
+export type GameStatus = 'LOBBY' | 'IN_PROGRESS' | 'FINISHED';
+
 export const POWERUP_LABELS: Record<Powerup, string> = {
   UAV: 'UAV', SeekAndDestroy: 'Seek and destroy',
 };
@@ -62,7 +65,7 @@ export type Room = {
   host: Player;
   players: Player[];
   settings: GameSettings | null;
-  started?: boolean;
+  status: GameStatus;
   teams?: Record<string, Team>;
 };
 
@@ -175,6 +178,10 @@ export type StormState = {
 export type SocketMessage =
   | { type: 'LOBBY_UPDATE'; data: Room }
   | { type: 'GAME_START'; from: number; settings: GameSettings }
+  | { type: 'END_GAME' }
+  | { type: 'GAME_END'; data?: Room | null }
+  | { type: 'GAME_END_RESULT'; success: boolean; message?: string }
+  | { type: 'GAME_ACTION_RESULT'; success: boolean; message?: string }
   | { type: 'PLAYER_LOCATION'; data: Omit<PlayerLocation, 'receivedAt'> }
   | { type: 'PLAYER_LEFT'; playerId: number }
   | { type: 'STORM_STATE'; data: StormState }
