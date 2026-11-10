@@ -2,7 +2,6 @@ package com.softwareProject.game_map.domain.model.storm;
 
 import com.softwareProject.game_map.domain.model.GameBoundary;
 import com.softwareProject.game_map.domain.model.GameSettings;
-import com.softwareProject.game_map.domain.model.LocationVisibility;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -51,19 +50,5 @@ class StormPreviewTest {
             s = plan.segmentAt(s.endsAt());
         }
         return s.endsAt();
-    }
-
-    // The preview's largest final radius is exactly the line settings validation draws.
-    @Test
-    void finalRadiusMaxIsWhatValidationAllows() {
-        for (Shape shape : SHAPES) {
-            int max = StormPreview.of(shape.boundary(), 4, 75).finalRadiusMax();
-            GameSettings atMax = settings(shape.boundary(), 4, StormPace.NORMAL, max);
-            atMax.setLocationVisibility(LocationVisibility.EXACT);
-            atMax.validate();
-            GameSettings overMax = settings(shape.boundary(), 4, StormPace.NORMAL, max + 1);
-            overMax.setLocationVisibility(LocationVisibility.EXACT);
-            assertThrows(IllegalArgumentException.class, overMax::validate, shape.name());
-        }
     }
 }

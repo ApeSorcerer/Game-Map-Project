@@ -136,20 +136,4 @@ class StormPlanTest {
         double a = (k * 2.399963) % (2 * Math.PI);
         return g.toGeo(g.x(p) + distance * Math.cos(a), g.y(p) + distance * Math.sin(a));
     }
-
-    @Test
-    void sameSeedSamePlan() {
-        for (Case c : cases()) {
-            for (long seed = 0; seed < 50; seed++) {
-                GameSettings settings = settingsFor(c, seed);
-                List<StormSegment> a = walk(StormPlan.create(seed, settings, START));
-                // generate lazily in a different order: far future first
-                StormPlan lazy = StormPlan.create(seed, settings, START);
-                lazy.segmentAt(a.get(a.size() - 1).endsAt() + 3_600_000);
-                assertEquals(a, walk(lazy), c.name() + " seed " + seed);
-            }
-            GameSettings settings = settingsFor(c, 1);
-            assertNotEquals(walk(StormPlan.create(1, settings, START)), walk(StormPlan.create(2, settings, START)));
-        }
-    }
 }

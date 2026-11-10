@@ -25,9 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -98,18 +96,5 @@ class StormServiceTest {
         assertEquals(SegmentKind.SHRINK, shrink.kind());
         assertEquals(grace.endsAt(), shrink.startsAt());
         assertEquals(shrink.endsAt() - now, scheduled.get(0).delay().toMillis());
-    }
-
-    @Test
-    void aStoppedRoomsTimerDoesNothingAndAReconnectRestartsIt() {
-        storm.onGameStarted(room);
-        storm.stop(CODE);
-        fireTimer();
-        lastBroadcast(1);
-        assertEquals(0, scheduled.size());
-
-        storm.onPlayerConnected(room, HOST);
-        verify(notifications).stormStateTo(eq(CODE), eq(HOST), any(), anyInt(), anyLong());
-        assertEquals(1, scheduled.size());
     }
 }

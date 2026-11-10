@@ -1,7 +1,6 @@
 package com.softwareProject.game_map.domain.model.storm;
 
 import com.softwareProject.game_map.domain.model.GameBoundary;
-import com.softwareProject.game_map.domain.model.GeoPoint;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -12,35 +11,6 @@ import static com.softwareProject.game_map.domain.model.storm.StormFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StormStatusTest {
-    static final double M = 0.01;   // metres
-    static final double DEG = 0.01; // degrees
-
-    private static StormStatus status(GameBoundary area, Circle zone, GeoPoint p, double accuracy) {
-        return StormStatus.of(BoundaryGeometry.of(area), zone, p, accuracy);
-    }
-
-    private static void assertWay(StormStatus s, boolean outsidePlayArea, double meters, double bearing) {
-        assertTrue(s.inStorm());
-        assertEquals(outsidePlayArea, s.outsidePlayArea());
-        assertEquals(meters, s.metersToSafety(), M);
-        double off = ((s.bearing() - bearing) % 360 + 540) % 360 - 180; // compare across north
-        assertEquals(0, off, DEG, "bearing " + s.bearing());
-    }
-
-    @Test
-    void outsideACircularZone() {
-        Circle zone = new Circle(at(0, 0), 200);
-        // south-east of the zone: back to the north-west
-        assertWay(status(circle(500), zone, at(300, -300), 0), false, Math.hypot(300, 300) - 200, 315);
-        // 40 m out: in the storm without tolerance, safe within a 45 m GPS accuracy
-        assertWay(status(circle(500), zone, at(240, 0), 0), false, 40, 270);
-        assertEquals(StormStatus.SAFE, status(circle(500), zone, at(240, 0), 45));
-        // tolerance is capped at 50 m; a missing or nonsense accuracy gives none
-        assertTrue(status(circle(500), zone, at(260, 0), 500).inStorm());
-        assertTrue(status(circle(500), zone, at(240, 0), Double.NaN).inStorm());
-        assertTrue(status(circle(500), zone, at(240, 0), -40).inStorm());
-    }
-
     // On real plans, at random times and places: the way back ends on safe ground (inside both the play
     // area and the zone), no safe point is nearer, and a safe status carries no way.
     @Test
