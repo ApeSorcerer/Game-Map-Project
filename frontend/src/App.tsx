@@ -27,6 +27,7 @@ function App() {
       join: 'Join a room',
       lobby: roomCode ? `Lobby · Room ${roomCode}` : null,
       game: roomCode ? `Live map · Room ${roomCode}` : null,
+      finished: roomCode ? `Game over · Room ${roomCode}` : null,
     };
     const title = titles[view];
     document.title = title ? `${title} · Game Map` : 'Game Map';
@@ -50,11 +51,12 @@ function App() {
   }
 
   const inLobby = view === 'lobby' && room && me && settings;
+  const finished = view === 'finished' && room;
 
   return (
     <AppShell
       actions={
-        inLobby && (
+        (inLobby || finished) && (
           <Button variant="ghost" size="sm" onClick={game.leave} className="-mr-2">
             <ExitIcon />
             Leave room
@@ -66,6 +68,13 @@ function App() {
       {view === 'home' && <HomeScreen {...game} />}
       {view === 'join' && <JoinScreen {...game} />}
       {inLobby && <LobbyScreen {...game} room={room} me={me} settings={settings} />}
+      {finished && (
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+          <h1 className="font-display text-4xl font-extrabold text-ink">Game Over</h1>
+          <p className="text-ink-2">The host ended the game.</p>
+          <Button onClick={game.leave}><ExitIcon />Leave room</Button>
+        </div>
+      )}
     </AppShell>
   );
 }

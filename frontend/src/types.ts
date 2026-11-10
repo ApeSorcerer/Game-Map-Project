@@ -33,12 +33,25 @@ export type GameSettings = {
   allowedPowerups: Record<Powerup, boolean>;
   UAV_cooldown_seconds: number;
   UAV_duration_seconds: number;
-  UAV_radius_meters: number;
+  SeekAndDestroy_cooldown_seconds: number;
+  SeekAndDestroy_duration_seconds: number;
+  teamPowerupSettings: Record<number, TeamPowerupSettings>;
 };
 
-export type Powerup = 'UAV' | 'SeekAndDestroy' | 'StormBomb' | 'Lie';
+
+export type TeamPowerupSettings = {
+  allowedPowerups: Record<Powerup, boolean>;
+  UAV_cooldown_seconds: number;
+  UAV_duration_seconds: number;
+  SeekAndDestroy_cooldown_seconds: number;
+  SeekAndDestroy_duration_seconds: number;
+};
+
+export type Powerup = 'UAV' | 'SeekAndDestroy';
+export type GameStatus = 'LOBBY' | 'IN_PROGRESS' | 'FINISHED';
+
 export const POWERUP_LABELS: Record<Powerup, string> = {
-  UAV: 'UAV', SeekAndDestroy: 'Seek and destroy', StormBomb: 'Storm bomb', Lie: 'Decoy location',
+  UAV: 'UAV', SeekAndDestroy: 'Seek and destroy',
 };
 
 export type Room = {
@@ -46,7 +59,7 @@ export type Room = {
   host: Player;
   players: Player[];
   settings: GameSettings | null;
-  started?: boolean;
+  status: GameStatus;
   teams?: Record<string, Team>;
 };
 
@@ -60,11 +73,21 @@ export const DEFAULT_SETTINGS: GameSettings = {
   teamSize: 0,
   letPlayersJoinMidgame: false,
   allowPowerups: false,
-  allowedPowerups: { UAV: false, SeekAndDestroy: false, StormBomb: false, Lie: false },
+  allowedPowerups: { UAV: false, SeekAndDestroy: false },
   UAV_cooldown_seconds: 300,
   UAV_duration_seconds: 30,
-  UAV_radius_meters: 250,
+  SeekAndDestroy_cooldown_seconds: 300,
+  SeekAndDestroy_duration_seconds: 30,
+  teamPowerupSettings: {},
 };
+
+export function isPowerupAllowedForTeam(settings: GameSettings, teamId: number | undefined, powerup: Powerup): boolean {
+  if (!settings.allowPowerups || !settings.allowedPowerups[powerup]) return false;
+  const teamSettings = settings.teamPowerupSettings ?? {};
+  const teamConfig = teamId !== undefined && teamId > 0 ? teamSettings[teamId] : undefined;
+  if (!teamConfig) return true;
+  return teamConfig.allowedPowerups?.[powerup] ?? true;
+}
 
 export const PLAYER_LIMIT_MIN = 1;
 export const PLAYER_LIMIT_MAX = 50;
@@ -84,10 +107,21 @@ export type PlayerLocation = {
 export type SocketMessage =
   | { type: 'LOBBY_UPDATE'; data: Room }
   | { type: 'GAME_START'; from: number; settings: GameSettings }
+  | { type: 'END_GAME' }
+  | { type: 'GAME_END'; data?: Room | null }
+  | { type: 'GAME_END_RESULT'; success: boolean; message?: string }
+  | { type: 'GAME_ACTION_RESULT'; success: boolean; message?: string }
   | { type: 'PLAYER_LOCATION'; data: Omit<PlayerLocation, 'receivedAt'> }
   | { type: 'PLAYER_LEFT'; playerId: number }
   | { type: 'CREATE_TEAM'; data: { name: string } }
-  | { type: 'JOIN_TEAM'; data: { teamId: number; playerId: number } };
+  | { type: 'JOIN_TEAM'; data: { teamId: number; playerId: number } }
+  | { type: 'USE_POWERUP'; data: { powerupType: Powerup; targetPlayerId?: number } }
+  | { type: 'POWERUP_VISIBILITY_READY' }
+  | { type: 'POWERUP_RESULT'; success: boolean; message?: string; powerUpType?: Powerup; durationSeconds?: number; waitingForVisibility?: boolean }
+  | { type: 'POWERUP_ACTIVE'; powerUpType: Powerup; durationSeconds: number; cooldownSeconds: number }
+  | { type: 'POWERUP_ENDED'; powerUpType: Powerup; cooldown: number; targetPlayerId?: number }
+  | { type: 'POWERUP_STATE'; powerUpType: Powerup; active: boolean; waitingForVisibility: boolean; activeSecondsRemaining: number; cooldownSecondsRemaining: number; targetPlayerId?: number }
+  | { type: 'LOCATION_REFRESH_REQUEST'; requesterId: number };
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
 
