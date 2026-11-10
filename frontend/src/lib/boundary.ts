@@ -47,8 +47,7 @@ export function offsetPoint(from: GeoPoint, northMeters: number, eastMeters: num
 const BOUNDARY_STYLE: L.PathOptions = { color: '#a3238e', weight: 3, fillOpacity: 0.08 };
 
 // Clears layer and draws boundary on it, returns drawn shape or null.
-// `style` overrides the default look, e.g. an unfilled outline on the game map.
-export function drawBoundary(layer: L.LayerGroup, boundary: GameBoundary | null, style: L.PathOptions = {}) {
+export function drawBoundary(layer: L.LayerGroup, boundary: GameBoundary | null) {
     // the boundary gets its own layer, this clears last boundary
     layer.clearLayers();
     // returns if no boundary
@@ -57,9 +56,9 @@ export function drawBoundary(layer: L.LayerGroup, boundary: GameBoundary | null,
     const shape = 
         boundary.type === 'CIRCLE'
         // Circle takes radius
-        ? L.circle([boundary.center.lat, boundary.center.lng], { ...BOUNDARY_STYLE, ...style, radius: boundary.radiusMeters })
+        ? L.circle([boundary.center.lat, boundary.center.lng], { ...BOUNDARY_STYLE, radius: boundary.radiusMeters })
         // otherwise map points as pairs
-        : L.polygon(boundary.points.map(p => [p.lat, p.lng] as L.LatLngTuple), { ...BOUNDARY_STYLE, ...style });
+        : L.polygon(boundary.points.map(p => [p.lat, p.lng] as L.LatLngTuple), BOUNDARY_STYLE);
 
     shape.addTo(layer);
     return shape;
