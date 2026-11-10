@@ -1,6 +1,7 @@
 package com.softwareProject.game_map.service.persistence;
 
 import com.softwareProject.game_map.model.*;
+import com.softwareProject.game_map.model.storm.StormPace;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 import java.util.*;
@@ -62,9 +63,7 @@ public class RoomPersistenceMapper {
         e.setUavRadiusMeters(s.getUAV_radius_meters());
         e.setBoundaryJson(s.getBoundary() == null ? null : objectMapper.writerFor(GameBoundary.class).writeValueAsString(s.getBoundary()));
         e.setStormEnabled(s.isStormEnabled()); e.setStormPhases(s.getStormPhases());
-        e.setStormGraceSeconds(s.getStormGraceSeconds()); e.setStormHoldSeconds(s.getStormHoldSeconds());
-        e.setStormShrinkSeconds(s.getStormShrinkSeconds()); e.setStormMovePauseSeconds(s.getStormMovePauseSeconds());
-        e.setStormSpeedMps(s.getStormSpeedMps()); e.setStormFinalRadiusMeters(s.getStormFinalRadiusMeters());
+        e.setStormPace(s.getStormPace().name()); e.setStormFinalRadiusMeters(s.getStormFinalRadiusMeters());
         return e;
     }
 
@@ -80,16 +79,22 @@ public class RoomPersistenceMapper {
         s.setBoundary(e.getBoundaryJson() == null ? null : objectMapper.readValue(e.getBoundaryJson(), GameBoundary.class));
         s.setStormEnabled(or(e.getStormEnabled(), DEFAULTS.isStormEnabled()));
         s.setStormPhases(or(e.getStormPhases(), DEFAULTS.getStormPhases()));
-        s.setStormGraceSeconds(or(e.getStormGraceSeconds(), DEFAULTS.getStormGraceSeconds()));
-        s.setStormHoldSeconds(or(e.getStormHoldSeconds(), DEFAULTS.getStormHoldSeconds()));
-        s.setStormShrinkSeconds(or(e.getStormShrinkSeconds(), DEFAULTS.getStormShrinkSeconds()));
-        s.setStormMovePauseSeconds(or(e.getStormMovePauseSeconds(), DEFAULTS.getStormMovePauseSeconds()));
-        s.setStormSpeedMps(or(e.getStormSpeedMps(), DEFAULTS.getStormSpeedMps()));
+        s.setStormPace(paceOf(e.getStormPace()));
         s.setStormFinalRadiusMeters(or(e.getStormFinalRadiusMeters(), DEFAULTS.getStormFinalRadiusMeters()));
         return s;
     }
 
     private static <T> T or(T value, T fallback) {
         return value == null ? fallback : value;
+    }
+
+    // null (rows from before paces) or a name this version doesn't know: the default
+    private static StormPace paceOf(String name) {
+        if (name == null) return DEFAULTS.getStormPace();
+        try {
+            return StormPace.valueOf(name);
+        } catch (IllegalArgumentException unknown) {
+            return DEFAULTS.getStormPace();
+        }
     }
 }

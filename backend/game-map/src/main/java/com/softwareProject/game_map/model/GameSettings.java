@@ -1,6 +1,8 @@
 package com.softwareProject.game_map.model;
 
 import com.softwareProject.game_map.model.storm.BoundaryGeometry;
+import com.softwareProject.game_map.model.storm.StormPace;
+import com.softwareProject.game_map.model.storm.StormRadii;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -15,8 +17,6 @@ public class GameSettings {
     public static final int DEFAULT_PLAYER_LIMIT = 10;
     public static final int MAX_STORM_PHASES = 8;
     public static final double MIN_STORM_FINAL_RADIUS = 30; // below this, GPS error makes the zone unfair
-    // the first circle is 0.9 x the largest circle that fits, so the final one can be at most that
-    public static final double STORM_FIRST_CIRCLE_FRACTION = 0.9;
     // ----------------------------------
     private LocationVisibility locationVisibility;
 
@@ -43,11 +43,7 @@ public class GameSettings {
     //------ storm -----------------------
     private boolean stormEnabled = false;
     private int stormPhases = 4; // number of shrinks
-    private int stormGraceSeconds = 300; // before the first shrink
-    private int stormHoldSeconds = 180; // wait between shrinks, next circle shown
-    private int stormShrinkSeconds = 120; // minimum length of each shrink
-    private int stormMovePauseSeconds = 120; // pause between moves of the final zone
-    private double stormSpeedMps = 1.0; // fastest the wall moves, and the final zone's speed
+    private StormPace stormPace = StormPace.NORMAL; // the storm's timings
     private double stormFinalRadiusMeters = 75;
 
     public GameSettings(){}
@@ -69,11 +65,7 @@ public class GameSettings {
         this.boundary = copyBoundary(other.boundary);
         this.stormEnabled = other.stormEnabled;
         this.stormPhases = other.stormPhases;
-        this.stormGraceSeconds = other.stormGraceSeconds;
-        this.stormHoldSeconds = other.stormHoldSeconds;
-        this.stormShrinkSeconds = other.stormShrinkSeconds;
-        this.stormMovePauseSeconds = other.stormMovePauseSeconds;
-        this.stormSpeedMps = other.stormSpeedMps;
+        this.stormPace = other.stormPace;
         this.stormFinalRadiusMeters = other.stormFinalRadiusMeters;
     }
 
@@ -184,28 +176,15 @@ public class GameSettings {
         if (stormPhases < 1 || stormPhases > MAX_STORM_PHASES) {
             throw new IllegalArgumentException("The storm must shrink from 1 to " + MAX_STORM_PHASES + " times");
         }
-        if (stormGraceSeconds < 0 || stormGraceSeconds > 3600) {
-            throw new IllegalArgumentException("The storm must start within an hour");
-        }
-        if (outside(stormHoldSeconds, 5, 1800) || outside(stormShrinkSeconds, 5, 1800) || outside(stormMovePauseSeconds, 5, 1800)) {
-            throw new IllegalArgumentException("Storm hold, shrink and pause times must be from 5 to 1800 seconds");
-        }
-        if (!Double.isFinite(stormSpeedMps) || stormSpeedMps < 0.3 || stormSpeedMps > 50) {
-            throw new IllegalArgumentException("Storm speed must be from 0.3 to 50 metres per second");
-        }
-        double maxFinal = Math.floor(STORM_FIRST_CIRCLE_FRACTION * BoundaryGeometry.of(boundary).inscribedRadius());
+        int maxFinal = StormRadii.largestFinalRadius(BoundaryGeometry.of(boundary));
         if (maxFinal < MIN_STORM_FINAL_RADIUS) {
             throw new IllegalArgumentException("The play area is too narrow for a storm. Make it wider.");
         }
         if (!Double.isFinite(stormFinalRadiusMeters) || stormFinalRadiusMeters < MIN_STORM_FINAL_RADIUS
                 || stormFinalRadiusMeters > maxFinal) {
             throw new IllegalArgumentException("The final storm circle radius must be from " + (int) MIN_STORM_FINAL_RADIUS
-                    + " to " + (int) maxFinal + " metres for this play area");
+                    + " to " + maxFinal + " metres for this play area");
         }
-    }
-
-    private static boolean outside(int value, int min, int max) {
-        return value < min || value > max;
     }
 
 
@@ -228,16 +207,9 @@ public class GameSettings {
     public void setStormEnabled(boolean stormEnabled) { this.stormEnabled = stormEnabled; }
     public int getStormPhases() { return stormPhases; }
     public void setStormPhases(int stormPhases) { this.stormPhases = stormPhases; }
-    public int getStormGraceSeconds() { return stormGraceSeconds; }
-    public void setStormGraceSeconds(int seconds) { this.stormGraceSeconds = seconds; }
-    public int getStormHoldSeconds() { return stormHoldSeconds; }
-    public void setStormHoldSeconds(int seconds) { this.stormHoldSeconds = seconds; }
-    public int getStormShrinkSeconds() { return stormShrinkSeconds; }
-    public void setStormShrinkSeconds(int seconds) { this.stormShrinkSeconds = seconds; }
-    public int getStormMovePauseSeconds() { return stormMovePauseSeconds; }
-    public void setStormMovePauseSeconds(int seconds) { this.stormMovePauseSeconds = seconds; }
-    public double getStormSpeedMps() { return stormSpeedMps; }
-    public void setStormSpeedMps(double stormSpeedMps) { this.stormSpeedMps = stormSpeedMps; }
+    public StormPace getStormPace() { return stormPace; }
+    // null (e.g. "stormPace": null in JSON) means the default
+    public void setStormPace(StormPace stormPace) { this.stormPace = stormPace == null ? StormPace.NORMAL : stormPace; }
     public double getStormFinalRadiusMeters() { return stormFinalRadiusMeters; }
     public void setStormFinalRadiusMeters(double meters) { this.stormFinalRadiusMeters = meters; }
 }

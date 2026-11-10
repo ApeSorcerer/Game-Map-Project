@@ -36,12 +36,9 @@ export type GameSettings = {
   UAV_radius_meters: number;
   // storm: a safe zone that shrinks towards a small final zone, which then keeps moving
   stormEnabled: boolean;
+  // how long the storm waits and how fast it closes; the server holds the timings behind each pace
+  stormPace: StormPace;
   stormPhases: number;
-  stormGraceSeconds: number;
-  stormHoldSeconds: number;
-  stormShrinkSeconds: number;
-  stormMovePauseSeconds: number;
-  stormSpeedMps: number;
   stormFinalRadiusMeters: number;
 };
 
@@ -74,12 +71,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   UAV_duration_seconds: 30,
   UAV_radius_meters: 250,
   stormEnabled: false,
+  stormPace: 'NORMAL',
   stormPhases: 4,
-  stormGraceSeconds: 300,
-  stormHoldSeconds: 180,
-  stormShrinkSeconds: 120,
-  stormMovePauseSeconds: 120,
-  stormSpeedMps: 1,
   stormFinalRadiusMeters: 75,
 };
 
@@ -89,22 +82,35 @@ export const LOCATION_ACCURACY_MIN = 1;
 export const LOCATION_ACCURACY_MAX = 500;
 export const STORM_PHASES_MIN = 1;
 export const STORM_PHASES_MAX = 8;
-// the server also caps the final radius at 0.9 × the largest circle that fits the play area
+// input bounds, checked again by the server; the largest final radius depends on the play area (StormPreview)
 export const STORM_FINAL_RADIUS_MIN = 30;
-export const STORM_FINAL_RADIUS_MAX = 2000;
 
-// the storm settings a pace sets in one go
-export type StormTiming = Pick<
-  GameSettings,
-  'stormGraceSeconds' | 'stormHoldSeconds' | 'stormShrinkSeconds' | 'stormMovePauseSeconds' | 'stormSpeedMps'
->;
 export type StormPace = 'RELAXED' | 'NORMAL' | 'FAST' | 'TEST';
-// Normal matches the defaults; Test runs the whole storm in a couple of minutes for trying it out
-export const STORM_PACES: Record<StormPace, { label: string; timing: StormTiming }> = {
-  RELAXED: { label: 'Relaxed', timing: { stormGraceSeconds: 600, stormHoldSeconds: 300, stormShrinkSeconds: 240, stormMovePauseSeconds: 240, stormSpeedMps: 0.8 } },
-  NORMAL: { label: 'Normal', timing: { stormGraceSeconds: 300, stormHoldSeconds: 180, stormShrinkSeconds: 120, stormMovePauseSeconds: 120, stormSpeedMps: 1 } },
-  FAST: { label: 'Fast', timing: { stormGraceSeconds: 120, stormHoldSeconds: 90, stormShrinkSeconds: 60, stormMovePauseSeconds: 60, stormSpeedMps: 1.5 } },
-  TEST: { label: 'Test', timing: { stormGraceSeconds: 10, stormHoldSeconds: 10, stormShrinkSeconds: 10, stormMovePauseSeconds: 10, stormSpeedMps: 20 } },
+export const STORM_PACE_LABELS: Record<StormPace, string> = { RELAXED: 'Relaxed', NORMAL: 'Normal', FAST: 'Fast', TEST: 'Test' };
+
+// The server's estimate for the storm settings being edited (POST /storm/preview). A shrink's length depends
+// on where each zone lands, which is only picked when the game starts, so the time to the final size is a range.
+export type StormPacePreview = {
+  pace: StormPace;
+  firstShrinkSeconds: number;
+  finalSizeFastestSeconds: number;
+  finalSizeSlowestSeconds: number;
+};
+export type StormPreview = {
+  finalRadiusMin: number;
+  // the largest final radius this play area allows; below finalRadiusMin when it's too small for a storm
+  finalRadiusMax: number;
+  paces: StormPacePreview[];
+};
+
+// The server's verdict on our last reported position (STORM_STATUS). Safety is null when we're safe.
+export type StormStatus = {
+  inStorm: boolean;
+  // outside the host's play area, not just outside the current zone
+  outsidePlayArea: boolean;
+  metersToSafety: number | null;
+  // compass degrees towards the nearest safe ground
+  bearing: number | null;
 };
 
 export type PlayerLocation = {
@@ -152,6 +158,7 @@ export type SocketMessage =
   | { type: 'PLAYER_LOCATION'; data: Omit<PlayerLocation, 'receivedAt'> }
   | { type: 'PLAYER_LEFT'; playerId: number }
   | { type: 'STORM_STATE'; data: StormState }
+  | { type: 'STORM_STATUS'; data: StormStatus }
   | { type: 'CREATE_TEAM'; data: { name: string } }
   | { type: 'JOIN_TEAM'; data: { teamId: number; playerId: number } };
 

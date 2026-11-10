@@ -17,12 +17,12 @@ import { Spinner } from './components/ui/spinner';
 import { drawBoundary } from './lib/boundary';
 import { cn } from './lib/utils';
 import { playerColors } from './lib/playerColor';
-import { canStrokeStormMask, formatClock, isAnimating, sameCircle, stormMaskLatLngs, stormStatus, zoneAt } from './lib/storm';
-import { VISIBILITY_LABELS, type GameBoundary, type GameSettings, type Player, type PlayerLocation, type StormSegmentKind } from './types';
+import { canStrokeStormMask, compassPoint, formatClock, isAnimating, sameCircle, stormMaskLatLngs, zoneAt } from './lib/storm';
+import { VISIBILITY_LABELS, type GameSettings, type Player, type PlayerLocation, type StormSegmentKind } from './types';
 import { useGeolocation, type GeolocationState } from './useGeolocation';
-import type { GameSession, StormSync } from './useGameSession';
+import type { GameSession, StormSync, StormVerdict } from './useGameSession';
 
-type Props = Pick<GameSession, 'connection' | 'locations' | 'storm' | 'leave' | 'reconnect' | 'reportPosition'> & {
+type Props = Pick<GameSession, 'connection' | 'locations' | 'storm' | 'stormVerdict' | 'leave' | 'reconnect' | 'reportPosition'> & {
   room: NonNullable<GameSession['room']>;
   me: NonNullable<GameSession['me']>;
   settings: GameSettings;
@@ -114,7 +114,7 @@ function hudPadding(
   return { paddingTopLeft: [margin, top], paddingBottomRight: [margin, bottom] };
 }
 
-function ActiveGame({ room, me, settings, connection, locations: received, storm, leave, reconnect, reportPosition }: Props) {
+function ActiveGame({ room, me, settings, connection, locations: received, storm, stormVerdict, leave, reconnect, reportPosition }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const boundaryLayerRef = useRef<L.LayerGroup | null>(null);
@@ -371,7 +371,7 @@ function ActiveGame({ room, me, settings, connection, locations: received, storm
             </Button>
           </div>
 
-          {storm && <StormHud storm={storm} boundary={settings.boundary} geo={geo} />}
+          {storm && <StormHud storm={storm} verdict={stormVerdict} />}
           {connection === 'connecting' && (
             <Notice tone="info" icon={<Spinner size="sm" />} className="animate-fade-in-late">
               Connecting to the room…
@@ -501,8 +501,11 @@ const stormChipText: Record<StormSegmentKind, string> = {
   MOVE: 'Zone moving',
 };
 
-/** Countdown chip for the storm, and an alarm while our own fix is in it. Ticks on its own so the map doesn't re-render. */
-function StormHud({ storm, boundary, geo }: { storm: StormSync; boundary: GameBoundary | null; geo: GeolocationState }) {
+/**
+ * Countdown chip for the storm, and an alarm while the server says our last reported position is in it.
+ * Ticks on its own so the map doesn't re-render.
+ */
+function StormHud({ storm, verdict }: { storm: StormSync; verdict: StormVerdict | null }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 1000);
@@ -514,11 +517,9 @@ function StormHud({ storm, boundary, geo }: { storm: StormSync; boundary: GameBo
   const serverNow = now + clockOffset;
   // the shrink the countdown is about: the running one, or the one after this wait
   const shrink = segment.kind === 'SHRINK' ? phase : segment.kind === 'HOLD' ? phase + 1 : null;
-  // the last fix even if tracking has since failed: that is the position the server judges us by
-  const coords = geo.status === 'waiting' ? undefined : geo.coords;
-  const danger = coords
-    ? stormStatus({ lat: coords.latitude, lng: coords.longitude }, coords.accuracy, zoneAt(segment, serverNow), boundary)
-    : null;
+  // The phone re-sends its position every few seconds and the server answers each time. Once the answers stop,
+  // everyone else drops the reveal too, so the alarm goes with it.
+  const danger = verdict?.inStorm && now - verdict.receivedAt <= STALE_AFTER_MS ? verdict : null;
 
   return (
     <>
@@ -547,16 +548,23 @@ function StormHud({ storm, boundary, geo }: { storm: StormSync; boundary: GameBo
         <Notice
           tone="alarm"
           icon={
-            <HeadingIcon
-              className="size-5 text-alarm-strong"
-              // the map is always north-up, so the arrow points the way on screen too
-              style={{ transform: `rotate(${danger.bearing}deg)` }}
-            />
+            danger.bearing !== null && (
+              <HeadingIcon
+                className="size-5 text-alarm-strong"
+                // the map is always north-up, so the arrow points the way on screen too
+                style={{ transform: `rotate(${danger.bearing}deg)` }}
+              />
+            )
           }
         >
           {/* only the lead is announced: the distance changes with every fix */}
           <span role="alert">{danger.outsidePlayArea ? "You're outside the play area" : "You're in the storm"}</span> —{' '}
-          {formatDistance(danger.metersToSafety)} to safety, head {danger.heading}. Everyone can see you.
+          {danger.metersToSafety !== null && danger.bearing !== null && (
+            <>
+              {formatDistance(danger.metersToSafety)} to safety, head {compassPoint(danger.bearing)}.{' '}
+            </>
+          )}
+          Everyone can see you.
         </Notice>
       )}
     </>

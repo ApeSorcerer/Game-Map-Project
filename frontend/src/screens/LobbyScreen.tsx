@@ -15,7 +15,8 @@ import { Card, CardAction, CardEyebrow, CardHeader, CardTitle } from '../compone
 import { Spinner } from '../components/ui/spinner';
 import { TextField } from '../components/TextField';
 import { playerColors } from '../lib/playerColor';
-import { describeTimeline, finalRadiusLimit, matchingPace, stormTimingOf } from '../lib/storm';
+import { describeFinalSizeTime, formatDuration } from '../lib/storm';
+import { useStormPreview } from '../lib/useStormPreview';
 import { cn } from '../lib/utils';
 import { roomLink } from '../session';
 import {
@@ -24,14 +25,14 @@ import {
   PLAYER_LIMIT_MAX,
   PLAYER_LIMIT_MIN,
   STORM_FINAL_RADIUS_MIN,
-  STORM_PACES,
+  STORM_PACE_LABELS,
   STORM_PHASES_MAX,
   STORM_PHASES_MIN,
   VISIBILITY_LABELS,
   POWERUP_LABELS,
   type Powerup,
   type StormPace,
-  type StormTiming,
+  type StormPreview,
   type GameSettings,
   type LocationVisibility,
   type GameBoundary,
@@ -300,18 +301,28 @@ function ActionBar({ children }: { children: ReactNode }) {
   );
 }
 
+// "Normal · 20–31 min", or just the name until the server's estimate arrives
+function paceLabel(pace: StormPace, preview: StormPreview | null): string {
+  const estimate = preview?.paces.find(p => p.pace === pace);
+  return estimate ? `${STORM_PACE_LABELS[pace]} · ${describeFinalSizeTime(estimate)}` : STORM_PACE_LABELS[pace];
+}
+
+function firstShrinkText(pace: StormPace, preview: StormPreview | null): string | null {
+  const seconds = preview?.paces.find(p => p.pace === pace)?.firstShrinkSeconds;
+  if (seconds === undefined) return null;
+  return seconds > 0 ? `The first shrink starts after ${formatDuration(seconds)}.` : 'The first shrink starts right away.';
+}
+
 function StormSummary({ settings }: { settings: GameSettings }) {
-  const timing = stormTimingOf(settings);
-  const pace = matchingPace(timing);
+  const preview = useStormPreview(settings.boundary, settings.stormPhases, settings.stormFinalRadiusMeters);
   return (
     <>
-      <Setting term="Storm pace">{pace ? STORM_PACES[pace].label : 'Custom'}</Setting>
+      <Setting term="Zone shrinking time">{paceLabel(settings.stormPace, preview)}</Setting>
       <Setting term="Shrinks / final zone radius">
         <span className="font-mono tabular-nums">
           {settings.stormPhases} / {settings.stormFinalRadiusMeters} m
         </span>
       </Setting>
-      <Setting term="Storm timeline">{describeTimeline(timing, settings.stormPhases)}</Setting>
     </>
   );
 }
@@ -351,8 +362,7 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
   const [uavDuration, setUavDuration] = useState(String(initial.UAV_duration_seconds));
   const [uavRadius, setUavRadius] = useState(String(initial.UAV_radius_meters));
   const [stormEnabled, setStormEnabled] = useState(initial.stormEnabled);
-  // the pace sets these together; saved values that match no pace show as Custom
-  const [stormTiming, setStormTiming] = useState<StormTiming>(() => stormTimingOf(initial));
+  const [stormPace, setStormPace] = useState<StormPace>(initial.stormPace);
   const [stormPhases, setStormPhases] = useState(String(initial.stormPhases));
   const [stormFinalRadius, setStormFinalRadius] = useState(String(initial.stormFinalRadiusMeters));
   const changed = visibility !== initial.locationVisibility
@@ -368,7 +378,7 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
     || Number(uavDuration) !== initial.UAV_duration_seconds
     || Number(uavRadius) !== initial.UAV_radius_meters
     || stormEnabled !== initial.stormEnabled
-    || (Object.keys(stormTiming) as (keyof StormTiming)[]).some(key => stormTiming[key] !== initial[key])
+    || stormPace !== initial.stormPace
     || Number(stormPhases) !== initial.stormPhases
     || Number(stormFinalRadius) !== initial.stormFinalRadiusMeters;
   // unsaved defaults can be saved too, but they don't hold up starting the game
@@ -381,12 +391,13 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
   // the form remounts after every save; don't leave the lobby thinking there are edits
   useEffect(() => () => onChangedChange(false), [onChangedChange]);
   const minLimit = PLAYER_LIMIT_MIN;
-  const pace = matchingPace(stormTiming);
-  // the server keeps the final zone well inside the play area
-  const radiusLimit = finalRadiusLimit(boundary);
-  const maxFinalRadius = Math.max(STORM_FINAL_RADIUS_MIN, radiusLimit);
-  // estimate from what's typed, kept in range while the field is mid-edit
+  // estimate from what's typed, kept in range while the field is mid-edit (an empty radius means the largest)
   const phasesForEstimate = Math.min(STORM_PHASES_MAX, Math.max(STORM_PHASES_MIN, Number.parseInt(stormPhases, 10) || initial.stormPhases));
+  const preview = useStormPreview(stormEnabled ? boundary : null, phasesForEstimate, Number(stormFinalRadius) || 0);
+  // the server keeps the final zone well inside the play area; until it has said how far, the typed value stands
+  const radiusMin = preview?.finalRadiusMin ?? STORM_FINAL_RADIUS_MIN;
+  const tooSmallForStorm = preview !== null && preview.finalRadiusMax < radiusMin;
+  const radiusMax = Math.max(radiusMin, preview?.finalRadiusMax ?? (Number(stormFinalRadius) || radiusMin));
 
   // the storm needs a play area to shrink inside, so removing the area turns it off
   function changeBoundary(next: GameBoundary | null) {
@@ -414,7 +425,7 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
             UAV_duration_seconds: Number(uavDuration),
             UAV_radius_meters: Number(uavRadius),
             stormEnabled,
-            ...stormTiming,
+            stormPace,
             stormPhases: Number(stormPhases),
             stormFinalRadiusMeters: Number(stormFinalRadius),
           });
@@ -521,19 +532,18 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
         />
         {stormEnabled && (
           <>
-            <SelectField<StormPace | 'CUSTOM'>
-              label="Storm pace"
-              hint="How long the storm waits before and between shrinks, and how fast it closes."
-              value={pace ?? 'CUSTOM'}
+            <SelectField<StormPace>
+              label="Zone shrinking time"
+              hint={
+                <>
+                  Until the zone reaches its final size in this play area. Bigger areas take longer: the storm&apos;s edge
+                  only moves so fast. {firstShrinkText(stormPace, preview)}
+                </>
+              }
+              value={stormPace}
               disabled={busy}
-              onValueChange={value => {
-                if (value !== 'CUSTOM') setStormTiming(STORM_PACES[value].timing);
-              }}
-              options={[
-                ...(Object.keys(STORM_PACES) as StormPace[]).map(value => ({ value, label: STORM_PACES[value].label })),
-                // only listed so saved timings that match no pace still have a name; it can't be picked
-                ...(pace ? [] : [{ value: 'CUSTOM' as const, label: 'Custom', disabled: true }]),
-              ]}
+              onValueChange={setStormPace}
+              options={(Object.keys(STORM_PACE_LABELS) as StormPace[]).map(value => ({ value, label: paceLabel(value, preview) }))}
             />
             <NumberStepper
               label="Number of shrinks"
@@ -549,19 +559,20 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
             <NumberStepper
               label="Final zone radius"
               hint={
-                radiusLimit < STORM_FINAL_RADIUS_MIN
+                tooSmallForStorm
                   ? 'This play area is too small for the storm. Make it bigger.'
-                  : `${STORM_FINAL_RADIUS_MIN} to ${maxFinalRadius} metres${boundary ? ' for this play area' : ''}.`
+                  : preview
+                    ? `${radiusMin} to ${radiusMax} metres for this play area.`
+                    : null
               }
-              min={STORM_FINAL_RADIUS_MIN}
-              max={maxFinalRadius}
+              min={radiusMin}
+              max={radiusMax}
               step={5}
               value={stormFinalRadius}
               onChange={setStormFinalRadius}
               disabled={busy}
               required
             />
-            <p className="-mt-1 text-sm text-ink-3">{describeTimeline(stormTiming, phasesForEstimate)}.</p>
           </>
         )}
 

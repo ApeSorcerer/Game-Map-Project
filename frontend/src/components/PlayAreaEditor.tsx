@@ -15,24 +15,21 @@ import {
     UndoIcon,
 } from './icons';
 import { Button } from './ui/button';
+import { playAreaFromStroke } from '../api';
 import {
     boundaryCenter,
-    boundaryProblem,
     boundaryReach,
-    CIRCLE_RADIUS_MAX,
-    CIRCLE_RADIUS_MIN,
     describeBoundary,
     metersBetween,
     moveBoundary,
     offsetBetween,
     offsetPoint,
-    POLYGON_POINTS_MAX,
-    polygonFromStroke,
     presetAt,
     type PresetShape,
     transformBoundary,
     wrapBoundary,
 } from '../lib/boundary';
+import { usePlayAreaCheck } from '../lib/usePlayAreaCheck';
 import { cn } from '../lib/utils';
 import type { GameBoundary, GeoPoint } from '../types';
 
@@ -271,9 +268,11 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
     const followRef = useRef(initial === null);
 
     const corners = draft?.type === 'POLYGON' ? draft.points.length : 0;
-    const problem = draft && !(tool === 'corners' && corners < 3) ? boundaryProblem(draft) : null;
+    // the server's rules; corners being tapped in aren't a shape until there are three
+    const check = usePlayAreaCheck(draft && !(tool === 'corners' && corners < 3) ? draft : null);
+    const problem = check.problem;
     // Done with nothing drawn would remove the area; the lobby's Remove button is for that
-    const canFinish = draft !== null && tool !== 'draw' && !(tool === 'corners' && corners < 3) && !problem;
+    const canFinish = draft !== null && tool !== 'draw' && !(tool === 'corners' && corners < 3) && check.checked && !problem;
     const canDeleteCorner = draft?.type === 'POLYGON' && selected !== null && draft.points.length > 3;
 
     // set just before a keyboard nudge commits, read once the handles are rebuilt
@@ -546,8 +545,8 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         // a handle let go within a finger's wobble of where it started was tapped, not dragged
         const tapped = (e: L.LeafletEvent) => (e as L.DragEndEvent).distance < tapSlopPx(pointerTypeRef.current);
 
-        const color = problem ? token('--color-alarm', '#d3261f') : token('--color-course', '#b0207a');
-        const style: L.PathOptions = { color, weight: 3, fillColor: color, fillOpacity: 0.12, interactive: false };
+        // coloured by the effect below, which follows the server's verdict
+        const style: L.PathOptions = { weight: 3, fillOpacity: 0.12, interactive: false };
         const drawing = tool === 'draw';
 
         if (draft.type === 'CIRCLE') {
@@ -561,20 +560,18 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
             }).addTo(handleLayer);
             const move = L.marker(toLatLng(draft.center), { icon: handleIcon('move'), ...HANDLE, title: 'Drag to move' })
                 .addTo(handleLayer);
-            const clampRadius = (r: number) => Math.min(CIRCLE_RADIUS_MAX, Math.max(CIRCLE_RADIUS_MIN, r));
+            // never through the middle; anything else the server judges, and says when it's too small or big
+            const radiusTo = (at: GeoPoint) => Math.max(1, Math.round(metersBetween(draft.center, at)));
             keyboardHandle(radiusHandle, 'Circle size: arrow keys make it bigger or smaller', { kind: 'radius' }, (north, east) => {
-                actions.current.commit({ ...draft, radiusMeters: Math.round(clampRadius(draft.radiusMeters + north + east)) });
+                actions.current.commit({ ...draft, radiusMeters: Math.max(1, draft.radiusMeters + north + east) });
             });
             keyboardHandle(move, 'Move the circle with the arrow keys', { kind: 'move' }, (north, east) => {
                 actions.current.commit({ ...draft, center: offsetPoint(draft.center, north, east) });
             });
-            radiusHandle.on('drag', () => {
-                circle.setRadius(clampRadius(metersBetween(draft.center, toPoint(radiusHandle.getLatLng()))));
-            });
+            radiusHandle.on('drag', () => circle.setRadius(radiusTo(toPoint(radiusHandle.getLatLng()))));
             radiusHandle.on('dragend', e => {
                 if (tapped(e)) return redraw();
-                const radius = Math.round(clampRadius(metersBetween(draft.center, toPoint(radiusHandle.getLatLng()))));
-                actions.current.commit({ ...draft, radiusMeters: radius });
+                actions.current.commit({ ...draft, radiusMeters: radiusTo(toPoint(radiusHandle.getLatLng())) });
             });
             move.on('drag', () => {
                 circle.setLatLng(move.getLatLng());
@@ -646,7 +643,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
 
         // a "+" halfway along each edge: tap it to add a corner there, or drag it to add and place one
         const map = mapRef.current;
-        if (map && points.length < POLYGON_POINTS_MAX) {
+        if (map) {
             points.forEach((a, i) => {
                 const b = points[(i + 1) % points.length];
                 if (map.latLngToContainerPoint(toLatLng(a)).distanceTo(map.latLngToContainerPoint(toLatLng(b))) < ADD_HANDLE_MIN_EDGE_PX) return;
@@ -731,7 +728,14 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
             const { scale, radians } = transformAt(transform.getLatLng());
             actions.current.commit(transformBoundary(draft, scale, radians));
         });
-    }, [draft, tool, selected, problem, zoom, redraws]);
+    }, [draft, tool, selected, zoom, redraws]);
+
+    // Red while the server says the shape won't save. Its answer comes after the change it's about, so this
+    // restyles the shape in place: rebuilding the handles would take keyboard focus off the one in use.
+    useEffect(() => {
+        const color = problem ? token('--color-alarm', '#d3261f') : token('--color-course', '#b0207a');
+        shapeLayerRef.current?.eachLayer(layer => (layer as L.Path).setStyle({ color, fillColor: color }));
+    }, [problem, draft, tool, selected, zoom, redraws]);
 
     // A swapped tool panel or a redraw can remove the focused control; focus then goes back to the
     // dialog rather than to the page behind it.
@@ -748,10 +752,6 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         let down: { id: number; x: number; y: number } | null = null;
         const addCorner = (at: L.LatLng) => {
             const points = draft?.type === 'POLYGON' ? draft.points : [];
-            if (points.length >= POLYGON_POINTS_MAX) {
-                setNotice(`${POLYGON_POINTS_MAX} corners is the most. Finish the shape, then drag corners to adjust it.`);
-                return;
-            }
             actions.current.commit({ type: 'POLYGON', points: [...points, toPoint(at)] });
         };
         const onDown = (e: PointerEvent) => {
@@ -774,7 +774,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
             const before = draft?.type === 'POLYGON' ? draft.points.length : 0;
             addCorner(map.getCenter());
             // nothing on screen says so to someone who can't see the map
-            if (before < POLYGON_POINTS_MAX) setNotice(`Corner ${before + 1} placed.${before + 1 >= 3 ? ' Finish shape is ready, or keep adding corners.' : ''}`);
+            setNotice(`Corner ${before + 1} placed.${before + 1 >= 3 ? ' Finish shape is ready, or keep adding corners.' : ''}`);
         };
         const onCancelPointer = () => {
             down = null;
@@ -816,6 +816,8 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         let lastPixel: L.Point | null = null;
         let trail: L.Polyline | null = null;
         let pointerId: number | null = null;
+        // the server is turning the last stroke into a shape; a new stroke or leaving drawing drops it
+        let shaping: AbortController | null = null;
 
         const onDown = (e: PointerEvent) => {
             // a second finger means a pinch, not a line
@@ -825,6 +827,9 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
                 return;
             }
             if ((e.target as Element).closest('.leaflet-control')) return;
+            // drawing again replaces a stroke still being shaped
+            shaping?.abort();
+            trailLayer.clearLayers();
             pointerId = e.pointerId;
             container.setPointerCapture(e.pointerId);
             const at = map.mouseEventToLatLng(e);
@@ -844,15 +849,25 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         const onUp = (e: PointerEvent) => {
             if (e.pointerId !== pointerId) return;
             pointerId = null;
-            trailLayer.clearLayers();
-            const shape = polygonFromStroke(stroke);
+            const points = stroke;
             stroke = [];
-            if (shape) {
-                actions.current.commit(shape, 'edit');
-                showWithRoom(map, shape, () => actions.current.afterFit());
-            } else {
-                setNotice('Draw a loop all the way around the play area.');
-            }
+            // the trail stays until the shape replaces it
+            const controller = new AbortController();
+            shaping = controller;
+            setNotice('Making the shape…');
+            playAreaFromStroke(points, controller.signal)
+                .then(({ boundary, problem }) => {
+                    if (controller.signal.aborted) return;
+                    trailLayer.clearLayers();
+                    if (!boundary) return setNotice(problem ?? 'Draw a loop all the way around the play area.');
+                    actions.current.commit(boundary, 'edit');
+                    showWithRoom(map, boundary, () => actions.current.afterFit());
+                })
+                .catch(() => {
+                    if (controller.signal.aborted) return;
+                    trailLayer.clearLayers();
+                    setNotice("Couldn't reach the server to make the shape. Draw it again.");
+                });
         };
         const onCancelPointer = (e: PointerEvent) => {
             if (e.pointerId !== pointerId) return;
@@ -864,6 +879,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         container.addEventListener('pointerup', onUp);
         container.addEventListener('pointercancel', onCancelPointer);
         return () => {
+            shaping?.abort();
             container.removeEventListener('pointerdown', onDown);
             container.removeEventListener('pointermove', onMove);
             container.removeEventListener('pointerup', onUp);
@@ -883,7 +899,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
     if (tool === 'draw') {
         hint = 'Trace the edge of the play area with one finger, then lift it.';
         tools = (
-            <ToolButton onClick={() => setTool('edit')}>
+            <ToolButton onClick={() => { setNotice(null); setTool('edit'); }}>
                 <CloseIcon />
                 Stop drawing
             </ToolButton>

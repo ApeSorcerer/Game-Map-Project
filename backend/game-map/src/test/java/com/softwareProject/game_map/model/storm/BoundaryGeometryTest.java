@@ -60,11 +60,8 @@ class BoundaryGeometryTest {
     }
 
     @Test
-    void circleIsExact() {
+    void circleClearanceIsSignedEdgeDistance() {
         BoundaryGeometry g = BoundaryGeometry.of(circle(500));
-        assertEquals(500, g.inscribedRadius());
-        assertEquals(0, g.distanceMeters(g.inscribedCenter(), at(0, 0)), 1e-6);
-        assertEquals(500, g.enclosingCircle().radiusMeters());
         assertEquals(500, g.clearance(at(0, 0)), 1e-6);
         assertEquals(300, g.clearance(at(200, 0)), 1e-6);
         assertEquals(-100, g.clearance(at(0, -600)), 1e-6);

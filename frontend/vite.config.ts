@@ -21,6 +21,8 @@ export default defineConfig({
     // in dev, forward API and websocket calls to the backend so URLs stay relative
     proxy: {
       '/rooms': backend,
+      '/play-area': backend,
+      '/storm': backend,
       '/game': { target: backend, ws: true },
     },
   },

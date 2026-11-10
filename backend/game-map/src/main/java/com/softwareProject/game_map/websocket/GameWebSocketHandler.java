@@ -1,6 +1,7 @@
 package com.softwareProject.game_map.websocket;
 
 import com.softwareProject.game_map.model.*;
+import com.softwareProject.game_map.model.storm.StormStatus;
 import com.softwareProject.game_map.service.*;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.TextMessage;
@@ -118,7 +119,10 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 if (!Double.isFinite(data.getLat()) || !Double.isFinite(data.getLng()) || !Double.isFinite(data.getAccuracy()) || data.getLat() < -90 || data.getLat() > 90 || data.getLng() < -180 || data.getLng() > 180) break;
                 data.setApproximate(false);
                 // the storm's penalty: anyone caught in it is shown exactly to everyone, whatever the visibility setting
-                data.setInStorm(stormService.isInStorm(room, new GeoPoint(data.getLat(), data.getLng()), data.getAccuracy()));
+                StormStatus storm = stormService.statusOf(room, new GeoPoint(data.getLat(), data.getLng()), data.getAccuracy());
+                data.setInStorm(storm != null && storm.inStorm());
+                // the sender's own way to safety; before the reveal below, which ends this case
+                if (storm != null) stormService.sendStatus(roomCode, senderId, storm);
                 if (data.getInStorm()) {
                     Map<String, Object> revealed = new HashMap<>();
                     revealed.put("type", "PLAYER_LOCATION");

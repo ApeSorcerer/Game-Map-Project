@@ -4,6 +4,7 @@ import com.softwareProject.game_map.model.GeoPoint;
 import com.softwareProject.game_map.model.Room;
 import com.softwareProject.game_map.model.storm.StormPlan;
 import com.softwareProject.game_map.model.storm.StormSegment;
+import com.softwareProject.game_map.model.storm.StormStatus;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -85,10 +86,27 @@ public class StormService {
         ensureScheduled(room.getRoomCode(), plan);
     }
 
-    /** Whether a reported position is in the storm right now (always false without a storm). */
-    public boolean isInStorm(Room room, GeoPoint position, double accuracyMeters) {
+    /** Whether a reported position is in the storm right now, and the way back; null when the game has no storm. */
+    public StormStatus statusOf(Room room, GeoPoint position, double accuracyMeters) {
         StormPlan plan = planFor(room);
-        return plan != null && plan.isInStorm(position, accuracyMeters, clock.millis());
+        return plan == null ? null : plan.statusAt(position, accuracyMeters, clock.millis());
+    }
+
+    /** Sends a player their STORM_STATUS. */
+    public void sendStatus(String roomCode, long playerId, StormStatus status) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("inStorm", status.inStorm());
+        data.put("outsidePlayArea", status.outsidePlayArea());
+        data.put("metersToSafety", status.metersToSafety());
+        data.put("bearing", status.bearing());
+        Map<String, Object> message = new LinkedHashMap<>();
+        message.put("type", "STORM_STATUS");
+        message.put("data", data);
+        try {
+            webSocketMessageService.sendToPlayer(roomCode, playerId, new TextMessage(objectMapper.writeValueAsString(message)));
+        } catch (Exception e) {
+            log.warn("Could not send the storm status to player {} in room {}", playerId, roomCode, e);
+        }
     }
 
     public synchronized void stop(String roomCode) {

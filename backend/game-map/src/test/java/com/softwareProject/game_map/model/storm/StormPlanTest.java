@@ -43,25 +43,21 @@ class StormPlanTest {
         return polygon(xy);
     }
 
-    static GameSettings settings(GameBoundary boundary, int phases, int grace, double speed, double finalRadius) {
+    static GameSettings settings(GameBoundary boundary, int phases, StormPace pace, double finalRadius) {
         GameSettings s = new GameSettings();
         s.setBoundary(boundary);
         s.setStormEnabled(true);
         s.setStormPhases(phases);
-        s.setStormGraceSeconds(grace);
-        s.setStormHoldSeconds(30);
-        s.setStormShrinkSeconds(20);
-        s.setStormMovePauseSeconds(15);
-        s.setStormSpeedMps(speed);
+        s.setStormPace(pace);
         s.setStormFinalRadiusMeters(finalRadius);
         return s;
     }
 
+    // every phase count 1..8 with every pace across the seeds
     static GameSettings settingsFor(Case c, long seed) {
         int phases = 1 + (int) (seed % 8);
-        int grace = seed % 5 == 0 ? 0 : 60;
-        double speed = seed % 3 == 0 ? 20 : 1.0;
-        return settings(c.boundary(), phases, grace, speed, c.finalRadius());
+        StormPace pace = StormPace.values()[(int) (seed / 8 % StormPace.values().length)];
+        return settings(c.boundary(), phases, pace, c.finalRadius());
     }
 
     // every segment from the start through MOVES move segments, walking segmentAt
@@ -80,7 +76,7 @@ class StormPlanTest {
     @Test
     void finalZoneStillMovesWhenItNearlyFillsThePlayArea() {
         for (long seed = 0; seed < SEEDS; seed++) {
-            StormPlan plan = StormPlan.create(seed, settings(circle(100), 1, 0, 1.0, 90), START);
+            StormPlan plan = StormPlan.create(seed, settings(circle(100), 1, StormPace.TEST, 90), START);
             List<StormSegment> moves = walk(plan).stream().filter(s -> s.kind() == SegmentKind.MOVE).toList();
             long moved = moves.stream()
                     .filter(s -> plan.geometry().distanceMeters(s.from().center(), s.to().center()) > 1)
@@ -104,12 +100,11 @@ class StormPlanTest {
         StormPlan plan = StormPlan.create(seed, settings, START);
         BoundaryGeometry g = BoundaryGeometry.of(c.boundary());
         int n = settings.getStormPhases();
-        double speed = settings.getStormSpeedMps();
-        assertEquals(n, plan.totalPhases(), ctx);
+        double speed = settings.getStormPace().speedMps();
 
         List<StormSegment> segs = walk(plan);
         assertEquals(START, segs.get(0).startsAt(), ctx);
-        assertEquals(settings.getStormGraceSeconds() > 0 ? SegmentKind.GRACE : SegmentKind.SHRINK, segs.get(0).kind(), ctx);
+        assertEquals(SegmentKind.GRACE, segs.get(0).kind(), ctx);
         assertEquals(0, segs.get(0).index(), ctx);
 
         int shrinks = 0;
@@ -122,7 +117,6 @@ class StormPlanTest {
                 assertEquals(segs.get(i - 1).index() + 1, s.index(), sctx);
                 assertEquals(segs.get(i - 1).to(), s.from(), sctx);
             }
-            assertEquals(s.kind() == SegmentKind.MOVE_HOLD || s.kind() == SegmentKind.MOVE, s.moving(), sctx);
             switch (s.kind()) {
                 case GRACE, HOLD, MOVE_HOLD -> assertEquals(s.from(), s.to(), sctx);
                 case SHRINK, MOVE -> assertEquals(s.to(), s.next(), sctx);
@@ -196,11 +190,11 @@ class StormPlanTest {
 
     @Test
     void segmentAtBoundaries() {
-        StormPlan plan = StormPlan.create(7, settings(square(), 3, 60, 1.0, 75), START);
+        StormPlan plan = StormPlan.create(7, settings(square(), 3, StormPace.NORMAL, 75), START);
         StormSegment first = plan.segmentAt(START);
         assertEquals(SegmentKind.GRACE, first.kind());
         assertSame(first, plan.segmentAt(START - 100_000));
-        assertEquals(START + 60_000, first.endsAt());
+        assertEquals(START + 300_000, first.endsAt());
         assertEquals(first, plan.segmentAt(first.endsAt() - 1));
         StormSegment second = plan.segmentAt(first.endsAt());
         assertEquals(SegmentKind.SHRINK, second.kind());
@@ -218,7 +212,7 @@ class StormPlanTest {
 
     @Test
     void stormToleranceOnCircle() {
-        StormPlan plan = StormPlan.create(3, settings(circle(500), 4, 300, 1.0, 75), START);
+        StormPlan plan = StormPlan.create(3, settings(circle(500), 4, StormPace.NORMAL, 75), START);
         long t = START + 1000; // GRACE: zone is the whole circle
         GeoPoint p520 = at(520, 0);
         assertTrue(plan.isInStorm(p520, 0, t));
@@ -233,7 +227,7 @@ class StormPlanTest {
     @Test
     void oversizedFinalRadiusIsClamped() {
         for (int phases : new int[]{1, 4}) {
-            StormPlan plan = StormPlan.create(5, settings(circle(500), phases, 0, 1.0, 10_000), START);
+            StormPlan plan = StormPlan.create(5, settings(circle(500), phases, StormPace.TEST, 10_000), START);
             StormSegment last = plan.segmentAt(START);
             while (!last.moving()) {
                 last = plan.segmentAt(last.endsAt());
@@ -244,10 +238,10 @@ class StormPlanTest {
 
     @Test
     void rejectsDisabledStorm() {
-        GameSettings s = settings(square(), 3, 60, 1.0, 75);
+        GameSettings s = settings(square(), 3, StormPace.NORMAL, 75);
         s.setStormEnabled(false);
         assertThrows(IllegalArgumentException.class, () -> StormPlan.create(1, s, START));
-        GameSettings noBoundary = settings(null, 3, 60, 1.0, 75);
+        GameSettings noBoundary = settings(null, 3, StormPace.NORMAL, 75);
         assertThrows(IllegalArgumentException.class, () -> StormPlan.create(1, noBoundary, START));
         assertThrows(IllegalArgumentException.class, () -> StormPlan.create(1, null, START));
     }

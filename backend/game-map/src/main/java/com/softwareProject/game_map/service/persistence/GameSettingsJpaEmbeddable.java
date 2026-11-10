@@ -23,11 +23,8 @@ public class GameSettingsJpaEmbeddable {
     // wrapper types: ddl-auto adds these as nullable columns, so rows from before storm mode hold nulls
     private Boolean stormEnabled;
     private Integer stormPhases;
-    private Integer stormGraceSeconds;
-    private Integer stormHoldSeconds;
-    private Integer stormShrinkSeconds;
-    private Integer stormMovePauseSeconds;
-    private Double stormSpeedMps;
+    // StormPace name; a plain string so an unknown name in an old row loads as the default instead of failing
+    private String stormPace;
     private Double stormFinalRadiusMeters;
 
     @ElementCollection
@@ -64,16 +61,8 @@ public class GameSettingsJpaEmbeddable {
     public void setStormEnabled(Boolean v) { stormEnabled = v; }
     public Integer getStormPhases() { return stormPhases; }
     public void setStormPhases(Integer v) { stormPhases = v; }
-    public Integer getStormGraceSeconds() { return stormGraceSeconds; }
-    public void setStormGraceSeconds(Integer v) { stormGraceSeconds = v; }
-    public Integer getStormHoldSeconds() { return stormHoldSeconds; }
-    public void setStormHoldSeconds(Integer v) { stormHoldSeconds = v; }
-    public Integer getStormShrinkSeconds() { return stormShrinkSeconds; }
-    public void setStormShrinkSeconds(Integer v) { stormShrinkSeconds = v; }
-    public Integer getStormMovePauseSeconds() { return stormMovePauseSeconds; }
-    public void setStormMovePauseSeconds(Integer v) { stormMovePauseSeconds = v; }
-    public Double getStormSpeedMps() { return stormSpeedMps; }
-    public void setStormSpeedMps(Double v) { stormSpeedMps = v; }
+    public String getStormPace() { return stormPace; }
+    public void setStormPace(String v) { stormPace = v; }
     public Double getStormFinalRadiusMeters() { return stormFinalRadiusMeters; }
     public void setStormFinalRadiusMeters(Double v) { stormFinalRadiusMeters = v; }
     public Map<Powerup, Boolean> getPowerupsAllowed() { return powerupsAllowed; }

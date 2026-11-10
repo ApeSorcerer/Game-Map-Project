@@ -19,6 +19,7 @@ import {
   type Room,
   type SocketMessage,
   type StormState,
+  type StormStatus,
 } from './types';
 
 export type View = 'restoring' | 'home' | 'join' | 'lobby' | 'game';
@@ -34,6 +35,8 @@ const LOCATION_HEARTBEAT_MS = 10_000;
 
 // the latest storm state and how far the server's clock is ahead of ours (serverNow − Date.now())
 export type StormSync = { state: StormState; clockOffset: number };
+// the server's verdict on our last reported position, and when it arrived (Date.now())
+export type StormVerdict = StormStatus & { receivedAt: number };
 
 function validateName(raw: string): string {
   const name = raw.trim();
@@ -68,6 +71,7 @@ export function useGameSession() {
   const [connectAttempt, setConnectAttempt] = useState(0);
   const [locations, setLocations] = useState<Record<number, PlayerLocation>>({});
   const [storm, setStorm] = useState<StormSync | null>(null);
+  const [stormVerdict, setStormVerdict] = useState<StormVerdict | null>(null);
 
   const socketRef = useRef<WebSocket | null>(null);
   // last fix from this device and when we last shared it
@@ -87,6 +91,7 @@ export function useGameSession() {
     setMe(null);
     setLocations({});
     setStorm(null);
+    setStormVerdict(null);
     latestCoords.current = null;
     setConnection('disconnected');
     setFailure(message === null ? null : { message, field: null });
@@ -199,6 +204,9 @@ export function useGameSession() {
             prev && prev.state.segment.index > state.segment.index ? prev : { state, clockOffset: state.serverNow - Date.now() },
           );
         }
+        break;
+      case 'STORM_STATUS':
+        if (message.data) setStormVerdict({ ...message.data, receivedAt: Date.now() });
         break;
       case 'PLAYER_LEFT':
         setLocations(prev => {
@@ -317,6 +325,7 @@ export function useGameSession() {
     setMe(player);
     setLocations({});
     setStorm(null);
+    setStormVerdict(null);
     latestCoords.current = null;
     lastSentAt.current = 0;
     setView(joined.started ? 'game' : 'lobby');
@@ -420,6 +429,7 @@ export function useGameSession() {
     connection,
     locations,
     storm,
+    stormVerdict,
     createRoom,
     joinRoom,
     saveSettings,

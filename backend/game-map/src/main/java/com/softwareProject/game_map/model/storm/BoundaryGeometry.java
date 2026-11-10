@@ -129,19 +129,37 @@ public final class BoundaryGeometry {
         if (xs == null) {
             return circleRadius - Math.hypot(x, y);
         }
-        boolean inside = false;
         double best = Double.POSITIVE_INFINITY;
-        int n = xs.length;
-        for (int i = 0, j = n - 1; i < n; j = i++) {
+        for (int i = 0, j = xs.length - 1; i < xs.length; j = i++) {
+            best = Math.min(best, segmentDistance(x, y, xs[i], ys[i], xs[j], ys[j]));
+        }
+        return insidePolygon(x, y) ? best : -best;
+    }
+
+    // even-odd ray cast to the east, same as PolygonBoundary
+    boolean insidePolygon(double x, double y) {
+        boolean inside = false;
+        for (int i = 0, j = xs.length - 1; i < xs.length; j = i++) {
             double ax = xs[i], ay = ys[i], bx = xs[j], by = ys[j];
-            // ray casting to the east, same as PolygonBoundary
             if ((ay > y) != (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) {
                 inside = !inside;
             }
-            best = Math.min(best, segmentDistance(x, y, ax, ay, bx, by));
         }
-        return inside ? best : -best;
+        return inside;
     }
+
+    boolean isCircle() {
+        return xs == null;
+    }
+
+    // circle boundary only; its centre is (0, 0)
+    double circleRadius() {
+        return circleRadius;
+    }
+
+    // polygon vertices, polygon only; callers must not change them
+    double[] xs() { return xs; }
+    double[] ys() { return ys; }
 
     double x(GeoPoint p) {
         return projection.x(p);

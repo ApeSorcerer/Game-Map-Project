@@ -1,4 +1,4 @@
-import { type GameSettings, type Player, type Room } from './types';
+import { type GameBoundary, type GameSettings, type GeoPoint, type Player, type Room, type StormPreview } from './types';
 
 // which input an error is about, so the screen can show it on that field
 export type ErrorField = 'name' | 'code' | 'settings';
@@ -81,6 +81,49 @@ export async function updateSettings(roomCode: string, playerId: number, setting
   });
   if (!room) throw new ApiError('The server did not return the room.');
   return normalizeRoom(room);
+}
+
+// The server owns the play area rules and the storm's maths; the editor and the lobby ask it.
+// Pass a signal to drop an answer that a newer edit has made stale.
+
+/** What's wrong with a play area, in words for the host, or null when it can be saved. */
+export async function checkPlayArea(boundary: GameBoundary, signal?: AbortSignal): Promise<string | null> {
+  const result = await request<{ problem: string | null }>('/play-area/check', {
+    method: 'POST',
+    body: JSON.stringify(boundary),
+    signal,
+  });
+  return result?.problem ?? null;
+}
+
+/** The play area outlined by a freehand stroke, and what's wrong with it if anything. */
+export async function playAreaFromStroke(
+  points: GeoPoint[],
+  signal?: AbortSignal,
+): Promise<{ boundary: GameBoundary | null; problem: string | null }> {
+  const result = await request<{ boundary: GameBoundary | null; problem: string | null }>('/play-area/from-stroke', {
+    method: 'POST',
+    body: JSON.stringify({ points }),
+    signal,
+  });
+  if (!result) throw new ApiError('The server did not return a shape.');
+  return result;
+}
+
+/** How long each storm pace takes in this play area, and the largest final zone it allows. */
+export async function previewStorm(
+  boundary: GameBoundary,
+  phases: number,
+  finalRadiusMeters: number,
+  signal?: AbortSignal,
+): Promise<StormPreview> {
+  const preview = await request<StormPreview>('/storm/preview', {
+    method: 'POST',
+    body: JSON.stringify({ boundary, phases, finalRadiusMeters }),
+    signal,
+  });
+  if (!preview) throw new ApiError('The server did not return a storm estimate.');
+  return preview;
 }
 
 export function errorMessage(error: unknown): string {

@@ -14,16 +14,14 @@ public final class StormPlan {
     private static final int SAMPLE_TRIES = 200;
     private static final double PATH_STEP_METRES = 5;
     private static final long MIN_MOVE_MILLIS = 10_000;
-    private static final double MAX_GPS_TOLERANCE = 50;
     // never generate moves further than this past the start (keeps a bad clock from eating memory)
     private static final long MAX_PLAN_MILLIS = 7L * 24 * 3600 * 1000;
 
     private final BoundaryGeometry geometry;
     private final SplittableRandom random; // consumed sequentially, so lazy moves stay deterministic
+    private final StormPace pace;
     private final int totalPhases;
     private final long startedAt;
-    private final long movePauseMillis;
-    private final double speed;
     private final double finalRadius;
     private final List<StormSegment> segments = new ArrayList<>();
     // centre of the final zone at the end of the last generated segment, local metres
@@ -40,28 +38,12 @@ public final class StormPlan {
     private StormPlan(long seed, GameSettings settings, long startedAtMillis) {
         geometry = BoundaryGeometry.of(settings.getBoundary());
         random = new SplittableRandom(seed);
+        pace = settings.getStormPace();
         startedAt = startedAtMillis;
         totalPhases = Math.max(1, settings.getStormPhases());
-        double s = settings.getStormSpeedMps();
-        speed = Double.isFinite(s) && s > 0 ? s : 1.0;
-        movePauseMillis = seconds(settings.getStormMovePauseSeconds());
-        long graceMillis = seconds(settings.getStormGraceSeconds());
-        long holdMillis = seconds(settings.getStormHoldSeconds());
-        long shrinkMillis = seconds(settings.getStormShrinkSeconds());
-
-        // radii: r1 = 0.9 * inscribed, then geometric down to the final radius
-        double rMax = 0.9 * geometry.inscribedRadius();
-        double fin = settings.getStormFinalRadiusMeters();
-        fin = Double.isFinite(fin) && fin > 0 ? Math.min(fin, rMax) : rMax;
-        finalRadius = fin;
         int n = totalPhases;
-        double[] r = new double[n + 1];
-        r[0] = geometry.enclosingRadius();
-        r[1] = n == 1 ? fin : rMax;
-        for (int k = 2; k <= n; k++) {
-            r[k] = r[1] * Math.pow(fin / r[1], (double) (k - 1) / (n - 1));
-        }
-        r[n] = fin;
+        double[] r = StormRadii.radii(geometry, n, settings.getStormFinalRadiusMeters());
+        finalRadius = r[n];
 
         // centres in local metres
         double[] x = new double[n + 1];
@@ -77,21 +59,20 @@ public final class StormPlan {
             y[k + 1] = c[1];
         }
         Circle[] circles = new Circle[n + 1];
-        circles[0] = geometry.circle(x[0], y[0], r[0]);
-        for (int k = 1; k <= n; k++) {
+        for (int k = 0; k <= n; k++) {
             circles[k] = geometry.circle(x[k], y[k], r[k]);
         }
 
         long t = startedAt;
-        if (graceMillis > 0) {
-            t = add(SegmentKind.GRACE, t, graceMillis, circles[0], circles[0], circles[1], 0);
+        if (pace.graceMillis() > 0) {
+            t = add(SegmentKind.GRACE, t, pace.graceMillis(), circles[0], circles[0], circles[1], 0);
         }
         for (int k = 1; k <= n; k++) {
+            // the wall travels the drop in radius plus the centre's shift; StormPreview relies on this
             double travel = (r[k - 1] - r[k]) + Math.hypot(x[k - 1] - x[k], y[k - 1] - y[k]);
-            long duration = Math.max(shrinkMillis, travelMillis(travel));
-            t = add(SegmentKind.SHRINK, t, duration, circles[k - 1], circles[k], circles[k], k);
+            t = add(SegmentKind.SHRINK, t, pace.shrinkMillis(travel), circles[k - 1], circles[k], circles[k], k);
             if (k < n) {
-                t = add(SegmentKind.HOLD, t, holdMillis, circles[k], circles[k], circles[k + 1], k);
+                t = add(SegmentKind.HOLD, t, pace.holdMillis(), circles[k], circles[k], circles[k + 1], k);
             }
         }
         zoneX = x[n];
@@ -131,14 +112,13 @@ public final class StormPlan {
         return totalPhases;
     }
 
-    // In the storm: outside the play area or outside the zone, after a GPS tolerance of min(accuracy, 50 m).
+    // Whether p is in the storm at t, and the way back if so (see StormStatus).
+    public StormStatus statusAt(GeoPoint p, double accuracyMeters, long tMillis) {
+        return StormStatus.of(geometry, zoneAt(tMillis), p, accuracyMeters);
+    }
+
     public boolean isInStorm(GeoPoint p, double accuracyMeters, long tMillis) {
-        double tolerance = accuracyMeters > 0 ? Math.min(accuracyMeters, MAX_GPS_TOLERANCE) : 0; // NaN -> 0
-        if (geometry.clearance(p) < -tolerance) {
-            return true;
-        }
-        Circle zone = zoneAt(tMillis);
-        return geometry.distanceMeters(p, zone.center()) - tolerance > zone.radiusMeters();
+        return statusAt(p, accuracyMeters, tMillis).inStorm();
     }
 
     public BoundaryGeometry geometry() {
@@ -159,9 +139,9 @@ public final class StormPlan {
         Circle current = last.to();
         double[] target = moveTarget(zoneX, zoneY, finalRadius);
         Circle next = geometry.circle(target[0], target[1], finalRadius);
-        long t = add(SegmentKind.MOVE_HOLD, last.endsAt(), movePauseMillis, current, current, next, totalPhases);
+        long t = add(SegmentKind.MOVE_HOLD, last.endsAt(), pace.movePauseMillis(), current, current, next, totalPhases);
         double distance = Math.hypot(target[0] - zoneX, target[1] - zoneY);
-        add(SegmentKind.MOVE, t, Math.max(MIN_MOVE_MILLIS, travelMillis(distance)), current, next, next, totalPhases);
+        add(SegmentKind.MOVE, t, Math.max(MIN_MOVE_MILLIS, pace.travelMillis(distance)), current, next, next, totalPhases);
         zoneX = target[0];
         zoneY = target[1];
     }
@@ -224,13 +204,5 @@ public final class StormPlan {
             }
         }
         return true;
-    }
-
-    private long travelMillis(double metres) {
-        return (long) Math.ceil(metres / speed * 1000);
-    }
-
-    private static long seconds(int s) {
-        return Math.max(0, s) * 1000L;
     }
 }
