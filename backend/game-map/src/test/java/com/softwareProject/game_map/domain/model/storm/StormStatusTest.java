@@ -20,9 +20,9 @@ class StormStatusTest {
         double[] accuracies = {0, 10, 40, 200, Double.NaN};
         int checked = 0;
         for (GameBoundary area : areas) {
+            BoundaryGeometry g = BoundaryGeometry.of(area);
             for (long seed = 0; seed < 6; seed++) {
                 StormPlan plan = StormPlan.create(seed, settings(area, 3, StormPace.TEST, 40), START);
-                BoundaryGeometry g = plan.geometry();
                 // GRACE (zone 0 sticks out of the area), each shrink and hold, and the moving final zone
                 for (long t = START; t < START + 240_000; t += 7_000) {
                     Circle zone = plan.zoneAt(t);

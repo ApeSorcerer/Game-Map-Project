@@ -46,37 +46,31 @@ public final class StormPlan {
         finalRadius = r[n];
 
         // centres in local metres
-        double[] x = new double[n + 1];
-        double[] y = new double[n + 1];
-        x[0] = geometry.enclosingX();
-        y[0] = geometry.enclosingY();
-        double[] c1 = firstCentre(r[1]);
-        x[1] = c1[0];
-        y[1] = c1[1];
+        double[][] c = new double[n + 1][];
+        c[0] = new double[]{geometry.enclosingX, geometry.enclosingY};
+        c[1] = firstCentre(r[1]);
         for (int k = 1; k < n; k++) {
-            double[] c = nextCentre(x[k], y[k], r[k], r[k + 1]);
-            x[k + 1] = c[0];
-            y[k + 1] = c[1];
+            c[k + 1] = nextCentre(c[k][0], c[k][1], r[k], r[k + 1]);
         }
         Circle[] circles = new Circle[n + 1];
         for (int k = 0; k <= n; k++) {
-            circles[k] = geometry.circle(x[k], y[k], r[k]);
+            circles[k] = geometry.circle(c[k][0], c[k][1], r[k]);
         }
 
         long t = startedAt;
-        if (pace.graceMillis() > 0) {
-            t = add(SegmentKind.GRACE, t, pace.graceMillis(), circles[0], circles[0], circles[1], 0);
+        if (pace.graceMillis > 0) {
+            t = add(SegmentKind.GRACE, t, pace.graceMillis, circles[0], circles[0], circles[1], 0);
         }
         for (int k = 1; k <= n; k++) {
             // the wall travels the drop in radius plus the centre's shift; StormPreview relies on this
-            double travel = (r[k - 1] - r[k]) + Math.hypot(x[k - 1] - x[k], y[k - 1] - y[k]);
+            double travel = (r[k - 1] - r[k]) + Math.hypot(c[k - 1][0] - c[k][0], c[k - 1][1] - c[k][1]);
             t = add(SegmentKind.SHRINK, t, pace.shrinkMillis(travel), circles[k - 1], circles[k], circles[k], k);
             if (k < n) {
-                t = add(SegmentKind.HOLD, t, pace.holdMillis(), circles[k], circles[k], circles[k + 1], k);
+                t = add(SegmentKind.HOLD, t, pace.holdMillis, circles[k], circles[k], circles[k + 1], k);
             }
         }
-        zoneX = x[n];
-        zoneY = y[n];
+        zoneX = c[n][0];
+        zoneY = c[n][1];
     }
 
     // ---- public API
@@ -117,10 +111,6 @@ public final class StormPlan {
         return StormStatus.of(geometry, zoneAt(tMillis), p, accuracyMeters);
     }
 
-    public BoundaryGeometry geometry() {
-        return geometry;
-    }
-
     // ---- generation
 
     private long add(SegmentKind kind, long start, long duration, Circle from, Circle to, Circle next, int phase) {
@@ -135,7 +125,7 @@ public final class StormPlan {
         Circle current = last.to();
         double[] target = moveTarget(zoneX, zoneY, finalRadius);
         Circle next = geometry.circle(target[0], target[1], finalRadius);
-        long t = add(SegmentKind.MOVE_HOLD, last.endsAt(), pace.movePauseMillis(), current, current, next, totalPhases);
+        long t = add(SegmentKind.MOVE_HOLD, last.endsAt(), pace.movePauseMillis, current, current, next, totalPhases);
         double distance = Math.hypot(target[0] - zoneX, target[1] - zoneY);
         add(SegmentKind.MOVE, t, Math.max(MIN_MOVE_MILLIS, pace.travelMillis(distance)), current, next, next, totalPhases);
         zoneX = target[0];
@@ -144,8 +134,8 @@ public final class StormPlan {
 
     // C1: uniform over the bounding box shrunk by r (every valid centre lies in there), clearance >= r
     private double[] firstCentre(double r) {
-        double lx = geometry.minX() + r, hx = geometry.maxX() - r;
-        double ly = geometry.minY() + r, hy = geometry.maxY() - r;
+        double lx = geometry.minX + r, hx = geometry.maxX - r;
+        double ly = geometry.minY + r, hy = geometry.maxY - r;
         if (lx <= hx && ly <= hy) {
             for (int i = 0; i < SAMPLE_TRIES; i++) {
                 double x = lx + random.nextDouble() * (hx - lx);
@@ -155,7 +145,7 @@ public final class StormPlan {
                 }
             }
         }
-        return new double[]{geometry.inscribedX(), geometry.inscribedY()};
+        return new double[]{geometry.inscribedX, geometry.inscribedY};
     }
 
     // C(k+1): uniform in the disc of radius (rk - r(k+1)) around ck, so it nests inside Ck

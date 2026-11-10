@@ -106,25 +106,17 @@ public class RoomPersistenceMapper {
         s.setSeekAndDestroy_duration_seconds(e.getSeekAndDestroyDurationSeconds() == null ? 30 : e.getSeekAndDestroyDurationSeconds());
         s.setTeamPowerupSettings(teamPowerupSettingsFromJson(e.getTeamPowerupSettingsJson()));
         s.setBoundary(boundaryFromJson(e.getBoundaryJson())); // rebuilds boundary from JSON
-        s.setStormEnabled(or(e.getStormEnabled(), DEFAULTS.isStormEnabled()));
-        s.setStormPhases(or(e.getStormPhases(), DEFAULTS.getStormPhases()));
+        s.setStormEnabled(Objects.requireNonNullElse(e.getStormEnabled(), DEFAULTS.isStormEnabled()));
+        s.setStormPhases(Objects.requireNonNullElse(e.getStormPhases(), DEFAULTS.getStormPhases()));
         s.setStormPace(paceOf(e.getStormPace()));
-        s.setStormFinalRadiusMeters(or(e.getStormFinalRadiusMeters(), DEFAULTS.getStormFinalRadiusMeters()));
+        s.setStormFinalRadiusMeters(Objects.requireNonNullElse(e.getStormFinalRadiusMeters(), DEFAULTS.getStormFinalRadiusMeters()));
         return s;
-    }
-
-    private static <T> T or(T value, T fallback) {
-        return value == null ? fallback : value;
     }
 
     // null (rows from before paces) or a name this version doesn't know: the default
     private static StormPace paceOf(String name) {
-        if (name == null) return DEFAULTS.getStormPace();
-        try {
-            return StormPace.valueOf(name);
-        } catch (IllegalArgumentException unknown) {
-            return DEFAULTS.getStormPace();
-        }
+        return Arrays.stream(StormPace.values()).filter(pace -> pace.name().equals(name))
+                .findFirst().orElse(DEFAULTS.getStormPace());
     }
 
     private String teamPowerupSettingsToJson(Map<Long, TeamPowerupSettings> settings) {

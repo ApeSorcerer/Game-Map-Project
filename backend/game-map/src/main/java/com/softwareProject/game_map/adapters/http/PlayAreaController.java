@@ -35,11 +35,7 @@ public class PlayAreaController {
 
     // A POLYGON in the GameBoundary JSON shape. Not a PolygonBoundary: its corners keep the stroke's longitudes,
     // which can be past ±180° on the map's world copies.
-    public record StrokePolygon(String type, List<MapPoint> points) {
-        StrokePolygon(List<MapPoint> points) {
-            this("POLYGON", points);
-        }
-    }
+    public record StrokePolygon(String type, List<MapPoint> points) {}
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record StrokeResponse(StrokePolygon boundary, String problem) {}
@@ -47,12 +43,7 @@ public class PlayAreaController {
     /** What's wrong with a play area, in words for the host, or null when it will save. */
     @PostMapping("/check")
     public CheckResponse check(@RequestBody BoundaryRequest boundary) {
-        try {
-            boundary.toDomain();
-            return new CheckResponse(null);
-        } catch (IllegalArgumentException problem) {
-            return new CheckResponse(problem.getMessage());
-        }
+        return new CheckResponse(problemOf(boundary::toDomain));
     }
 
     /**
@@ -64,12 +55,15 @@ public class PlayAreaController {
     public StrokeResponse fromStroke(@RequestBody StrokeRequest request) {
         List<MapPoint> corners = StrokeShape.polygonFromStroke(strokeOf(request));
         if (corners == null) return new StrokeResponse(null, STROKE_TOO_SMALL);
-        return new StrokeResponse(new StrokePolygon(corners), problemOf(StrokeShape.onMainWorldCopy(corners)));
+        List<MapPoint> saved = StrokeShape.onMainWorldCopy(corners);
+        return new StrokeResponse(new StrokePolygon("POLYGON", corners),
+                problemOf(() -> new PolygonBoundary(saved.stream().map(p -> new GeoPoint(p.lat(), p.lng())).toList())));
     }
 
-    private static String problemOf(List<MapPoint> corners) {
+    // the domain's objection to what `build` makes, or null when it has none
+    private static String problemOf(Runnable build) {
         try {
-            new PolygonBoundary(corners.stream().map(p -> new GeoPoint(p.lat(), p.lng())).toList());
+            build.run();
             return null;
         } catch (IllegalArgumentException problem) {
             return problem.getMessage();

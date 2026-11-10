@@ -64,7 +64,6 @@ export function drawBoundary(layer: L.LayerGroup, boundary: GameBoundary | null)
     return shape;
 }
 
-
 // ---- editing ----------------------------------------------------------------------------------
 // Moving, turning and sizing a shape while the host drags it. Whether the result is a valid play area,
 // and turning a freehand stroke into one, is the server's job (api.checkPlayArea, api.playAreaFromStroke).
@@ -74,23 +73,15 @@ export function drawBoundary(layer: L.LayerGroup, boundary: GameBoundary | null)
 const PRESET_RADIUS_MIN = 50;
 const PRESET_RADIUS_MAX = 4500;
 
-type Local = { x: number; y: number };
-
-// metres east (x) and north (y) of `origin`
-function toLocal(origin: GeoPoint, p: GeoPoint): Local {
-    const metersPerDegreeLng = METERS_PER_DEGREE_LAT * Math.cos((origin.lat * Math.PI) / 180);
-    return { x: (p.lng - origin.lng) * metersPerDegreeLng, y: (p.lat - origin.lat) * METERS_PER_DEGREE_LAT };
-}
-
 /** Metres north and east from `from` to `to`. */
 export function offsetBetween(from: GeoPoint, to: GeoPoint): { north: number; east: number } {
-    const { x, y } = toLocal(from, to);
-    return { north: y, east: x };
+    const metersPerDegreeLng = METERS_PER_DEGREE_LAT * Math.cos((from.lat * Math.PI) / 180);
+    return { north: (to.lat - from.lat) * METERS_PER_DEGREE_LAT, east: (to.lng - from.lng) * metersPerDegreeLng };
 }
 
 export function metersBetween(a: GeoPoint, b: GeoPoint): number {
-    const { x, y } = toLocal(a, b);
-    return Math.hypot(x, y);
+    const { north, east } = offsetBetween(a, b);
+    return Math.hypot(north, east);
 }
 
 // largest distance between any two corners
@@ -107,28 +98,28 @@ export function boundaryCenter(boundary: GameBoundary): GeoPoint {
     if (boundary.type === 'CIRCLE') return boundary.center;
     const { points } = boundary;
     const origin = points[0];
-    const ring = points.map(p => toLocal(origin, p));
-    let twice = 0, cx = 0, cy = 0;
+    const ring = points.map(p => offsetBetween(origin, p));
+    let twice = 0, east = 0, north = 0;
     for (let i = 0; i < ring.length; i++) {
         const a = ring[i];
         const b = ring[(i + 1) % ring.length];
-        const cross = a.x * b.y - b.x * a.y;
+        const cross = a.east * b.north - b.east * a.north;
         twice += cross;
-        cx += (a.x + b.x) * cross;
-        cy += (a.y + b.y) * cross;
+        east += (a.east + b.east) * cross;
+        north += (a.north + b.north) * cross;
     }
-    cx /= 3 * twice;
-    cy /= 3 * twice;
+    east /= 3 * twice;
+    north /= 3 * twice;
     // A flat outline has no area to take the centre of, and a crossed one whose halves nearly cancel
     // can have it far away; use the corners' average then, so the handles stay on the shape.
-    const xs = ring.map(p => p.x);
-    const ys = ring.map(p => p.y);
-    const inBox = cx >= Math.min(...xs) && cx <= Math.max(...xs) && cy >= Math.min(...ys) && cy <= Math.max(...ys);
+    const easts = ring.map(p => p.east);
+    const norths = ring.map(p => p.north);
+    const inBox = east >= Math.min(...easts) && east <= Math.max(...easts) && north >= Math.min(...norths) && north <= Math.max(...norths);
     if (Math.abs(twice) < 1e-6 || !inBox) {
-        cx = xs.reduce((sum, x) => sum + x, 0) / ring.length;
-        cy = ys.reduce((sum, y) => sum + y, 0) / ring.length;
+        east = easts.reduce((sum, e) => sum + e, 0) / ring.length;
+        north = norths.reduce((sum, n) => sum + n, 0) / ring.length;
     }
-    return offsetPoint(origin, cy, cx);
+    return offsetPoint(origin, north, east);
 }
 
 /** The play area moved so its middle (boundaryCenter) lands on `to`, keeping its size in metres. */
@@ -136,8 +127,8 @@ export function moveBoundary(boundary: GameBoundary, to: GeoPoint): GameBoundary
     if (boundary.type === 'CIRCLE') return { ...boundary, center: to };
     const from = boundaryCenter(boundary);
     return { type: 'POLYGON', points: boundary.points.map(p => {
-        const { x, y } = toLocal(from, p);
-        return offsetPoint(to, y, x);
+        const { north, east } = offsetBetween(from, p);
+        return offsetPoint(to, north, east);
     }) };
 }
 
@@ -148,8 +139,8 @@ export function transformBoundary(boundary: GameBoundary, scale: number, radians
     const cos = Math.cos(radians);
     const sin = Math.sin(radians);
     return { type: 'POLYGON', points: boundary.points.map(p => {
-        const { x, y } = toLocal(middle, p);
-        return offsetPoint(middle, scale * (y * cos - x * sin), scale * (x * cos + y * sin));
+        const { north, east } = offsetBetween(middle, p);
+        return offsetPoint(middle, scale * (north * cos - east * sin), scale * (east * cos + north * sin));
     }) };
 }
 

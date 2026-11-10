@@ -47,11 +47,11 @@ final class WayToSafety {
     private static Pt nearestSafe(BoundaryGeometry g, Pt from, Disk zone) {
         List<Pt> found = new ArrayList<>();
         if (g.isCircle()) {
-            Disk area = new Disk(0, 0, g.circleRadius());
+            Disk area = new Disk(0, 0, g.circleRadius);
             found.addAll(nearestOnArcs(area, circleCrossings(area, zone), zone::holds, from));
             found.addAll(nearestOnArcs(zone, circleCrossings(zone, area), area::holds, from));
         } else {
-            double[] xs = g.xs(), ys = g.ys();
+            double[] xs = g.xs, ys = g.ys;
             int n = xs.length;
             List<Double> cuts = new ArrayList<>();
             for (int i = 0; i < n; i++) {
@@ -129,7 +129,7 @@ final class WayToSafety {
     }
 
     private static Pt nearestOnPolygonEdge(BoundaryGeometry g, Pt from) {
-        double[] xs = g.xs(), ys = g.ys();
+        double[] xs = g.xs, ys = g.ys;
         int n = xs.length;
         Pt best = null;
         for (int i = 0; i < n; i++) {

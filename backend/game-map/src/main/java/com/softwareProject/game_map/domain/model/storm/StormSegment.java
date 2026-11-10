@@ -11,14 +11,7 @@ public record StormSegment(int index, SegmentKind kind, long startsAt, long ends
     // Lat/lng are interpolated directly, which is fine at the sizes we play on; the longitude goes the short
     // way round, so a zone moving across the 180° meridian doesn't sweep across the globe.
     public Circle zoneAt(long t) {
-        double f;
-        if (endsAt <= startsAt || t >= endsAt) {
-            f = 1;
-        } else if (t <= startsAt) {
-            f = 0;
-        } else {
-            f = (double) (t - startsAt) / (endsAt - startsAt);
-        }
+        double f = endsAt <= startsAt ? 1 : Math.clamp((double) (t - startsAt) / (endsAt - startsAt), 0.0, 1.0);
         GeoPoint a = from.center();
         GeoPoint b = to.center();
         double dLng = LocalProjection.wrap(b.getLng() - a.getLng());

@@ -152,13 +152,10 @@ function ActiveGame({ room, me, settings, connection, locations: received, storm
   }, [targetPickerOpen]);
   // A storm reveal shows a player whatever the visibility setting. Once it goes stale, drop it rather than
   // keep their exact spot on the map for good (with visibility NONE, nothing would ever replace it).
-  const locations = useMemo(() => {
-    const kept: typeof received = {};
-    for (const [id, loc] of Object.entries(received)) {
-      if (!loc.inStorm || now - loc.receivedAt <= STALE_AFTER_MS) kept[Number(id)] = loc;
-    }
-    return kept;
-  }, [received, now]);
+  const locations = useMemo(
+    () => Object.fromEntries(Object.entries(received).filter(([, loc]) => !loc.inStorm || now - loc.receivedAt <= STALE_AFTER_MS)),
+    [received, now],
+  );
 
   const geo = useGeolocation(reportPosition);
   const myCoords = geo.status === 'waiting' ? undefined : geo.coords;
@@ -222,18 +219,15 @@ function ActiveGame({ room, me, settings, connection, locations: received, storm
     const { state, clockOffset } = storm;
     const color = token('--color-storm', '#6a3fc8');
     const serverNow = () => Date.now() + clockOffset;
-    const zone = zoneAt(state.segment, serverNow());
-    const mask = L.polygon(stormMaskLatLngs(zone, settings.boundary), {
+    const mask = L.polygon([], {
       pane: STORM_PANE,
       interactive: false,
       stroke: canStrokeStormMask(settings.boundary),
       color,
       weight: 2,
-      fillColor: color,
       fillOpacity: 0.28,
     }).addTo(layer);
-    const nextZone = zoneNearPlayArea(state.next, settings.boundary).center;
-    const next = L.circle([nextZone.lat, nextZone.lng], {
+    const next = L.circle(zoneNearPlayArea(state.next, settings.boundary).center, {
       pane: ZONES_PANE,
       interactive: false,
       radius: state.next.radiusMeters,
@@ -292,8 +286,8 @@ function ActiveGame({ room, me, settings, connection, locations: received, storm
       const opacity = stale ? 0.4 : 1;
       const color = colors[player.id];
       const at: L.LatLngExpression = [loc.lat, loc.lng];
-      // the server only flags positions it revealed because of the storm; a stale flag has lapsed
-      const inStorm = loc.inStorm === true && !stale;
+      // the server only flags positions it revealed because of the storm (stale ones are dropped above)
+      const inStorm = loc.inStorm === true;
       if (loc.approximate) {
         L.circle(at, {
           radius: loc.accuracy,

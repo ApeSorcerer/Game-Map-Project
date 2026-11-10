@@ -230,8 +230,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
                 break;
             }
-            case "STORM_STATE":
-            case "STORM_STATUS":
+            case "STORM_STATE", "STORM_STATUS":
                 // only the server announces the storm and judges who is in it; relaying these would let a client fake them
                 break;
             default:

@@ -40,20 +40,41 @@ const PRESET_SHARE = 0.3;
 const STROKE_STEP_PX = 4;
 // the most points the server takes for a stroke; a longer one is thinned evenly
 const STROKE_POINTS_MAX = 1500;
-
-function thinStroke(points: GeoPoint[]): GeoPoint[] {
-  if (points.length <= STROKE_POINTS_MAX) return points;
-  const last = points.length - 1;
-  return Array.from({ length: STROKE_POINTS_MAX }, (_, i) => points[Math.round((i * last) / (STROKE_POINTS_MAX - 1))]);
-}
 // an edge shorter than this on screen gets no + handle, which would sit on top of its corners
 const ADD_HANDLE_MIN_EDGE_PX = 80;
 // the size handle sits this much further out than the furthest corner, clear of it
 const TRANSFORM_HANDLE_GAP = 1.25;
+// where the size-and-turn handle may sit, as compass bearings in degrees: the first with room on screen
+const TRANSFORM_BEARINGS = [90, 270, 0, 180, 45, 135, 225, 315];
+// how far inside the map's edge a handle must be to count as on screen
+const ON_SCREEN_MARGIN_PX = 28;
+// how far a handle keeps from the map's buttons
+const CONTROLS_GAP_PX = 8;
+// the size a shape is kept on screen at least, however short the map
+const MIN_SHAPE_PX = 150;
+// what the map is called for screen readers; corners mode adds what Enter does
+const MAP_LABEL = 'Map. Arrow keys move it.';
+
+// how far one arrow key press moves a handle, and with Shift held
+const NUDGE_M = 5;
+const NUDGE_FAR_M = 25;
+const ARROWS: Record<string, [north: number, east: number]> = {
+    ArrowUp: [1, 0],
+    ArrowDown: [-1, 0],
+    ArrowLeft: [0, -1],
+    ArrowRight: [0, 1],
+};
+// one arrow key press on the size handle: grow or shrink by this share, or turn by this much
+const SCALE_STEP = 0.05;
+const SCALE_STEP_FAR = 0.2;
+const TURN_STEP = (5 * Math.PI) / 180;
+const TURN_STEP_FAR = (15 * Math.PI) / 180;
 
 // edit: drag handles; draw: freehand outline; corners: each tap on the map adds a corner
 type Tool = 'edit' | 'draw' | 'corners';
 type Snapshot = { draft: GameBoundary | null; tool: Tool };
+// Which handle a keyboard user was moving; handles are rebuilt after every change, so focus goes back to it.
+type HandleId = 'move' | 'radius' | 'transform' | `corner ${number}`;
 
 type Props = {
     initial: GameBoundary | null;
@@ -72,17 +93,12 @@ const toPoint = (l: L.LatLng): GeoPoint => ({ lat: l.lat, lng: l.lng });
 // Leaflet counts a press that moves 3 px as a drag; a finger wobbles more than that on a tap.
 // A mouse doesn't, and small drags with it are meant.
 const tapSlopPx = (pointerType: string) => (pointerType === 'mouse' ? 3 : 10);
-// where the size-and-turn handle may sit, as compass bearings in degrees: the first with room on screen
-const TRANSFORM_BEARINGS = [90, 270, 0, 180, 45, 135, 225, 315];
-// how far inside the map's edge a handle must be to count as on screen
-const ON_SCREEN_MARGIN_PX = 28;
-// Every handle drags. Leaflet would also pan the map to a handle as it takes focus, even when pressed at
-// the screen's edge, which moves it from under the finger; keyboardHandle pans for keyboard focus instead.
-const HANDLE = { draggable: true, autoPanOnFocus: false } as const;
-// how far a handle keeps from the map's buttons
-const CONTROLS_GAP_PX = 8;
-// what the map is called for screen readers; corners mode adds what Enter does
-const MAP_LABEL = 'Map. Arrow keys move it.';
+
+function thinStroke(points: GeoPoint[]): GeoPoint[] {
+    if (points.length <= STROKE_POINTS_MAX) return points;
+    const last = points.length - 1;
+    return Array.from({ length: STROKE_POINTS_MAX }, (_, i) => points[Math.round((i * last) / (STROKE_POINTS_MAX - 1))]);
+}
 
 type Box = { left: number; top: number; right: number; bottom: number };
 
@@ -107,9 +123,6 @@ function controlBoxes(map: L.Map): Box[] {
 }
 
 const inBox = (p: L.Point, box: Box) => p.x > box.left && p.x < box.right && p.y > box.top && p.y < box.bottom;
-
-// the size a shape is kept on screen at least, however short the map
-const MIN_SHAPE_PX = 150;
 
 // the larger side, on screen, of the box around a shape
 function shapeSizePx(map: L.Map, boundary: GameBoundary): number {
@@ -205,42 +218,19 @@ function showWithRoom(map: L.Map, boundary: GameBoundary, done: () => void) {
     });
 }
 
-// one arrow key press on the size handle: grow or shrink by this share, or turn by this much
-const SCALE_STEP = 0.05;
-const SCALE_STEP_FAR = 0.2;
-const TURN_STEP = (5 * Math.PI) / 180;
-const TURN_STEP_FAR = (15 * Math.PI) / 180;
+const svg = (paths: string) =>
+    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 
-// how far one arrow key press moves a handle, and with Shift held
-const NUDGE_M = 5;
-const NUDGE_FAR_M = 25;
-const ARROWS: Record<string, [north: number, east: number]> = {
-    ArrowUp: [1, 0],
-    ArrowDown: [-1, 0],
-    ArrowLeft: [0, -1],
-    ArrowRight: [0, 1],
+// What each handle shows: a small dot inside a big transparent touch target (44 px), so fingers can grab it.
+const HANDLE_HTML = {
+    corner: '<span class="pa-dot"></span>',
+    'corner-selected': '<span class="pa-dot pa-dot-selected"></span>',
+    'corner-first': '<span class="pa-dot pa-dot-first"></span>',
+    add: '<span class="pa-add">+</span>',
+    radius: '<span class="pa-dot pa-dot-radius"></span>',
+    transform: `<span class="pa-transform">${svg('<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/>')}</span>`,
+    move: `<span class="pa-move">${svg('<path d="M12 3v18M3 12h18M12 3 9.5 5.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/>')}</span>`,
 };
-
-// The handle a keyboard user was moving; handles are rebuilt after every change, so focus goes back to it.
-type FocusedHandle = { kind: 'corner'; index: number } | { kind: 'move' } | { kind: 'radius' } | { kind: 'transform' };
-
-// A handle is a big transparent touch target (44 px) around a small visible dot, so fingers can grab it.
-function handleIcon(kind: 'corner' | 'corner-selected' | 'corner-first' | 'add' | 'move' | 'radius' | 'transform'): L.DivIcon {
-    const inner = {
-        corner: '<span class="pa-dot"></span>',
-        'corner-selected': '<span class="pa-dot pa-dot-selected"></span>',
-        'corner-first': '<span class="pa-dot pa-dot-first"></span>',
-        add: '<span class="pa-add">+</span>',
-        radius: '<span class="pa-dot pa-dot-radius"></span>',
-        transform:
-            '<span class="pa-transform"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-            '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/></svg></span>',
-        move:
-            '<span class="pa-move"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-            '<path d="M12 3v18M3 12h18M12 3 9.5 5.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/></svg></span>',
-    }[kind];
-    return L.divIcon({ className: 'pa-handle', html: inner, iconSize: [44, 44], iconAnchor: [22, 22] });
-}
 
 /**
  * Full-screen map for drawing the play area: freehand, corner by corner, or from a shape, then
@@ -253,11 +243,18 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
     const mapRef = useRef<L.Map | null>(null);
     const shapeLayerRef = useRef<L.LayerGroup | null>(null);
     const handleLayerRef = useRef<L.LayerGroup | null>(null);
-    const meLayerRef = useRef<L.LayerGroup | null>(null);
     const doneRef = useRef<HTMLButtonElement>(null);
     const dialogRef = useRef<HTMLDivElement>(null);
     // what the last press on the map was made with, to tell taps from drags
     const pointerTypeRef = useRef('touch');
+    // whether a position fix should centre the map: only until the host starts looking around themselves
+    const followRef = useRef(initial === null);
+    // set just before a change that rebuilds the handles, read once they are rebuilt
+    const refocusRef = useRef<HandleId | null>(null);
+    // the handle that has keyboard focus, so it can get it back when the handles are placed again
+    const focusedHandleRef = useRef<HandleId | null>(null);
+    // a handle is being dragged; placing the handles again then would drop the drag
+    const draggingRef = useRef(false);
 
     const [draft, setDraft] = useState<GameBoundary | null>(initial);
     const [tool, setTool] = useState<Tool>('edit');
@@ -268,30 +265,21 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
     const [notice, setNotice] = useState<string | null>(null);
     // with no area yet the map opens on the host's position, so it starts out looking for it
     const [locating, setLocating] = useState(initial === null);
-    // which + handles fit depends on the zoom
-    const [zoom, setZoom] = useState<number | null>(null);
-    // A handle let go without really moving was a tap; it's put back by drawing everything again.
+    // Draws the shape and its handles again: after a tap on a handle, which is put back where it was,
+    // and after the view changes, which changes where the handles fit.
     const [redraws, redraw] = useReducer((n: number) => n + 1, 0);
-    // whether a position fix should centre the map: only until the host starts looking around themselves
-    const followRef = useRef(initial === null);
 
     const corners = draft?.type === 'POLYGON' ? draft.points.length : 0;
     // the server's rules; corners being tapped in aren't a shape until there are three
     const check = usePlayAreaCheck(draft && !(tool === 'corners' && corners < 3) ? draft : null);
     const problem = check.state === 'checked' ? check.problem : null;
-    // Done with nothing drawn would remove the area; the lobby's Remove button is for that
-    const canFinish = draft !== null && tool !== 'draw' && !(tool === 'corners' && corners < 3) && check.state === 'checked' && !problem;
+    // Only a shape is ever checked, so Done stays off with nothing drawn, which would remove the area;
+    // the lobby's Remove button is for that.
+    const canFinish = tool !== 'draw' && check.state === 'checked' && !problem;
     const canDeleteCorner = draft?.type === 'POLYGON' && selected !== null && draft.points.length > 3;
 
-    // set just before a keyboard nudge commits, read once the handles are rebuilt
-    const refocusRef = useRef<FocusedHandle | null>(null);
-    // the handle that has keyboard focus, so it can get it back when the handles are placed again
-    const focusedHandleRef = useRef<FocusedHandle | null>(null);
-    // a handle is being dragged; placing the handles again then would drop the drag
-    const draggingRef = useRef(false);
-
-    // after showWithRoom or a resize: place the handles for the new view, keeping keyboard focus where it was
-    function afterFit() {
+    // after the view changes: place the handles again, keeping keyboard focus where it was
+    function redrawKeepingFocus() {
         if (document.activeElement?.closest('.pa-handle')) refocusRef.current = focusedHandleRef.current;
         redraw();
     }
@@ -316,32 +304,27 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
     }
 
     function deleteCorner() {
-        if (draft?.type !== 'POLYGON' || selected === null || draft.points.length <= 3) return;
-        commit({ type: 'POLYGON', points: draft.points.filter((_, i) => i !== selected) });
+        if (canDeleteCorner) commit({ type: 'POLYGON', points: draft.points.filter((_, i) => i !== selected) });
     }
 
     function placePreset(shape: PresetShape) {
         const map = mapRef.current;
         if (!map) return;
         const bounds = map.getBounds();
-        const middle = bounds.getCenter();
-        const wide = metersBetween(toPoint(bounds.getNorthWest()), toPoint(bounds.getNorthEast()));
-        const tall = metersBetween(toPoint(bounds.getNorthWest()), toPoint(bounds.getSouthWest()));
-        commit(presetAt(shape, toPoint(middle), PRESET_SHARE * Math.min(wide, tall)), 'edit');
+        const corner = toPoint(bounds.getNorthWest());
+        const wide = metersBetween(corner, toPoint(bounds.getNorthEast()));
+        const tall = metersBetween(corner, toPoint(bounds.getSouthWest()));
+        commit(presetAt(shape, toPoint(bounds.getCenter()), PRESET_SHARE * Math.min(wide, tall)), 'edit');
     }
 
-    function startCorners() {
-        commit({ type: 'POLYGON', points: [] }, 'corners');
-    }
-
+    // only offered with three corners or more
     function finishCorners() {
-        if (corners < 3) return;
         setTool('edit');
         setSelected(null);
         // e.g. "Corner 4 placed", which is about corners mode
         setNotice(null);
         // corners tapped right at the screen's edge would leave handles under the buttons
-        if (mapRef.current && draft) showWithRoom(mapRef.current, draft, afterFit);
+        if (mapRef.current && draft) showWithRoom(mapRef.current, draft, redrawKeepingFocus);
     }
 
     function locate() {
@@ -351,9 +334,9 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
     }
 
     // the latest handlers, for map and keyboard listeners registered once
-    const actions = useRef({ undo, deleteCorner, onCancel, commit, finishCorners, afterFit });
+    const actions = useRef({ undo, deleteCorner, onCancel, commit, finishCorners, redrawKeepingFocus });
     useEffect(() => {
-        actions.current = { undo, deleteCorner, onCancel, commit, finishCorners, afterFit };
+        actions.current = { undo, deleteCorner, onCancel, commit, finishCorners, redrawKeepingFocus };
     });
 
     // the map, made once; the page behind can't scroll while the editor covers it
@@ -369,24 +352,24 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         }).addTo(map);
         L.control.zoom({ position: 'bottomright' }).addTo(map);
         shapeLayerRef.current = L.layerGroup().addTo(map);
-        meLayerRef.current = L.layerGroup().addTo(map);
+        const meLayer = L.layerGroup().addTo(map);
         handleLayerRef.current = L.layerGroup().addTo(map);
         mapRef.current = map;
+        const container = map.getContainer();
+        // ends the listeners below when the map goes
+        const listeners = new AbortController();
+        const { signal } = listeners;
 
-        map.on('zoomend', () => {
-            // the zoom places the handles again; a handle with keyboard focus gets it back
-            if (document.activeElement?.closest('.pa-handle')) refocusRef.current = focusedHandleRef.current;
-            setZoom(map.getZoom());
-        });
+        // which + handles fit depends on the zoom
+        map.on('zoomend', () => actions.current.redrawKeepingFocus());
         // A one-off position request can't be cancelled, and Leaflet's own check that the map still
         // exists passes when React makes a new map in the same container, so the handlers check.
-        let removed = false;
         map.on('locationfound', (e: L.LocationEvent) => {
-            if (removed) return;
+            if (signal.aborted) return;
             setLocating(false);
             if (followRef.current) map.setView(e.latlng, Math.max(map.getZoom(), 16));
             followRef.current = false;
-            meLayerRef.current?.clearLayers();
+            meLayer.clearLayers();
             L.circleMarker(e.latlng, {
                 radius: 7,
                 color: '#fff',
@@ -394,10 +377,10 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
                 fillColor: token('--color-beacon', '#1a6bdb'),
                 fillOpacity: 1,
                 interactive: false,
-            }).addTo(meLayerRef.current!);
+            }).addTo(meLayer);
         });
         map.on('locationerror', () => {
-            if (removed) return;
+            if (signal.aborted) return;
             setLocating(false);
             setNotice("Couldn't find your location. Move the map by hand instead.");
         });
@@ -420,18 +403,20 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         const stopFollowing = () => {
             followRef.current = false;
         };
-        map.getContainer().addEventListener('pointerdown', stopFollowing);
-        map.getContainer().addEventListener('wheel', stopFollowing, { passive: true });
+        container.addEventListener('pointerdown', stopFollowing, { signal });
+        container.addEventListener('wheel', stopFollowing, { passive: true, signal });
+        container.addEventListener('pointerdown', e => {
+            pointerTypeRef.current = e.pointerType;
+        }, { capture: true, signal });
         // Leaflet makes the map focusable for its arrow keys, but gives it no role or name; as an
         // application, screen readers pass the arrow keys to it rather than reading on
-        map.getContainer().setAttribute('role', 'application');
-        map.getContainer().setAttribute('aria-roledescription', 'map');
-        map.getContainer().setAttribute('aria-label', MAP_LABEL);
+        container.setAttribute('role', 'application');
+        container.setAttribute('aria-roledescription', 'map');
+        container.setAttribute('aria-label', MAP_LABEL);
         // The map's height changes with the panel below it (a different tool, a message), and Leaflet
         // only measures on its own; out of date, its middle isn't the crosshair's and taps land off.
-        // The middle stays put, so a corner just placed at the crosshair stays under it.
-        // the handles are placed again too (keeping keyboard focus): which side the size-and-turn one goes
-        // on depends on the size
+        // The middle stays put, so a corner just placed at the crosshair stays under it. The handles are
+        // placed again too: which side the size-and-turn one goes on depends on the size.
         let lastSize = '';
         const resized = new ResizeObserver(entries => {
             const box = entries[0].contentRect;
@@ -445,9 +430,9 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
                 return;
             }
             map.invalidateSize();
-            actions.current.afterFit();
+            actions.current.redrawKeepingFocus();
         });
-        resized.observe(map.getContainer());
+        resized.observe(container);
 
         const overflow = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
@@ -457,19 +442,12 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         // nothing to finish yet means Done is disabled and can't take focus
         if (doneRef.current && !doneRef.current.disabled) doneRef.current.focus();
         else dialogRef.current?.focus();
-        const notePointer = (e: PointerEvent) => {
-            pointerTypeRef.current = e.pointerType;
-        };
-        map.getContainer().addEventListener('pointerdown', notePointer, { capture: true });
         return () => {
+            listeners.abort();
             document.body.style.overflow = overflow;
             app?.removeAttribute('inert');
             resized.disconnect();
-            removed = true;
             map.stopLocate();
-            map.getContainer().removeEventListener('pointerdown', stopFollowing);
-            map.getContainer().removeEventListener('wheel', stopFollowing);
-            map.getContainer().removeEventListener('pointerdown', notePointer, { capture: true });
             mapRef.current = null;
             // Leaflet finishes a zoom animation on a timer, which fails on a removed map; let it finish
             if ((map as unknown as { _animatingZoom?: boolean })._animatingZoom) map.once('zoomend', () => map.remove());
@@ -497,35 +475,59 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
     // The shape and its handles. Dragging moves the drawn shape directly; letting go commits it,
     // which redraws everything from the new draft.
     useEffect(() => {
+        const map = mapRef.current;
         const shapeLayer = shapeLayerRef.current;
         const handleLayer = handleLayerRef.current;
-        if (!shapeLayer || !handleLayer) return;
+        if (!map || !shapeLayer || !handleLayer) return;
         shapeLayer.clearLayers();
         handleLayer.clearLayers();
         // no handle left to be dragging
         draggingRef.current = false;
         if (!draft) return;
 
+        // coloured by the effect below, which follows the server's verdict
+        const style: L.PathOptions = { weight: 3, fillOpacity: 0.12, interactive: false };
+        const closed = draft.type === 'CIRCLE' || draft.points.length >= 3;
+        const outline = draft.type === 'CIRCLE'
+            ? L.circle(toLatLng(draft.center), { ...style, radius: draft.radiusMeters })
+            : closed
+                ? L.polygon(draft.points.map(toLatLng), style)
+                : L.polyline(draft.points.map(toLatLng), { ...style, dashArray: '6 8' });
+        outline.addTo(shapeLayer);
+        if (tool === 'draw') return;
+        // what a drag shows until it's let go; the shape is always of the same type as the draft
+        const preview = (shape: GameBoundary) => shape.type === 'CIRCLE'
+            ? (outline as L.Circle).setLatLng(toLatLng(shape.center)).setRadius(shape.radiusMeters)
+            : (outline as L.Polyline).setLatLngs(shape.points.map(toLatLng));
+
         // Keyboard: Tab reaches each handle, the arrow keys nudge it (Shift for further), Enter picks a
         // corner or adds one at a +.
         const refocus = refocusRef.current;
         refocusRef.current = null;
-        const keyboardHandle = (marker: L.Marker, label: string, id: FocusedHandle | null, nudge?: (north: number, east: number) => void) => {
-            const element = marker.getElement();
-            if (!element) return;
+        const addHandle = (
+            at: L.LatLngTuple,
+            kind: keyof typeof HANDLE_HTML,
+            title: string,
+            label: string,
+            id: HandleId | null,
+            nudge?: (north: number, east: number) => void,
+        ) => {
+            const icon = L.divIcon({ className: 'pa-handle', html: HANDLE_HTML[kind], iconSize: [44, 44], iconAnchor: [22, 22] });
+            // Leaflet would also pan the map to a handle as it takes focus, even when pressed at the screen's
+            // edge, which moves it from under the finger; the focus listener below pans for keyboard focus instead.
+            const marker = L.marker(at, { icon, draggable: true, autoPanOnFocus: false, title }).addTo(handleLayer);
             marker.on('dragstart', () => {
                 draggingRef.current = true;
             });
             marker.on('dragend', () => {
                 draggingRef.current = false;
             });
+            const element = marker.getElement()!;
             element.setAttribute('role', 'button');
             element.setAttribute('aria-label', label);
-            // a handle reached with Tab is brought into view (see HANDLE)
+            // a handle reached with Tab is brought into view
             element.addEventListener('focus', () => {
                 focusedHandleRef.current = id;
-                const map = mapRef.current;
-                if (!map) return;
                 // Focusing a handle off the edge makes the browser scroll the map's clipped box to show it.
                 // Leaflet resets that, but only on the next scroll event, after this handler has measured.
                 map.getContainer().scrollTo(0, 0);
@@ -534,7 +536,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
             element.addEventListener('keydown', e => {
                 const arrow = ARROWS[e.key];
                 const press = e.key === 'Enter' || e.key === ' ';
-                if (!press && !(arrow && id && nudge)) return;
+                if (!press && !(arrow && nudge)) return;
                 e.preventDefault();
                 // the map would pan on the same keys
                 e.stopPropagation();
@@ -546,173 +548,114 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
                 refocusRef.current = id;
                 nudge!(arrow[0] * step, arrow[1] * step);
             });
-            const same = id && refocus?.kind === id.kind && (refocus.kind !== 'corner' || (id.kind === 'corner' && refocus.index === id.index));
-            if (same) element.focus({ preventScroll: true });
+            if (id && id === refocus) element.focus({ preventScroll: true });
+            return marker;
         };
 
-        // a handle let go within a finger's wobble of where it started was tapped, not dragged
-        const tapped = (e: L.LeafletEvent) => (e as L.DragEndEvent).distance < tapSlopPx(pointerTypeRef.current);
-
-        // coloured by the effect below, which follows the server's verdict
-        const style: L.PathOptions = { weight: 3, fillOpacity: 0.12, interactive: false };
-        const drawing = tool === 'draw';
+        // Dragging a handle reshapes the drawn shape; letting go commits it. A handle let go within a
+        // finger's wobble of where it started was tapped, not dragged.
+        const dragShape = (marker: L.Marker, shapeAt: (at: GeoPoint) => GameBoundary, onTap: () => void = redraw) => {
+            const shape = () => shapeAt(toPoint(marker.getLatLng()));
+            marker.on('drag', () => preview(shape()));
+            marker.on('dragend', e => (e.distance < tapSlopPx(pointerTypeRef.current) ? onTap() : actions.current.commit(shape())));
+        };
 
         if (draft.type === 'CIRCLE') {
-            const circle = L.circle(toLatLng(draft.center), { ...style, radius: draft.radiusMeters }).addTo(shapeLayer);
-            if (drawing) return;
-            const edgeOf = (center: GeoPoint, radius: number) => toLatLng(offsetPoint(center, 0, radius));
-            const radiusHandle = L.marker(edgeOf(draft.center, draft.radiusMeters), {
-                icon: handleIcon('radius'),
-                ...HANDLE,
-                title: 'Drag to resize',
-            }).addTo(handleLayer);
-            const move = L.marker(toLatLng(draft.center), { icon: handleIcon('move'), ...HANDLE, title: 'Drag to move' })
-                .addTo(handleLayer);
+            const edgeOf = (center: GeoPoint) => toLatLng(offsetPoint(center, 0, draft.radiusMeters));
+            const radius = addHandle(
+                edgeOf(draft.center), 'radius', 'Drag to resize', 'Circle size: arrow keys make it bigger or smaller', 'radius',
+                (north, east) => actions.current.commit({ ...draft, radiusMeters: Math.max(1, draft.radiusMeters + north + east) }),
+            );
+            const move = addHandle(
+                toLatLng(draft.center), 'move', 'Drag to move', 'Move the circle with the arrow keys', 'move',
+                (north, east) => actions.current.commit({ ...draft, center: offsetPoint(draft.center, north, east) }),
+            );
             // never through the middle; anything else the server judges, and says when it's too small or big
-            const radiusTo = (at: GeoPoint) => Math.max(1, Math.round(metersBetween(draft.center, at)));
-            keyboardHandle(radiusHandle, 'Circle size: arrow keys make it bigger or smaller', { kind: 'radius' }, (north, east) => {
-                actions.current.commit({ ...draft, radiusMeters: Math.max(1, draft.radiusMeters + north + east) });
-            });
-            keyboardHandle(move, 'Move the circle with the arrow keys', { kind: 'move' }, (north, east) => {
-                actions.current.commit({ ...draft, center: offsetPoint(draft.center, north, east) });
-            });
-            radiusHandle.on('drag', () => circle.setRadius(radiusTo(toPoint(radiusHandle.getLatLng()))));
-            radiusHandle.on('dragend', e => {
-                if (tapped(e)) return redraw();
-                actions.current.commit({ ...draft, radiusMeters: radiusTo(toPoint(radiusHandle.getLatLng())) });
-            });
-            move.on('drag', () => {
-                circle.setLatLng(move.getLatLng());
-                radiusHandle.setLatLng(edgeOf(toPoint(move.getLatLng()), draft.radiusMeters));
-            });
-            move.on('dragend', e => (tapped(e) ? redraw() : actions.current.commit({ ...draft, center: toPoint(move.getLatLng()) })));
+            dragShape(radius, at => ({ ...draft, radiusMeters: Math.max(1, Math.round(metersBetween(draft.center, at))) }));
+            dragShape(move, at => ({ ...draft, center: at }));
+            move.on('drag', () => radius.setLatLng(edgeOf(toPoint(move.getLatLng()))));
             return;
         }
 
         const points = draft.points;
-        const closed = points.length >= 3;
-        const outline = closed
-            ? L.polygon(points.map(toLatLng), style).addTo(shapeLayer)
-            : L.polyline(points.map(toLatLng), { ...style, dashArray: '6 8' }).addTo(shapeLayer);
-        if (drawing) return;
-
-        const editing = tool === 'edit' && closed;
-        const adders: L.Marker[] = [];
-        let move: L.Marker | null = null;
-        const hideExtras = () => {
-            adders.forEach(m => m.setOpacity(0));
-            move?.setOpacity(0);
-        };
+        // the + and middle handles, hidden while a corner or a + is dragged
+        const extras: L.Marker[] = [];
+        const hideExtras = () => extras.forEach(m => m.setOpacity(0));
+        const hideAllBut = (keep: L.Marker) => () => handleLayer.eachLayer(layer => {
+            if (layer !== keep) (layer as L.Marker).setOpacity(0);
+        });
 
         points.forEach((p, i) => {
-            const kind = i === selected ? 'corner-selected' : tool === 'corners' && i === 0 && closed ? 'corner-first' : 'corner';
-            const marker = L.marker(toLatLng(p), {
-                icon: handleIcon(kind),
-                ...HANDLE,
-                title: tool === 'corners' && i === 0 && closed ? 'Tap to finish' : 'Drag to move this corner, tap to pick it',
-                zIndexOffset: 1000,
-            }).addTo(handleLayer);
-            keyboardHandle(
-                marker,
+            const finishes = tool === 'corners' && i === 0 && closed;
+            const corner = addHandle(
+                toLatLng(p),
+                i === selected ? 'corner-selected' : finishes ? 'corner-first' : 'corner',
+                finishes ? 'Tap to finish' : 'Drag to move this corner, tap to pick it',
                 `Corner ${i + 1} of ${points.length}${i === selected ? ', picked' : ''}: arrow keys move it, Enter picks it`,
-                { kind: 'corner', index: i },
+                `corner ${i}`,
                 (north, east) => actions.current.commit(
                     { type: 'POLYGON', points: points.map((q, j) => (j === i ? offsetPoint(q, north, east) : q)) },
                     tool,
                     true,
                 ),
             );
-            marker.on('dragstart', hideExtras);
-            marker.on('drag', () => {
-                const moved = points.map((q, j) => (j === i ? marker.getLatLng() : toLatLng(q)));
-                outline.setLatLngs(moved);
+            // above the + and middle handles
+            corner.setZIndexOffset(1000);
+            corner.on('dragstart', hideExtras);
+            dragShape(corner, at => ({ type: 'POLYGON', points: points.map((q, j) => (j === i ? at : q)) }), () => {
+                redraw();
+                corner.fire('click');
             });
-            marker.on('dragend', e => {
-                if (tapped(e)) {
-                    redraw();
-                    marker.fire('click');
-                    return;
-                }
-                actions.current.commit({ type: 'POLYGON', points: points.map((q, j) => (j === i ? toPoint(marker.getLatLng()) : q)) });
-            });
-            marker.on('click', () => {
+            corner.on('click', () => {
                 // focus comes back to this corner only if the click did something to redraw it
-                if (tool === 'corners' && i === 0 && closed) {
-                    refocusRef.current = { kind: 'corner', index: i };
-                    actions.current.finishCorners();
-                } else if (tool === 'edit') {
-                    refocusRef.current = { kind: 'corner', index: i };
-                    setSelected(current => (current === i ? null : i));
-                }
+                if (!finishes && tool !== 'edit') return;
+                refocusRef.current = `corner ${i}`;
+                if (finishes) actions.current.finishCorners();
+                else setSelected(current => (current === i ? null : i));
             });
         });
 
-        if (!editing) return;
+        if (tool !== 'edit' || !closed) return;
 
         // a "+" halfway along each edge: tap it to add a corner there, or drag it to add and place one
-        const map = mapRef.current;
-        if (map) {
-            points.forEach((a, i) => {
-                const b = points[(i + 1) % points.length];
-                if (map.latLngToContainerPoint(toLatLng(a)).distanceTo(map.latLngToContainerPoint(toLatLng(b))) < ADD_HANDLE_MIN_EDGE_PX) return;
-                const middle = L.latLng((a.lat + b.lat) / 2, (a.lng + b.lng) / 2);
-                const adder = L.marker(middle, { icon: handleIcon('add'), ...HANDLE, title: 'Add a corner here' })
-                    .addTo(handleLayer);
-                keyboardHandle(adder, `Add a corner between corners ${i + 1} and ${((i + 1) % points.length) + 1}`, null);
-                adders.push(adder);
-                const withCorner = (at: L.LatLng) => [...points.slice(0, i + 1), toPoint(at), ...points.slice(i + 1)];
-                adder.on('dragstart', hideExtras);
-                adder.on('drag', () => outline.setLatLngs(withCorner(adder.getLatLng()).map(toLatLng)));
-                adder.on('dragend', e => {
-                    if (tapped(e)) adder.fire('click');
-                    else actions.current.commit({ type: 'POLYGON', points: withCorner(adder.getLatLng()) });
-                });
-                adder.on('click', () => {
-                    refocusRef.current = { kind: 'corner', index: i + 1 };
-                    actions.current.commit({ type: 'POLYGON', points: withCorner(middle) });
-                });
+        points.forEach((a, i) => {
+            const b = points[(i + 1) % points.length];
+            if (map.latLngToContainerPoint(toLatLng(a)).distanceTo(map.latLngToContainerPoint(toLatLng(b))) < ADD_HANDLE_MIN_EDGE_PX) return;
+            const middle = { lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 };
+            const withCorner = (at: GeoPoint): GameBoundary => ({ type: 'POLYGON', points: [...points.slice(0, i + 1), at, ...points.slice(i + 1)] });
+            const adder = addHandle(
+                toLatLng(middle), 'add', 'Add a corner here', `Add a corner between corners ${i + 1} and ${((i + 1) % points.length) + 1}`, null,
+            );
+            extras.push(adder);
+            adder.on('dragstart', hideExtras);
+            dragShape(adder, withCorner, () => adder.fire('click'));
+            adder.on('click', () => {
+                refocusRef.current = `corner ${i + 1}`;
+                actions.current.commit(withCorner(middle));
             });
-        }
+        });
 
         // the whole shape moves with the handle in its middle
         const center = boundaryCenter(draft);
-        move = L.marker(toLatLng(center), { icon: handleIcon('move'), ...HANDLE, title: 'Drag to move the play area' })
-            .addTo(handleLayer);
-        keyboardHandle(move, 'Move the play area with the arrow keys', { kind: 'move' }, (north, east) => {
-            actions.current.commit(moveBoundary(draft, offsetPoint(center, north, east)));
-        });
-        move.on('dragstart', () => {
-            adders.forEach(m => m.setOpacity(0));
-            handleLayer.eachLayer(layer => {
-                if (layer !== move) (layer as L.Marker).setOpacity(0);
-            });
-        });
-        move.on('drag', () => {
-            const moved = moveBoundary(draft, toPoint(move!.getLatLng()));
-            if (moved.type === 'POLYGON') outline.setLatLngs(moved.points.map(toLatLng));
-        });
-        move.on('dragend', e => (tapped(e) ? redraw() : actions.current.commit(moveBoundary(draft, toPoint(move!.getLatLng())))));
+        const move = addHandle(
+            toLatLng(center), 'move', 'Drag to move the play area', 'Move the play area with the arrow keys', 'move',
+            (north, east) => actions.current.commit(moveBoundary(draft, offsetPoint(center, north, east))),
+        );
+        extras.push(move);
+        move.on('dragstart', hideAllBut(move));
+        dragShape(move, at => moveBoundary(draft, at));
 
         // Size and turn: a handle beyond the furthest corner. Dragging it away from the middle makes the
         // shape bigger, towards the middle smaller, and around the middle turns it.
         const reach = boundaryReach(draft) * TRANSFORM_HANDLE_GAP;
-        const at = (bearing: number) => transformHandleAt(draft, bearing);
         // on the first side with room on screen, so it isn't off the edge of a phone
-        const startBearing = TRANSFORM_BEARINGS.find(bearing => !map || handleFits(map, at(bearing))) ?? TRANSFORM_BEARINGS[0];
-        const transformAt = (latlng: L.LatLng) => {
-            const { north, east } = offsetBetween(center, toPoint(latlng));
-            // how far round from where it started, and how far out
-            return { scale: Math.hypot(north, east) / reach, radians: Math.atan2(east, north) - (startBearing * Math.PI) / 180 };
-        };
-        const transform = L.marker(at(startBearing), {
-            icon: handleIcon('transform'),
-            ...HANDLE,
-            title: 'Drag to resize or turn the play area',
-        }).addTo(handleLayer);
-        keyboardHandle(
-            transform,
+        const startBearing = TRANSFORM_BEARINGS.find(bearing => handleFits(map, transformHandleAt(draft, bearing))) ?? TRANSFORM_BEARINGS[0];
+        const transform = addHandle(
+            transformHandleAt(draft, startBearing),
+            'transform',
+            'Drag to resize or turn the play area',
             'Size and turn: up and down arrows make the play area bigger or smaller, left and right turn it',
-            { kind: 'transform' },
+            'transform',
             (north, east) => {
                 // a nudge is NUDGE_M, or NUDGE_FAR_M with Shift held
                 const far = Math.abs(north + east) > NUDGE_M;
@@ -721,29 +664,21 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
                 actions.current.commit(transformBoundary(draft, scale, radians));
             },
         );
-        transform.on('dragstart', () => {
-            handleLayer.eachLayer(layer => {
-                if (layer !== transform) (layer as L.Marker).setOpacity(0);
-            });
+        transform.on('dragstart', hideAllBut(transform));
+        dragShape(transform, at => {
+            // how far out from the middle, and how far round from where it started
+            const { north, east } = offsetBetween(center, at);
+            return transformBoundary(draft, Math.hypot(north, east) / reach, Math.atan2(east, north) - (startBearing * Math.PI) / 180);
         });
-        transform.on('drag', () => {
-            const { scale, radians } = transformAt(transform.getLatLng());
-            const turned = transformBoundary(draft, scale, radians);
-            if (turned.type === 'POLYGON') outline.setLatLngs(turned.points.map(toLatLng));
-        });
-        transform.on('dragend', e => {
-            if (tapped(e)) return redraw();
-            const { scale, radians } = transformAt(transform.getLatLng());
-            actions.current.commit(transformBoundary(draft, scale, radians));
-        });
-    }, [draft, tool, selected, zoom, redraws]);
+    }, [draft, tool, selected, redraws]);
 
     // Red while the server says the shape won't save. Its answer comes after the change it's about, so this
-    // restyles the shape in place: rebuilding the handles would take keyboard focus off the one in use.
+    // restyles the shape in place, after every render so a rebuilt shape is coloured too: rebuilding the
+    // handles would take keyboard focus off the one in use.
     useEffect(() => {
         const color = problem ? token('--color-alarm', '#d3261f') : token('--color-course', '#b0207a');
         shapeLayerRef.current?.eachLayer(layer => (layer as L.Path).setStyle({ color, fillColor: color }));
-    }, [problem, draft, tool, selected, zoom, redraws]);
+    });
 
     // A swapped tool panel or a redraw can remove the focused control; focus then goes back to the
     // dialog rather than to the page behind it.
@@ -757,11 +692,9 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         const map = mapRef.current;
         if (!map || tool !== 'corners') return;
         const container = map.getContainer();
+        const points = draft?.type === 'POLYGON' ? draft.points : [];
+        const addCorner = (at: L.LatLng) => actions.current.commit({ type: 'POLYGON', points: [...points, toPoint(at)] });
         let down: { id: number; x: number; y: number } | null = null;
-        const addCorner = (at: L.LatLng) => {
-            const points = draft?.type === 'POLYGON' ? draft.points : [];
-            actions.current.commit({ type: 'POLYGON', points: [...points, toPoint(at)] });
-        };
         const onDown = (e: PointerEvent) => {
             // a second finger is a pinch
             down = down || !e.isPrimary ? null : { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -779,29 +712,27 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         const onKey = (e: KeyboardEvent) => {
             if (e.target !== container || (e.key !== 'Enter' && e.key !== ' ')) return;
             e.preventDefault();
-            const before = draft?.type === 'POLYGON' ? draft.points.length : 0;
             addCorner(map.getCenter());
             // nothing on screen says so to someone who can't see the map
-            setNotice(`Corner ${before + 1} placed.${before + 1 >= 3 ? ' Finish shape is ready, or keep adding corners.' : ''}`);
+            const placed = points.length + 1;
+            setNotice(`Corner ${placed} placed.${placed >= 3 ? ' Finish shape is ready, or keep adding corners.' : ''}`);
         };
-        const onCancelPointer = () => {
+        const listeners = new AbortController();
+        const { signal } = listeners;
+        container.addEventListener('pointerdown', onDown, { signal });
+        container.addEventListener('pointerup', onUp, { signal });
+        container.addEventListener('pointercancel', () => {
             down = null;
-        };
-        container.addEventListener('pointerdown', onDown);
-        container.addEventListener('pointerup', onUp);
-        container.addEventListener('pointercancel', onCancelPointer);
-        container.addEventListener('keydown', onKey);
+        }, { signal });
+        container.addEventListener('keydown', onKey, { signal });
         container.classList.add('pa-corners');
         container.setAttribute('aria-label', 'Map. Arrow keys move it, Enter puts a corner at its middle.');
         container.style.cursor = 'crosshair';
         // two quick taps are two corners, not a zoom
         map.doubleClickZoom.disable();
         return () => {
+            listeners.abort();
             map.doubleClickZoom.enable();
-            container.removeEventListener('pointerdown', onDown);
-            container.removeEventListener('pointerup', onUp);
-            container.removeEventListener('pointercancel', onCancelPointer);
-            container.removeEventListener('keydown', onKey);
             container.classList.remove('pa-corners');
             container.setAttribute('aria-label', MAP_LABEL);
             container.style.cursor = '';
@@ -869,7 +800,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
                     trailLayer.clearLayers();
                     if (!boundary) return setNotice(problem ?? 'Draw a loop all the way around the play area.');
                     actions.current.commit(boundary, 'edit');
-                    showWithRoom(map, boundary, () => actions.current.afterFit());
+                    showWithRoom(map, boundary, () => actions.current.redrawKeepingFocus());
                 })
                 .catch(e => {
                     if (controller.signal.aborted) return;
@@ -883,16 +814,15 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
             pointerId = null;
             trailLayer.clearLayers();
         };
-        container.addEventListener('pointerdown', onDown);
-        container.addEventListener('pointermove', onMove);
-        container.addEventListener('pointerup', onUp);
-        container.addEventListener('pointercancel', onCancelPointer);
+        const listeners = new AbortController();
+        const { signal } = listeners;
+        container.addEventListener('pointerdown', onDown, { signal });
+        container.addEventListener('pointermove', onMove, { signal });
+        container.addEventListener('pointerup', onUp, { signal });
+        container.addEventListener('pointercancel', onCancelPointer, { signal });
         return () => {
+            listeners.abort();
             shaping?.abort();
-            container.removeEventListener('pointerdown', onDown);
-            container.removeEventListener('pointermove', onMove);
-            container.removeEventListener('pointerup', onUp);
-            container.removeEventListener('pointercancel', onCancelPointer);
             trailLayer.remove();
             map.dragging.enable();
             map.touchZoom.enable();
@@ -937,7 +867,7 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
                         <PencilIcon />
                         Draw
                     </ToolButton>
-                    <ToolButton onClick={startCorners}>
+                    <ToolButton onClick={() => commit({ type: 'POLYGON', points: [] }, 'corners')}>
                         <PolygonIcon />
                         Tap corners
                     </ToolButton>

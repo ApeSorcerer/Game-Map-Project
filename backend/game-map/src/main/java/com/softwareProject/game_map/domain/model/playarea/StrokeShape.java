@@ -41,17 +41,11 @@ public final class StrokeShape {
      */
     public static List<MapPoint> polygonFromStroke(List<MapPoint> stroke) {
         if (stroke == null || stroke.size() < 3) return null;
-        MapPoint origin = stroke.get(0);
-        List<Local> projected = new ArrayList<>(stroke.size());
-        for (MapPoint p : stroke) projected.add(toLocal(origin, p));
-        List<Local> local = closeLoop(projected);
         double span = spanOf(stroke);
         if (span < SPAN_MIN) return null;
-        List<Local> best = bestOutline(local, span);
-        if (best == null || best.size() < 3) return null;
-        List<MapPoint> points = new ArrayList<>(best.size());
-        for (Local p : best) points.add(offsetPoint(origin, p.y(), p.x()));
-        return points;
+        MapPoint origin = stroke.get(0);
+        List<Local> best = bestOutline(closeLoop(stroke.stream().map(p -> toLocal(origin, p)).toList()), span);
+        return best == null ? null : best.stream().map(p -> toMap(origin, p)).toList();
     }
 
     /**
@@ -65,9 +59,7 @@ public final class StrokeShape {
         for (MapPoint p : corners) sum += p.lng();
         long turns = Math.round(sum / corners.size() / 360);
         if (turns == 0) return corners;
-        List<MapPoint> moved = new ArrayList<>(corners.size());
-        for (MapPoint p : corners) moved.add(new MapPoint(p.lat(), p.lng() - 360.0 * turns));
-        return moved;
+        return corners.stream().map(p -> new MapPoint(p.lat(), p.lng() - 360.0 * turns)).toList();
     }
 
     private record Candidate(List<Local> ring, double tolerance, double error) {}
@@ -134,7 +126,7 @@ public final class StrokeShape {
 
     // A loop drawn by hand usually runs a little past where it started. Cut it where the end crosses the
     // beginning, so the overshoot doesn't become a hook that crosses the outline.
-    static List<Local> closeLoop(List<Local> stroke) {
+    private static List<Local> closeLoop(List<Local> stroke) {
         int n = stroke.size();
         if (n < 6) return stroke;
         double[] along = new double[n];
@@ -200,43 +192,36 @@ public final class StrokeShape {
     // ---- simplifying ---------------------------------------------------------------------------------
 
     // Ramer–Douglas–Peucker: the points to keep so nothing strays more than `tolerance`
-    static List<Local> simplify(List<Local> points, double tolerance) {
+    private static List<Local> simplify(List<Local> points, double tolerance) {
         int n = points.size();
         if (n < 3) return points;
         boolean[] keep = new boolean[n];
         keep[0] = keep[n - 1] = true;
-        double toleranceSq = tolerance * tolerance;
-        int[] stack = new int[2 * n];
-        int top = 0;
-        stack[top++] = 0;
-        stack[top++] = n - 1;
-        while (top > 0) {
-            int last = stack[--top];
-            int first = stack[--top];
-            int worst = -1;
-            double worstSq = toleranceSq;
-            for (int i = first + 1; i < last; i++) {
-                double d = distanceToSegmentSq(points.get(i), points.get(first), points.get(last));
-                if (d > worstSq) {
-                    worst = i;
-                    worstSq = d;
-                }
-            }
-            if (worst != -1) {
-                keep[worst] = true;
-                stack[top++] = first;
-                stack[top++] = worst;
-                stack[top++] = worst;
-                stack[top++] = last;
-            }
-        }
+        markKept(points, 0, n - 1, tolerance * tolerance, keep);
         List<Local> kept = new ArrayList<>();
         for (int i = 0; i < n; i++) if (keep[i]) kept.add(points.get(i));
         return kept;
     }
 
+    // keeps the point between first and last that strays furthest, if it strays too far, then each side of it
+    private static void markKept(List<Local> points, int first, int last, double toleranceSq, boolean[] keep) {
+        int worst = -1;
+        double worstSq = toleranceSq;
+        for (int i = first + 1; i < last; i++) {
+            double d = distanceToSegmentSq(points.get(i), points.get(first), points.get(last));
+            if (d > worstSq) {
+                worst = i;
+                worstSq = d;
+            }
+        }
+        if (worst == -1) return;
+        keep[worst] = true;
+        markKept(points, first, worst, toleranceSq, keep);
+        markKept(points, worst, last, toleranceSq, keep);
+    }
+
     // Drops corners within SAME_CORNER_M of the last one kept, and at the end those that came back to the first.
-    static List<Local> tidy(List<Local> ring) {
+    private static List<Local> tidy(List<Local> ring) {
         List<Local> spaced = new ArrayList<>();
         for (Local p : ring) {
             if (spaced.isEmpty() || distance(p, spaced.get(spaced.size() - 1)) >= SAME_CORNER_M) spaced.add(p);
@@ -249,7 +234,7 @@ public final class StrokeShape {
 
     // Drops corners that sit within `tolerance` of the straight line between their neighbours. The stroke's
     // start and the point split at are always kept by the simplifying, even halfway along a straight edge.
-    static List<Local> straighten(List<Local> ring, double tolerance) {
+    private static List<Local> straighten(List<Local> ring, double tolerance) {
         List<Local> kept = new ArrayList<>(ring);
         for (int i = 0; i < kept.size() && kept.size() > 3; ) {
             Local before = kept.get((i - 1 + kept.size()) % kept.size());
@@ -262,29 +247,28 @@ public final class StrokeShape {
 
     // ---- geometry ------------------------------------------------------------------------------------
 
-    // metres east (x) and north (y) of `origin`
-    static Local toLocal(MapPoint origin, MapPoint p) {
-        double metersPerDegreeLng = METERS_PER_DEGREE_LAT * Math.cos((origin.lat() * Math.PI) / 180);
-        return new Local((p.lng() - origin.lng()) * metersPerDegreeLng, (p.lat() - origin.lat()) * METERS_PER_DEGREE_LAT);
+    private static double metersPerDegreeLng(double lat) {
+        return METERS_PER_DEGREE_LAT * Math.cos((lat * Math.PI) / 180);
     }
 
-    // the point reached walking `northMeters` north and `eastMeters` east of `from`
-    static MapPoint offsetPoint(MapPoint from, double northMeters, double eastMeters) {
-        double metersPerDegreeLng = METERS_PER_DEGREE_LAT * Math.cos((from.lat() * Math.PI) / 180);
-        return new MapPoint(from.lat() + northMeters / METERS_PER_DEGREE_LAT, from.lng() + eastMeters / metersPerDegreeLng);
+    // metres east (x) and north (y) of `origin`
+    private static Local toLocal(MapPoint origin, MapPoint p) {
+        return new Local((p.lng() - origin.lng()) * metersPerDegreeLng(origin.lat()), (p.lat() - origin.lat()) * METERS_PER_DEGREE_LAT);
+    }
+
+    // the map point at local position p from `origin`
+    private static MapPoint toMap(MapPoint origin, Local p) {
+        return new MapPoint(origin.lat() + p.y() / METERS_PER_DEGREE_LAT, origin.lng() + p.x() / metersPerDegreeLng(origin.lat()));
     }
 
     // largest distance between any two points, each pair measured in the first one's local frame
-    static double spanOf(List<MapPoint> points) {
-        int n = points.size();
-        double[] lngScale = new double[n];
-        for (int i = 0; i < n; i++) lngScale[i] = METERS_PER_DEGREE_LAT * Math.cos((points.get(i).lat() * Math.PI) / 180);
+    private static double spanOf(List<MapPoint> points) {
         double spanSq = 0;
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < points.size(); i++) {
             MapPoint a = points.get(i);
-            for (int j = i + 1; j < n; j++) {
-                MapPoint b = points.get(j);
-                double x = (b.lng() - a.lng()) * lngScale[i];
+            double lngScale = metersPerDegreeLng(a.lat());
+            for (MapPoint b : points.subList(i + 1, points.size())) {
+                double x = (b.lng() - a.lng()) * lngScale;
                 double y = (b.lat() - a.lat()) * METERS_PER_DEGREE_LAT;
                 spanSq = Math.max(spanSq, x * x + y * y);
             }
@@ -292,25 +276,25 @@ public final class StrokeShape {
         return Math.sqrt(spanSq);
     }
 
-    static double distance(Local a, Local b) {
+    private static double distance(Local a, Local b) {
         double dx = a.x() - b.x();
         double dy = a.y() - b.y();
         return Math.sqrt(dx * dx + dy * dy);
     }
 
     // which side of the line a -> b point p is on: positive left, negative right
-    static double side(Local a, Local b, Local p) {
+    private static double side(Local a, Local b, Local p) {
         return (b.x() - a.x()) * (p.y() - a.y()) - (b.y() - a.y()) * (p.x() - a.x());
     }
 
     // whether two edges cross, as the server checks it: each one's ends are strictly either side of the other
-    static boolean segmentsCross(Local a1, Local a2, Local b1, Local b2) {
+    private static boolean segmentsCross(Local a1, Local a2, Local b1, Local b2) {
         double d1 = side(b1, b2, a1), d2 = side(b1, b2, a2), d3 = side(a1, a2, b1), d4 = side(a1, a2, b2);
         return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
     }
 
     // where segment a1–a2 crosses b1–b2 (strictly, as segmentsCross), or null
-    static Local crossingPoint(Local a1, Local a2, Local b1, Local b2) {
+    private static Local crossingPoint(Local a1, Local a2, Local b1, Local b2) {
         if (!segmentsCross(a1, a2, b1, b2)) return null;
         double d1 = side(b1, b2, a1);
         double d2 = side(b1, b2, a2);
@@ -318,7 +302,7 @@ public final class StrokeShape {
         return new Local(a1.x() + (a2.x() - a1.x()) * t, a1.y() + (a2.y() - a1.y()) * t);
     }
 
-    static boolean ringCrosses(List<Local> ring) {
+    private static boolean ringCrosses(List<Local> ring) {
         int n = ring.size();
         for (int i = 0; i < n; i++) {
             for (int j = i + 1; j < n; j++) {
@@ -330,7 +314,7 @@ public final class StrokeShape {
     }
 
     // squared distance from p to the segment a–b
-    static double distanceToSegmentSq(Local p, Local a, Local b) {
+    private static double distanceToSegmentSq(Local p, Local a, Local b) {
         double dx = b.x() - a.x();
         double dy = b.y() - a.y();
         double lengthSq = dx * dx + dy * dy;
@@ -341,7 +325,7 @@ public final class StrokeShape {
     }
 
     // shoelace area of a ring in the local frame, in square metres
-    static double localArea(List<Local> ring) {
+    private static double localArea(List<Local> ring) {
         double twice = 0;
         for (int i = 0; i < ring.size(); i++) {
             Local a = ring.get(i);

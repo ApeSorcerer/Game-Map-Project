@@ -19,8 +19,6 @@ import org.mockito.ArgumentCaptor;
 
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -52,11 +50,8 @@ class StormServiceTest {
 
     @BeforeEach
     void setUp() {
-        Clock clock = new Clock() {
-            @Override public ZoneOffset getZone() { return ZoneOffset.UTC; }
-            @Override public Clock withZone(java.time.ZoneId zone) { return this; }
-            @Override public Instant instant() { return Instant.ofEpochMilli(now); }
-        };
+        Clock clock = mock(Clock.class);
+        when(clock.millis()).thenAnswer(call -> now);
         storm = new StormService(roomManager, notifications, connections, scheduler, clock);
 
         room = new Room(new Player(HOST, "Host"), new RoomCode(CODE));

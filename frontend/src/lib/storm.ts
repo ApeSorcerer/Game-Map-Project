@@ -56,17 +56,6 @@ export function sameCircle(a: StormCircle, b: StormCircle): boolean {
 
 const ZONE_EDGE_POINTS = 96;
 
-// One world's width centred on `lng`, so it encloses a safe area drawn near there even past ±180°.
-// Leaflet clamps latitude to what Web Mercator can show, so this covers the whole map.
-function worldAround(lng: number): L.LatLngTuple[] {
-  return [
-    [-90, lng - 180],
-    [-90, lng + 180],
-    [90, lng + 180],
-    [90, lng - 180],
-  ];
-}
-
 function circleLatLngs({ center, radiusMeters }: StormCircle): L.LatLngTuple[] {
   const points: L.LatLngTuple[] = [];
   for (let i = 0; i < ZONE_EDGE_POINTS; i++) {
@@ -78,9 +67,7 @@ function circleLatLngs({ center, radiusMeters }: StormCircle): L.LatLngTuple[] {
 }
 
 function boundaryLatLngs(boundary: GameBoundary): L.LatLngTuple[] {
-  return boundary.type === 'CIRCLE'
-    ? circleLatLngs({ center: boundary.center, radiusMeters: boundary.radiusMeters })
-    : boundary.points.map(p => [p.lat, p.lng] as L.LatLngTuple);
+  return boundary.type === 'CIRCLE' ? circleLatLngs(boundary) : boundary.points.map(p => [p.lat, p.lng] as L.LatLngTuple);
 }
 
 // which side of the line a -> b point p is on: positive left, negative right
@@ -88,14 +75,9 @@ function side(a: L.LatLngTuple, b: L.LatLngTuple, p: L.LatLngTuple): number {
   return (b[1] - a[1]) * (p[0] - a[0]) - (b[0] - a[0]) * (p[1] - a[1]);
 }
 
-// Sutherland–Hodgman: the part of `subject` (any simple polygon) inside the convex polygon `clip`
+// Sutherland–Hodgman: the part of `subject` (any simple polygon) inside the convex polygon `clip`, whose
+// corners run clockwise like circleLatLngs' (north, then east), so the inside is right of every edge
 function clipToConvex(subject: L.LatLngTuple[], clip: L.LatLngTuple[]): L.LatLngTuple[] {
-  // the centre of a convex polygon is inside it, so its side of any edge is the inside
-  const centre: L.LatLngTuple = [
-    clip.reduce((sum, p) => sum + p[0], 0) / clip.length,
-    clip.reduce((sum, p) => sum + p[1], 0) / clip.length,
-  ];
-  const sign = side(clip[0], clip[1], centre) >= 0 ? 1 : -1;
   let output = subject;
   for (let i = 0; i < clip.length && output.length > 0; i++) {
     const a = clip[i];
@@ -105,10 +87,10 @@ function clipToConvex(subject: L.LatLngTuple[], clip: L.LatLngTuple[]): L.LatLng
     for (let j = 0; j < input.length; j++) {
       const p = input[j];
       const q = input[(j + 1) % input.length];
-      const sp = sign * side(a, b, p);
-      const sq = sign * side(a, b, q);
-      if (sp >= 0) output.push(p);
-      if ((sp >= 0) !== (sq >= 0)) {
+      const sp = side(a, b, p);
+      const sq = side(a, b, q);
+      if (sp <= 0) output.push(p);
+      if ((sp <= 0) !== (sq <= 0)) {
         const t = sp / (sp - sq);
         output.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
       }
@@ -139,8 +121,16 @@ export function canStrokeStormMask(boundary: GameBoundary | null): boolean {
 // The safe area is the play area and the zone together, so ground outside a square play area but
 // inside the first (enclosing) circle is tinted too.
 export function stormMaskLatLngs(zone: StormCircle, boundary: GameBoundary | null): L.LatLngTuple[][] {
+  // One world's width centred on the play area, so it encloses the safe area even past ±180°.
+  // Leaflet clamps latitude to what Web Mercator can show, so this covers the whole map.
+  const lng = boundary ? playAreaLng(boundary) : zone.center.lng;
+  const world: L.LatLngTuple[] = [
+    [-90, lng - 180],
+    [-90, lng + 180],
+    [90, lng + 180],
+    [90, lng - 180],
+  ];
   const circle = circleLatLngs(zoneNearPlayArea(zone, boundary));
-  const world = worldAround(boundary ? playAreaLng(boundary) : zone.center.lng);
   if (!boundary) return [world, circle];
   const safe = clipToConvex(boundaryLatLngs(boundary), circle);
   return safe.length >= 3 ? [world, safe] : [world];

@@ -105,8 +105,7 @@ public class StormService {
     }
 
     private synchronized void ensureScheduled(String roomCode, StormPlan plan) {
-        if (timers.containsKey(roomCode)) return;
-        scheduleEndOf(roomCode, plan.segmentAt(clock.millis()));
+        if (!timers.containsKey(roomCode)) scheduleEndOf(roomCode, plan.segmentAt(clock.millis()));
     }
 
     // guarded by this
@@ -122,7 +121,8 @@ public class StormService {
             try {
                 onSegmentEnded(roomCode, ended, token);
             } catch (RuntimeException e) {
-                // the scheduler drops a task's exceptions; retry so the room's timer can't stay stuck
+                // e.g. the database was briefly unreachable. The scheduler drops a task's exceptions, so retry
+                // shortly rather than leave the room's timer stuck.
                 log.error("Storm timer for room {} failed; retrying", roomCode, e);
                 synchronized (this) {
                     if (current(roomCode, token)) scheduleCheck(roomCode, ended, RETRY_DELAY);
@@ -141,22 +141,11 @@ public class StormService {
             if (!current(roomCode, token)) return;
             // nobody is listening (e.g. everyone closed the app); the next player to connect restarts the timer
             if (!connections.hasConnections(roomCode)) {
-                timers.remove(roomCode);
-                plans.remove(roomCode);
+                stop(roomCode);
                 return;
             }
         }
-        StormPlan plan;
-        try {
-            plan = planFor(roomManager.getRoom(roomCode));
-        } catch (Exception e) {
-            // e.g. the database is briefly unreachable; try again shortly rather than losing the room's timer
-            log.warn("Could not load room {} for its storm; retrying", roomCode, e);
-            synchronized (this) {
-                if (current(roomCode, token)) scheduleCheck(roomCode, ended, RETRY_DELAY);
-            }
-            return;
-        }
+        StormPlan plan = planFor(roomManager.getRoom(roomCode));
         if (plan == null) {
             // the room was closed, or a new game reuses the code without a storm
             synchronized (this) {

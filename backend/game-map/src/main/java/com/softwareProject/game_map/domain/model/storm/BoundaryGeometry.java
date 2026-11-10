@@ -9,38 +9,31 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
 import java.util.PriorityQueue;
 import java.util.Random;
 
 // Geometry of the play area in a local flat projection (metres) around the boundary's centroid.
+// Package code reads the fields directly; the class is immutable.
 public final class BoundaryGeometry {
     private static final double INSCRIBED_PRECISION = 0.05; // metres
     private static final int INSCRIBED_MAX_CELLS = 200_000;  // a backstop; real play areas need a few thousand
 
     private final LocalProjection projection;
-    private final double circleRadius; // circle boundary: its radius around (0,0); polygon: NaN
-    private final double[] xs;         // polygon vertices; null for a circle
-    private final double[] ys;
-    private final double minX, maxX, minY, maxY;
-    private final double inscribedX, inscribedY, inscribedRadius;
-    private final double enclosingX, enclosingY, enclosingRadius;
+    final double circleRadius; // circle boundary: its radius around (0,0); polygon: NaN
+    final double[] xs, ys;     // polygon vertices, not to be changed; null for a circle
+    final double minX, maxX, minY, maxY;
+    final double inscribedX, inscribedY, inscribedRadius;  // the largest circle inside
+    final double enclosingX, enclosingY, enclosingRadius;  // the smallest circle around (zone 0)
 
+    // The boundary's constructor has already validated it.
     public static BoundaryGeometry of(GameBoundary boundary) {
         if (boundary instanceof CircleBoundary c) {
-            if (c.getCenter() == null || !(c.getRadiusMeters() > 0) || !Double.isFinite(c.getRadiusMeters())) {
-                throw new IllegalArgumentException("Circle boundary needs a centre and a positive radius");
-            }
             LocalProjection projection = new LocalProjection(c.getCenter().getLat(), c.getCenter().getLng());
             return new BoundaryGeometry(projection, c.getRadiusMeters(), null, null);
         }
         if (boundary instanceof PolygonBoundary p) {
-            List<GeoPoint> points = p.getPoints();
-            if (points == null || points.size() < 3 || points.stream().anyMatch(Objects::isNull)) {
-                throw new IllegalArgumentException("Polygon boundary needs at least 3 points");
-            }
             // drop a closing point that repeats the first one
-            List<GeoPoint> pts = new ArrayList<>(points);
+            List<GeoPoint> pts = new ArrayList<>(p.getPoints());
             GeoPoint first = pts.get(0);
             GeoPoint last = pts.get(pts.size() - 1);
             if (pts.size() > 3 && first.getLat() == last.getLat() && first.getLng() == last.getLng()) {
@@ -52,12 +45,8 @@ public final class BoundaryGeometry {
                 lng0 += g.getLng();
             }
             LocalProjection projection = new LocalProjection(lat0 / pts.size(), lng0 / pts.size());
-            double[] xs = new double[pts.size()];
-            double[] ys = new double[pts.size()];
-            for (int i = 0; i < pts.size(); i++) {
-                xs[i] = projection.x(pts.get(i));
-                ys[i] = projection.y(pts.get(i));
-            }
+            double[] xs = pts.stream().mapToDouble(projection::x).toArray();
+            double[] ys = pts.stream().mapToDouble(projection::y).toArray();
             return new BoundaryGeometry(projection, Double.NaN, xs, ys);
         }
         throw new IllegalArgumentException("Unsupported boundary: " + boundary);
@@ -71,24 +60,14 @@ public final class BoundaryGeometry {
         if (xs == null) {
             minX = minY = -circleRadius;
             maxX = maxY = circleRadius;
-            inscribedX = inscribedY = 0;
-            inscribedRadius = circleRadius;
-            enclosingX = enclosingY = 0;
-            enclosingRadius = circleRadius;
+            inscribedX = inscribedY = enclosingX = enclosingY = 0;
+            inscribedRadius = enclosingRadius = circleRadius;
             return;
         }
-        double lx = Double.POSITIVE_INFINITY, hx = Double.NEGATIVE_INFINITY;
-        double ly = Double.POSITIVE_INFINITY, hy = Double.NEGATIVE_INFINITY;
-        for (int i = 0; i < xs.length; i++) {
-            lx = Math.min(lx, xs[i]);
-            hx = Math.max(hx, xs[i]);
-            ly = Math.min(ly, ys[i]);
-            hy = Math.max(hy, ys[i]);
-        }
-        minX = lx;
-        maxX = hx;
-        minY = ly;
-        maxY = hy;
+        minX = Arrays.stream(xs).min().getAsDouble();
+        maxX = Arrays.stream(xs).max().getAsDouble();
+        minY = Arrays.stream(ys).min().getAsDouble();
+        maxY = Arrays.stream(ys).max().getAsDouble();
         double[] in = findInscribed();
         inscribedX = in[0];
         inscribedY = in[1];
@@ -97,21 +76,6 @@ public final class BoundaryGeometry {
         enclosingX = en[0];
         enclosingY = en[1];
         enclosingRadius = en[2];
-    }
-
-    // ---- public API
-
-    public double inscribedRadius() {
-        return inscribedRadius;
-    }
-
-    public GeoPoint inscribedCenter() {
-        return projection.toGeo(inscribedX, inscribedY);
-    }
-
-    // Smallest circle around the boundary (zone 0)
-    public Circle enclosingCircle() {
-        return new Circle(projection.toGeo(enclosingX, enclosingY), enclosingRadius);
     }
 
     // Distance to the boundary edge: positive inside, negative outside.
@@ -124,10 +88,10 @@ public final class BoundaryGeometry {
         return Math.hypot(projection.x(a) - projection.x(b), projection.y(a) - projection.y(b));
     }
 
-    // ---- package-private helpers in local metres
+    // ---- in local metres
 
     double clearance(double x, double y) {
-        if (xs == null) {
+        if (isCircle()) {
             return circleRadius - Math.hypot(x, y);
         }
         double best = Double.POSITIVE_INFINITY;
@@ -153,15 +117,6 @@ public final class BoundaryGeometry {
         return xs == null;
     }
 
-    // circle boundary only; its centre is (0, 0)
-    double circleRadius() {
-        return circleRadius;
-    }
-
-    // polygon vertices, polygon only; callers must not change them
-    double[] xs() { return xs; }
-    double[] ys() { return ys; }
-
     double x(GeoPoint p) {
         return projection.x(p);
     }
@@ -177,16 +132,6 @@ public final class BoundaryGeometry {
     Circle circle(double x, double y, double radius) {
         return new Circle(projection.toGeo(x, y), radius);
     }
-
-    double minX() { return minX; }
-    double maxX() { return maxX; }
-    double minY() { return minY; }
-    double maxY() { return maxY; }
-    double inscribedX() { return inscribedX; }
-    double inscribedY() { return inscribedY; }
-    double enclosingX() { return enclosingX; }
-    double enclosingY() { return enclosingY; }
-    double enclosingRadius() { return enclosingRadius; }
 
     // ---- polygon maths
 

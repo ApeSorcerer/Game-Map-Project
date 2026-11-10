@@ -428,7 +428,7 @@ function SettingsForm({ initial, teams, saved, busy, error, onSave, onChangedCha
   const currentTeamConfigs = normalizeTeamPowerupSettings(teams, teamPowerupSettings, currentTeamDefaults);
   const initialTeamConfigs = normalizeTeamPowerupSettings(teams, initial.teamPowerupSettings ?? {}, initialTeamDefaults);
   const [stormEnabled, setStormEnabled] = useState(initial.stormEnabled);
-  const [stormPace, setStormPace] = useState<StormPace>(initial.stormPace);
+  const [stormPace, setStormPace] = useState(initial.stormPace);
   const [stormPhases, setStormPhases] = useState(String(initial.stormPhases));
   const [stormFinalRadius, setStormFinalRadius] = useState(String(initial.stormFinalRadiusMeters));
   const changed = visibility !== initial.locationVisibility
@@ -467,7 +467,7 @@ function SettingsForm({ initial, teams, saved, busy, error, onSave, onChangedCha
   const tooSmallForStorm = preview !== null && preview.finalRadiusMax < radiusMin;
   // down to the stepper's 5 m steps, so + never lands on a value the field rejects
   const radiusMax = preview
-    ? Math.max(radiusMin, radiusMin + Math.floor((preview.finalRadiusMax - radiusMin) / RADIUS_STEP) * RADIUS_STEP)
+    ? radiusMin + Math.max(0, Math.floor((preview.finalRadiusMax - radiusMin) / RADIUS_STEP)) * RADIUS_STEP
     : Math.max(radiusMin, Number(stormFinalRadius) || radiusMin);
 
   // the storm needs a play area to shrink inside, so removing the area turns it off

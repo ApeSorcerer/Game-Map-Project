@@ -65,7 +65,7 @@ class StormPlanTest {
         StormPlan plan = StormPlan.create(seed, settings, START);
         BoundaryGeometry g = BoundaryGeometry.of(c.boundary());
         int n = settings.getStormPhases();
-        double speed = settings.getStormPace().speedMps();
+        double speed = settings.getStormPace().speedMps;
 
         List<StormSegment> segs = walk(plan);
         assertEquals(START, segs.get(0).startsAt(), ctx);

@@ -38,7 +38,7 @@ public record StormPreview(int finalRadiusMin, int finalRadiusMax, List<PaceEsti
     // (zone 1 inside the play area, so inside zone 0), so the shift is between 0 and drop.
     private static PaceEstimate estimate(StormPace pace, double[] r) {
         int phases = r.length - 1;
-        long fastest = pace.graceMillis() + (phases - 1) * pace.holdMillis();
+        long fastest = pace.graceMillis + (phases - 1) * pace.holdMillis;
         long slowest = fastest;
         for (int k = 1; k <= phases; k++) {
             double drop = r[k - 1] - r[k];
@@ -46,7 +46,7 @@ public record StormPreview(int finalRadiusMin, int finalRadiusMax, List<PaceEsti
             // + 1 ms: rounding can make the computed shift a hair longer than the drop
             slowest += Math.max(pace.shrinkMillis(drop), pace.travelMillis(2 * drop) + 1);
         }
-        return new PaceEstimate(pace, pace.graceMillis() / 1000,
+        return new PaceEstimate(pace, pace.graceMillis / 1000,
                 Math.floorDiv(fastest, 1000), Math.ceilDiv(slowest, 1000));
     }
 }
