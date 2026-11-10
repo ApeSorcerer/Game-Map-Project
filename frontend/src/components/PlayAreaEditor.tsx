@@ -270,9 +270,9 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
     const corners = draft?.type === 'POLYGON' ? draft.points.length : 0;
     // the server's rules; corners being tapped in aren't a shape until there are three
     const check = usePlayAreaCheck(draft && !(tool === 'corners' && corners < 3) ? draft : null);
-    const problem = check.problem;
+    const problem = check.state === 'checked' ? check.problem : null;
     // Done with nothing drawn would remove the area; the lobby's Remove button is for that
-    const canFinish = draft !== null && tool !== 'draw' && !(tool === 'corners' && corners < 3) && check.checked && !problem;
+    const canFinish = draft !== null && tool !== 'draw' && !(tool === 'corners' && corners < 3) && check.state === 'checked' && !problem;
     const canDeleteCorner = draft?.type === 'POLYGON' && selected !== null && draft.points.length > 3;
 
     // set just before a keyboard nudge commits, read once the handles are rebuilt
@@ -978,7 +978,8 @@ export function PlayAreaEditor({ initial, onDone, onCancel }: Props) {
         );
     }
 
-    const status = problem ?? notice;
+    const status = problem
+        ?? (check.state === 'unavailable' ? "Couldn't reach the server to check the shape. Trying again…" : notice);
 
     return createPortal(
         <div

@@ -7,25 +7,26 @@ import type { GameBoundary, StormPreview } from '../types';
 const DELAY_MS = 300;
 
 /**
- * The server's estimate for these storm settings, or null before the first answer and when there's no
- * play area. While a newer answer is on its way the last one stays, so the lobby doesn't flicker; a
- * failed request keeps it too (saving checks everything again anyway).
+ * The server's estimate for these storm settings, or null until there is one for this play area. While the
+ * shrink count or radius changes, the last answer for the same area stays, so the lobby doesn't flicker.
  */
 export function useStormPreview(boundary: GameBoundary | null, phases: number, finalRadiusMeters: number): StormPreview | null {
-  const [answer, setAnswer] = useState<{ boundary: GameBoundary; preview: StormPreview } | null>(null);
+  // by value: lobby updates bring a new but equal boundary object, which needs no new answer
+  const area = boundary ? JSON.stringify(boundary) : null;
+  const [answer, setAnswer] = useState<{ area: string; preview: StormPreview } | null>(null);
   useEffect(() => {
-    if (!boundary) return;
+    if (!area) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      previewStorm(boundary, phases, finalRadiusMeters, controller.signal)
-        .then(preview => setAnswer({ boundary, preview }))
+      previewStorm(JSON.parse(area) as GameBoundary, phases, finalRadiusMeters, controller.signal)
+        .then(preview => setAnswer({ area, preview }))
         .catch(() => {});
     }, DELAY_MS);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [boundary, phases, finalRadiusMeters]);
-  // an answer about a play area that has since been removed is no answer
-  return boundary && answer ? answer.preview : null;
+  }, [area, phases, finalRadiusMeters]);
+  // the largest radius belongs to the play area it was worked out for
+  return answer?.area === area ? answer.preview : null;
 }

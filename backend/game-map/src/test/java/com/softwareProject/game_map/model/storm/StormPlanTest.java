@@ -150,15 +150,15 @@ class StormPlanTest {
             long mid = (s.startsAt() + s.endsAt()) / 2;
             Circle zone = plan.zoneAt(mid);
             if (zoneInside) {
-                assertFalse(plan.isInStorm(zone.center(), 0, mid), sctx + " centre in storm");
+                assertFalse(plan.statusAt(zone.center(), 0, mid).inStorm(), sctx + " centre in storm");
             }
             // outside the zone (plus max tolerance) is storm, wherever that is
             GeoPoint outside = offset(g, zone.center(), zone.radiusMeters() + 60, seed + i);
-            assertTrue(plan.isInStorm(outside, 1000, mid), sctx + " outside not in storm");
+            assertTrue(plan.statusAt(outside, 1000, mid).inStorm(), sctx + " outside not in storm");
         }
         assertEquals(n, shrinks, ctx);
         // far away from the play area
-        assertTrue(plan.isInStorm(at(5000, 5000), 10, START + 1));
+        assertTrue(plan.statusAt(at(5000, 5000), 10, START + 1).inStorm());
     }
 
     private static void assertWallSpeed(double travel, StormSegment s, double speed, String ctx) {
@@ -208,20 +208,6 @@ class StormPlanTest {
         StormSegment late = plan.segmentAt(START + 86_400_000L);
         assertTrue(late.moving());
         assertEquals(3, late.phase());
-    }
-
-    @Test
-    void stormToleranceOnCircle() {
-        StormPlan plan = StormPlan.create(3, settings(circle(500), 4, StormPace.NORMAL, 75), START);
-        long t = START + 1000; // GRACE: zone is the whole circle
-        GeoPoint p520 = at(520, 0);
-        assertTrue(plan.isInStorm(p520, 0, t));
-        assertFalse(plan.isInStorm(p520, 30, t));
-        assertFalse(plan.isInStorm(p520, 100, t));
-        assertTrue(plan.isInStorm(p520, Double.NaN, t));
-        assertTrue(plan.isInStorm(p520, -40, t));
-        assertTrue(plan.isInStorm(at(560, 0), 100, t)); // tolerance capped at 50
-        assertFalse(plan.isInStorm(at(0, 0), 0, t));
     }
 
     @Test

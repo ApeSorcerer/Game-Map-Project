@@ -301,6 +301,9 @@ function ActionBar({ children }: { children: ReactNode }) {
   );
 }
 
+// the final zone radius goes up and down in steps of this many metres
+const RADIUS_STEP = 5;
+
 // "Normal · 20–31 min", or just the name until the server's estimate arrives
 function paceLabel(pace: StormPace, preview: StormPreview | null): string {
   const estimate = preview?.paces.find(p => p.pace === pace);
@@ -397,7 +400,10 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
   // the server keeps the final zone well inside the play area; until it has said how far, the typed value stands
   const radiusMin = preview?.finalRadiusMin ?? STORM_FINAL_RADIUS_MIN;
   const tooSmallForStorm = preview !== null && preview.finalRadiusMax < radiusMin;
-  const radiusMax = Math.max(radiusMin, preview?.finalRadiusMax ?? (Number(stormFinalRadius) || radiusMin));
+  // down to the stepper's 5 m steps, so + never lands on a value the field rejects
+  const radiusMax = preview
+    ? Math.max(radiusMin, radiusMin + Math.floor((preview.finalRadiusMax - radiusMin) / RADIUS_STEP) * RADIUS_STEP)
+    : Math.max(radiusMin, Number(stormFinalRadius) || radiusMin);
 
   // the storm needs a play area to shrink inside, so removing the area turns it off
   function changeBoundary(next: GameBoundary | null) {
@@ -567,7 +573,7 @@ function SettingsForm({ initial, saved, busy, error, onSave, onChangedChange }: 
               }
               min={radiusMin}
               max={radiusMax}
-              step={5}
+              step={RADIUS_STEP}
               value={stormFinalRadius}
               onChange={setStormFinalRadius}
               disabled={busy}

@@ -258,7 +258,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 break;
             }
             case "STORM_STATE":
-                // only the server announces the storm; relaying this would let a client fake it
+            case "STORM_STATUS":
+                // only the server announces the storm and judges who is in it; relaying these would let a client fake them
                 break;
             default:
                 webSocketMessageService.broadcastToRoom(roomCode, message);

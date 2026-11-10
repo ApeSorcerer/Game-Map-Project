@@ -17,8 +17,9 @@ final class LocalProjection {
         this.cosLat0 = Math.cos(Math.toRadians(lat0));
     }
 
+    // the short way round, so a point just across the 180° meridian is metres away, not the whole globe
     double x(GeoPoint p) {
-        return (p.getLng() - lng0) * cosLat0 * METRES_PER_DEGREE;
+        return wrap(p.getLng() - lng0) * cosLat0 * METRES_PER_DEGREE;
     }
 
     double y(GeoPoint p) {
@@ -26,6 +27,11 @@ final class LocalProjection {
     }
 
     GeoPoint toGeo(double x, double y) {
-        return new GeoPoint(lat0 + y / METRES_PER_DEGREE, lng0 + x / (cosLat0 * METRES_PER_DEGREE));
+        return new GeoPoint(lat0 + y / METRES_PER_DEGREE, wrap(lng0 + x / (cosLat0 * METRES_PER_DEGREE)));
+    }
+
+    // a longitude (or difference of two) in [-180, 180)
+    private static double wrap(double degrees) {
+        return degrees - 360 * Math.floor((degrees + 180) / 360);
     }
 }

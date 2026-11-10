@@ -117,10 +117,6 @@ public final class StormPlan {
         return StormStatus.of(geometry, zoneAt(tMillis), p, accuracyMeters);
     }
 
-    public boolean isInStorm(GeoPoint p, double accuracyMeters, long tMillis) {
-        return statusAt(p, accuracyMeters, tMillis).inStorm();
-    }
-
     public BoundaryGeometry geometry() {
         return geometry;
     }

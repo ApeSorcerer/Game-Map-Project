@@ -1,5 +1,6 @@
 package com.softwareProject.game_map.model.storm;
 
+import com.softwareProject.game_map.model.CircleBoundary;
 import com.softwareProject.game_map.model.GameBoundary;
 import com.softwareProject.game_map.model.GeoPoint;
 import org.junit.jupiter.api.Test;
@@ -38,8 +39,23 @@ class StormStatusTest {
         // 40 m out: in the storm without tolerance, safe within a 45 m GPS accuracy
         assertWay(status(circle(500), zone, at(240, 0), 0), false, 40, 270);
         assertEquals(StormStatus.SAFE, status(circle(500), zone, at(240, 0), 45));
-        // tolerance is capped at 50 m
+        // tolerance is capped at 50 m; a missing or nonsense accuracy gives none
         assertTrue(status(circle(500), zone, at(260, 0), 500).inStorm());
+        assertTrue(status(circle(500), zone, at(240, 0), Double.NaN).inStorm());
+        assertTrue(status(circle(500), zone, at(240, 0), -40).inStorm());
+    }
+
+    @Test
+    void acrossThe180Meridian() {
+        // a circle centred just west of 180°: a player just east of it is a couple of hundred metres from the middle
+        CircleBoundary area = new CircleBoundary();
+        area.setCenter(new GeoPoint(0, 179.999));
+        area.setRadiusMeters(500);
+        Circle zone = new Circle(new GeoPoint(0, 179.999), 500);
+        assertEquals(StormStatus.SAFE, status(area, zone, new GeoPoint(0, -179.999), 0));
+        // 600 m east of the middle, across the meridian: 100 m out, heading back west
+        StormStatus out = status(area, zone, new GeoPoint(0, 179.999 + 600 / 111320.0 - 360), 0);
+        assertWay(out, true, 100, 270);
     }
 
     @Test
@@ -103,7 +119,6 @@ class StormStatusTest {
                         double accuracy = accuracies[random.nextInt(accuracies.length)];
                         StormStatus s = plan.statusAt(g.toGeo(x, y), accuracy, t);
                         String ctx = "seed " + seed + " t " + (t - START) + " at " + x + "," + y;
-                        assertEquals(s.inStorm(), plan.isInStorm(g.toGeo(x, y), accuracy, t), ctx);
                         if (!s.inStorm()) {
                             assertNull(s.metersToSafety(), ctx);
                             assertNull(s.bearing(), ctx);
