@@ -25,7 +25,7 @@ export function useStormPreview(boundary: GameBoundary | null, phases: number, f
         previewStorm(JSON.parse(area) as GameBoundary, phases, finalRadiusMeters, controller.signal)
           .then(preview => setAnswer({ area, preview }))
           .catch(() => {
-            if (!controller.signal.aborted) ask(RETRY_MS);
+            if (!controller.signal.aborted) ask(RETRY_MS + DELAY_MS);
           });
       }, delay);
     };
