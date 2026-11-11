@@ -2,6 +2,8 @@ package com.softwareProject.game_map.domain.model;
 
 import java.util.List;
 
+// IF A RULE IS CHANGED HERE, KEEP FRONTEND lib\boundary.ts
+// IN SYNC.
 public class BoundaryValidator {
     
     //distances in metres.
@@ -14,6 +16,8 @@ public class BoundaryValidator {
     //largest distance between any two points
     static final double MIN_SPAN = 20; // metres
     static final double MAX_SPAN = 10000;
+
+    static final double MIN_AREA = 200; // metres squared
 
     public static String validate(GameBoundary boundary) {
         if(boundary == null){
@@ -78,6 +82,10 @@ public class BoundaryValidator {
 
         if (hasCrossingEdges(pointList)) {
             return "The edges of the play area cross eachother.";
+        }
+
+        if (areaSquareMeters(pointList) < MIN_AREA) {
+            return "The play area is too thin.  Spread the points out more";
         }
 
         // All checks pass:
@@ -146,5 +154,31 @@ public class BoundaryValidator {
     private static double side(GeoPoint from, GeoPoint to, GeoPoint p) {
         return (to.getLng() - from.getLng()) * (p.getLat() - from.getLat())
               - (to.getLat() - from.getLat()) * (p.getLng() - from.getLng());  
+    }
+
+    // Area of polygon 
+    private static double areaSquareMeters(List<GeoPoint> points) {
+        final double METERS_PER_DEGREE = 111320; // one degree of latitude in metres
+        GeoPoint origin = points.get(0); // measure relative to first point.
+        // calculates for degress of lat shrinking further away from equator.
+        double cosLat = Math.cos(Math.toRadians(origin.getLat())); 
+        double sum = 0;
+        int size = points.size();
+
+        // Two points converted into metres east and meteres north from the origin.
+        for (int i = 0; i < size; i++) {
+            GeoPoint a = points.get(i);
+            GeoPoint b = points.get((i + 1) % size);
+
+            double ax = (a.getLng() - origin.getLng()) * METERS_PER_DEGREE * cosLat;
+            double ay = (a.getLat() - origin.getLat()) * METERS_PER_DEGREE;
+            double bx = (b.getLng() - origin.getLng()) * METERS_PER_DEGREE * cosLat;
+            double by = (b.getLat() - origin.getLat()) * METERS_PER_DEGREE;
+
+            // The difference of the two squares is twice the the area,
+            // origin -> a -> b , 
+            sum += ax * by -bx * ay;
+        }
+        return Math.abs(sum) / 2;
     }
 }
