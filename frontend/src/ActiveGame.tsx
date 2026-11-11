@@ -27,7 +27,7 @@ import seekAnDestroyIcon from '../assets/seek_and_destroy.png';
 type Props = Pick<GameSession, 'connection' | 'locations' | 'leave' | 'reconnect' | 'reportPosition' |
   'useUav' | 'useSeekAndDestroy' | 'uavCooldownUntil' | 'uavCooldownStartedAt' | 'uavActiveUntil' | 'uavPending' |
   'uavAwaitingVisibility' | 'seekAndDestroyCooldownUntil' | 'seekAndDestroyCooldownStartedAt' | 'seekAndDestroyActiveUntil' |
-  'seekAndDestroyPending' | 'endGame'> & {
+  'seekAndDestroyPending' | 'endGame' | 'isHost' | 'transferHost'> & {
 
   room: NonNullable<GameSession['room']>;
   me: NonNullable<GameSession['me']>;
@@ -114,7 +114,7 @@ function hudPadding(
 function ActiveGame({ room, me, settings, connection, locations, leave, reconnect, reportPosition, useUav,
     useSeekAndDestroy, uavCooldownUntil, uavCooldownStartedAt, uavActiveUntil, uavPending,
     uavAwaitingVisibility, seekAndDestroyCooldownUntil, seekAndDestroyCooldownStartedAt, seekAndDestroyActiveUntil,
-    seekAndDestroyPending, endGame }: Props) {
+    seekAndDestroyPending, endGame, isHost, transferHost }: Props) {
   const currentPlayer = room.players.find(player => player.id === me.id) ?? me;
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -129,6 +129,7 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
   const [now, setNow] = useState(() => Date.now());
   const [cooldownNow, setCooldownNow] = useState(() => Date.now());
   const [targetPickerOpen, setTargetPickerOpen] = useState(false);
+  const [hostPickerOpen, setHostPickerOpen] = useState(false);
 
   useEffect(() => {
     if (!targetPickerOpen) return;
@@ -398,17 +399,23 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
           </Button>
         </div>
       </div>
-      {targetPickerOpen && (
-        <div className="pointer-events-auto fixed inset-0 z-[2000] grid place-items-center bg-ink/55 p-4" onMouseDown={event => { if (event.target === event.currentTarget) setTargetPickerOpen(false); }}>
+      {isHost && <Button variant="float" className="pointer-events-auto absolute right-4 top-20 z-[1000]" onClick={() => setHostPickerOpen(true)}>Transfer host</Button>}
+      {(targetPickerOpen || hostPickerOpen) && (
+        <div className="pointer-events-auto fixed inset-0 z-[2000] grid place-items-center bg-ink/55 p-4" onMouseDown={event => { if (event.target === event.currentTarget) { setTargetPickerOpen(false); setHostPickerOpen(false); } }}>
           <section role="dialog" aria-modal="true" aria-labelledby="seek-target-title" className="flex max-h-[min(82dvh,42rem)] w-full max-w-md flex-col overflow-hidden rounded-card border-2 border-rule bg-raised p-4 shadow-float">
-            <h2 id="seek-target-title" className="text-xl font-extrabold text-ink">Choose a target</h2>
-            <p className="mt-1 text-sm text-ink-3">Select a player to reveal their location for the Seek and Destroy duration.</p>
+            <h2 id="seek-target-title" className="text-xl font-extrabold text-ink">{hostPickerOpen ? 'Choose the new host' : 'Choose a target'}</h2>
+            <p className="mt-1 text-sm text-ink-3">{hostPickerOpen ? 'Select a room member to transfer host permissions to.' : 'Select a player to reveal their location for the Seek and Destroy duration.'}</p>
             <div className="mt-4 min-h-0 flex-1 overflow-y-auto overscroll-contain">
               <div className="flex flex-col gap-2">
                 {room.players.filter(player => player.id !== me.id).map(player => (
                   <Button key={player.id} variant="secondary" className="min-h-12 w-full justify-start px-4 text-left" onClick={() => {
-                    useSeekAndDestroy(player.id);
-                    setTargetPickerOpen(false);
+                    if (hostPickerOpen) {
+                      if (window.confirm(`Transfer host permissions to ${player.name}?`)) transferHost(player.id);
+                      setHostPickerOpen(false);
+                    } else {
+                      useSeekAndDestroy(player.id);
+                      setTargetPickerOpen(false);
+                    }
                   }}>
                     <span className="truncate">{player.name}</span>
                   </Button>
@@ -416,7 +423,7 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
                 {room.players.length <= 1 && <p className="rounded-control bg-sunken p-4 text-sm text-ink-3">No other players are in the room yet.</p>}
               </div>
             </div>
-            <Button variant="ghost" className="mt-3 w-full" onClick={() => setTargetPickerOpen(false)}>Cancel</Button>
+            <Button variant="ghost" className="mt-3 w-full" onClick={() => { setTargetPickerOpen(false); setHostPickerOpen(false); }}>Cancel</Button>
           </section>
         </div>
       )}

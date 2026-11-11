@@ -478,6 +478,12 @@ export function useGameSession() {
       setRoom(prev => (prev?.roomCode === updated.roomCode ? updated : prev));
     }, 'settings');
 
+  const transferHost = (targetPlayerId: number) => run(async () => {
+    if (!room || !me || !isHost) throw new api.ApiError('Only the host can transfer host permissions.');
+    const updated = await api.transferHost(room.roomCode, me.id, targetPlayerId);
+    setRoom(prev => prev?.roomCode === updated.roomCode ? updated : prev);
+  });
+
   const createTeam = (rawName: string) => {
     const teamName = rawName.trim();
     if (!isHost) return showError('Only the host can create teams.');
@@ -588,6 +594,7 @@ export function useGameSession() {
     createRoom,
     joinRoom,
     saveSettings,
+    transferHost,
     createTeam,
     assignTeam,
     startGame,

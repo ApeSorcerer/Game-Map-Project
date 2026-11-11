@@ -57,6 +57,11 @@ public class RoomController {
         return ResponseEntity.ok(updatedRoom);
     }
 
+    @PutMapping("/{roomCode}/host")
+    public Room transferHost(@PathVariable String roomCode, @RequestBody TransferHostRequest request) {
+        return roomManager.transferHost(roomCode, new PlayerId(request.senderId()), new PlayerId(request.targetId()));
+    }
+
 
     @PostMapping("/{roomCode}/leave/{playerId}")
     public void leaveRoom(

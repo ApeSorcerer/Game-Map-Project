@@ -39,7 +39,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../componen
 type Props = Pick<
   GameSession,
   'busy' | 'error' | 'errorField' | 'connection' | 'isHost' | 'saveSettings' | 'startGame' | 'reconnect'
-  | 'createTeam' | 'assignTeam'
+  | 'createTeam' | 'assignTeam' | 'transferHost'
 > & {
   room: NonNullable<GameSession['room']>;
   me: NonNullable<GameSession['me']>;
@@ -112,6 +112,9 @@ export default function LobbyScreen(props: Props) {
                         Host
                       </Badge>
                   )}
+                  {isHost && player.id !== me.id && <Button variant="ghost" size="sm" onClick={() => {
+                    if (window.confirm(`Transfer host permissions to ${player.name}?`)) props.transferHost(player.id);
+                  }}>Make host</Button>}
                 </li>
               ))}
             </ul>

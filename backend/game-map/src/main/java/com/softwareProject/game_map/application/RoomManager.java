@@ -71,6 +71,13 @@ public class RoomManager {
 
         return room;
     }
+    public Room transferHost(String roomCode, PlayerId senderId, PlayerId targetId) {
+        Room room = getRoomOrThrow(roomCode);
+        room.transferHost(senderId, targetId);
+        roomRepository.save(room);
+        roomUpdateNotifier.notifyRoomUpdated(roomCode, room);
+        return room;
+    }
     public Team createTeam(String roomCode, PlayerId playerId, String name) {
         Room room = getRoomOrThrow(roomCode);
         Team team = room.createTeam(playerId, name);
