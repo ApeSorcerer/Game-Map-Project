@@ -46,11 +46,26 @@ export function offsetPoint(from: GeoPoint, northMeters: number, eastMeters: num
     };
 }
 
-const BOUNDARY_STYLE: L.PathOptions = { color: '#a3238e', weight: 3, fillOpacity: 0.08 };
-const DRAFT_STYLE: L.PathOptions = { ...BOUNDARY_STYLE, dashArray: '6 6', fillOpacity: 0 };
-const CORNER_STYLE: L.CircleMarkerOptions = { radius: 5, color: '#a3238e', weight: 2, fillColor: '#ffffff', fillOpacity: 1, interactive: false,}; 
+const BOUNDARY_STYLE: L.PathOptions = { color: '#FF474D', weight: 3, fill: false, interactive: false };
+const DRAFT_STYLE: L.PathOptions = { ...BOUNDARY_STYLE, dashArray: '6 6'};
+const CORNER_STYLE: L.CircleMarkerOptions = { radius: 5, color: '#FF474D', weight: 2, fillColor: '#ffffff', fillOpacity: 1, interactive: false,}; 
+// Outside of boundary is opaque red.
+const MASK_STYLE: L.PathOptions = { stroke: false, fillColor: '#FF474D', fillOpacity: 0.30, interactive: false };
+// Corners of leaflet map:
+const WORLD: L.LatLngTuple[] = [[-85, -180], [-85, 180], [85, 180], [85, -180]];
 
+function circlePoints(center: GeoPoint, radiusMeters: number, steps = 100): GeoPoint[] {
+    const points: GeoPoint[] = [];
+    for (let i = 0; i < steps; i++) {
+        const radians = (2 *Math.PI * i) / steps;
+        points.push(offsetPoint(center, radiusMeters * Math.cos(radians), radiusMeters * Math.sin(radians)));
+    }
+    return points;
+}
 
+function drawOutsideBorder(layer: L.LayerGroup, hole: L.LatLngTuple[]) {
+    L.polygon([WORLD, hole], MASK_STYLE).addTo(layer);
+}
 // Clears layer and draws boundary on it, returns drawn shape or null.
 export function drawBoundary(layer: L.LayerGroup, boundary: GameBoundary | null, showCorners = false) {
     // the boundary gets its own layer, this clears last boundary
@@ -60,30 +75,33 @@ export function drawBoundary(layer: L.LayerGroup, boundary: GameBoundary | null,
 
     // draws circle layer
     if (boundary.type === 'CIRCLE') {
-        const circle = L.circle([boundary.center.lat, boundary.center.lng], { ...BOUNDARY_STYLE, radius: boundary.radiusMeters });
-        circle.addTo(layer);
-        return circle;
+        const ring = circlePoints(boundary.center, boundary.radiusMeters).map(p => [p.lat, p.lng] as L.LatLngTuple);
+        drawOutsideBorder(layer, ring);
+        const outline = L.polygon(ring, BOUNDARY_STYLE);
+        outline.addTo(layer);
+        return outline;
     }
 
     // leafleat Points
     const latLngs = boundary.points.map(p => [p.lat, p.lng] as L.LatLngTuple);
 
-    // Unfinished shapes are dashed with no fille, valid ones are solid.
-    const style = validateBoundary(boundary) ? DRAFT_STYLE : BOUNDARY_STYLE;
+    const valid = validateBoundary(boundary) === null;
+    if (valid) drawOutsideBorder(layer, latLngs);
 
     // 3+ points = closed shape. 2 points: line. 1: just dot
-    const shape =
+    const style = valid ? BOUNDARY_STYLE : DRAFT_STYLE;
+    const outline =
         latLngs.length >= 3 ? L.polygon(latLngs, style)
         : latLngs.length === 2 ? L.polyline(latLngs, style)
         : null;
     // skips one point
-    shape?.addTo(layer);
+    outline?.addTo(layer);
 
     // marks points while drawing
     if (showCorners) {
         latLngs.forEach(point => L.circleMarker(point, CORNER_STYLE).addTo(layer));
     }
-    return shape;
+    return outline;
 }
 
 // IMPORTANT: If a change is made in Java, the same one must
