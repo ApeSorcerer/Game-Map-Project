@@ -84,7 +84,7 @@ class BoundaryValidatorTest {
     @Test 
     void polygonAreaTooLargeRejected() {
         String error = errorFor(List.of(p(0, 0), p(0, 12000), p(12000, 0)));
-        assertTrue(error.contains("Too large"));
+        assertTrue(error.contains("too large"));
     }
 
     @Test 
