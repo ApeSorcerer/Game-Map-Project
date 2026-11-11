@@ -3,6 +3,7 @@ package com.softwareProject.game_map.adapters.persistence.entities;
 import jakarta.persistence.*;
 import java.util.ArrayList;
 import java.util.List;
+import com.softwareProject.game_map.domain.model.GameStatus;
 
 @Entity
 @Table(name = "game_rooms", uniqueConstraints = @UniqueConstraint(name = "uk_game_rooms_room_code", columnNames = "room_code"))
@@ -11,8 +12,9 @@ public class RoomJpaEntity {
     @Column(name = "room_code", nullable = false, length = 6, unique = true)
     private String roomCode;
 
-    @Column(nullable = false)
-    private boolean started;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = true)
+    private GameStatus status = GameStatus.LOBBY;
 
     @Embedded
     private GameSettingsJpaEmbeddable settings;
@@ -30,8 +32,8 @@ public class RoomJpaEntity {
     public String getId() { return roomCode; }
     public String getRoomCode() { return roomCode; }
     public void setRoomCode(String roomCode) { this.roomCode = roomCode; }
-    public boolean isStarted() { return started; }
-    public void setStarted(boolean started) { this.started = started; }
+    public GameStatus getStatus() { return status; }
+    public void setStatus(GameStatus status) { this.status = status; }
     public GameSettingsJpaEmbeddable getSettings() { return settings; }
     public void setSettings(GameSettingsJpaEmbeddable settings) { this.settings = settings; }
     public List<PlayerJpaEntity> getPlayers() { return players; }

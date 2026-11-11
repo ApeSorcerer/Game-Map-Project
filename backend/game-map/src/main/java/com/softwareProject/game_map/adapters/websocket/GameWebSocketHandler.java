@@ -3,6 +3,7 @@ package com.softwareProject.game_map.adapters.websocket;
 import com.softwareProject.game_map.application.LocationVisibilityService;
 import com.softwareProject.game_map.application.PowerupsService;
 import com.softwareProject.game_map.application.RoomManager;
+import com.softwareProject.game_map.application.RoomNotFoundException;
 import com.softwareProject.game_map.application.TeamService;
 import com.softwareProject.game_map.application.commands.UsePowerupCommand;
 import com.softwareProject.game_map.domain.model.Player;
@@ -11,6 +12,7 @@ import com.softwareProject.game_map.domain.model.PlayerLocationData;
 import com.softwareProject.game_map.domain.model.Powerup;
 import com.softwareProject.game_map.domain.model.Room;
 import com.softwareProject.game_map.domain.model.TeamId;
+import com.softwareProject.game_map.domain.model.GameStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -69,6 +71,12 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         JsonNode json = objectMapper.readTree(message.getPayload());
         String type = json.get("type").asText();
 
+        if (room.getStatus() == GameStatus.FINISHED
+                && !"PLAYER_LEFT".equals(type)) {
+            sendFailure(roomCode, senderId, "GAME_ACTION_RESULT", "The game has finished");
+            return;
+        }
+
         switch (type) {
             //Recieve a location update from a player
             case "PLAYER_LOCATION":
@@ -87,8 +95,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     //if the visibility service determines that this player is allowed to see the player we
                     // recieved location update from, send the data to that player's session
                     if (visibilityService.canSeePlayer(roomCode, viewer, sender, room.getSettings() )){
-
-                        PlayerLocationData visibleLocation = visibilityService.getVisibleLocation(data,room.getSettings());
+                        PlayerLocationData visibleLocation = visibilityService.getVisibleLocation(
+                                data, room.getSettings(), visibilityService.shouldRevealExactLocation(roomCode, viewer, sender));
                             Map<String, Object> response = new HashMap<>();
                             response.put("type", "PLAYER_LOCATION");
                             response.put("data", visibleLocation);
@@ -128,12 +136,29 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 webSocketMessageService.broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(started)));
                 break;
             }
+            case "END_GAME": {
+                try {
+                    roomManager.endGame(roomCode, senderId);
+                } catch (IllegalArgumentException | IllegalStateException | RoomNotFoundException e) {
+                    sendFailure(roomCode, senderId, "GAME_END_RESULT", e.getMessage());
+                }
+                break;
+            }
+            case "GAME_END": {
+                sendFailure(roomCode, senderId, "GAME_ACTION_RESULT", "GAME_END is a server event");
+                break;
+            }
             case "PLAYER_LEFT": {
                 roomManager.leaveRoom(roomCode, senderId);
                 Map<String, Object> left = new HashMap<>();
                 left.put("type", "PLAYER_LEFT");
                 left.put("playerId", senderId.value());
                 webSocketMessageService.broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(left)));
+                break;
+            }
+
+            case "POWERUP_VISIBILITY_READY": {
+                powerupsService.visibilityReady(roomCode, senderId);
                 break;
             }
 
@@ -166,18 +191,17 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     return;
                 }
 
-                UsePowerupCommand command = new UsePowerupCommand(
-                        roomCode,
-                        senderId,
-                        powerup
-                );
-
                 try {
+                    PlayerId targetPlayerId = powerupInfo != null && powerupInfo.hasNonNull("targetPlayerId")
+                            ? new PlayerId(powerupInfo.get("targetPlayerId").asLong())
+                            : null;
+                    UsePowerupCommand command = new UsePowerupCommand(roomCode, senderId, powerup, targetPlayerId);
                     powerupsService.usePowerup(command);
                 } catch (IllegalArgumentException | IllegalStateException e) {
                     Map<String, Object> response = new HashMap<>();
                     response.put("type", "POWERUP_RESULT");
                     response.put("success", false);
+                    response.put("powerUpType", powerup.name());
                     response.put("message", e.getMessage());
 
                     webSocketMessageService.sendToPlayer(
@@ -215,11 +239,21 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         System.out.println("Room Code :  " + roomCode + "\n Player ID: " + playerId);
 
         connections.register(roomCode, playerId.value(), session);
+        powerupsService.sendCurrentState(roomCode, playerId);
     }
 
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) throws Exception {
         connections.remove(session);
+    }
+
+    private void sendFailure(String roomCode, PlayerId playerId, String type, String detail) throws Exception {
+        Map<String, Object> response = new HashMap<>();
+        response.put("type", type);
+        response.put("success", false);
+        response.put("message", detail);
+        webSocketMessageService.sendToPlayer(roomCode, playerId.value(),
+                new TextMessage(objectMapper.writeValueAsString(response)));
     }
 }
 
