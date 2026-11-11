@@ -158,7 +158,18 @@ export function BoundaryEditor({ value, onChange, disabled }: Props) {
                 ))}
             </div>
             
-            <div ref={containerRef} className="isolate h-60 w-full overflow-hidden rounded-lg md:h-80" />
+            {/* crosshair */}
+            <div className="relative">
+                <div ref={containerRef} className="isolate h-60 w-full overflow-hidden rounded-lg md:h-80" />
+                    {shape !== 'CUSTOM' && (
+                        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center" aria-hidden="true">
+                            <svg width="24" height="24" viewBox="0 0 24 24">
+                                <path d="M12 2v7M12 15v7M2 12h7M15 12h7" stroke="#403f3d" strokeWidth="2" strokeLinecap="round" />
+                            </svg>
+                        </div>
+                    )}
+            </div>
+
                 {shape === 'CUSTOM' && (
                     <div className="flex flex-wrap items-center gap-2">
                         <Button type="button" size="sm" variant="outline" disabled={disabled || pointCount === 0}
@@ -184,6 +195,7 @@ export function BoundaryEditor({ value, onChange, disabled }: Props) {
                             max={SIZE_MAX}
                             step={50}
                             value={size}
+                            disabled={disabled || shape === null}
                             onChange={e => changeSize(Number(e.target.value))} />
                     </label>
                 )}
