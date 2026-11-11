@@ -1,5 +1,6 @@
 package com.softwareProject.game_map.adapters.persistence.mapper;
 
+import com.softwareProject.game_map.adapters.http.ApiExceptionHandler;
 import com.softwareProject.game_map.adapters.persistence.entities.PlayerJpaEntity;
 import com.softwareProject.game_map.adapters.persistence.entities.RoomJpaEntity;
 import com.softwareProject.game_map.adapters.persistence.entities.TeamJpaEntity;
@@ -14,10 +15,12 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class RoomPersistenceMapper {
 
+    private final ApiExceptionHandler apiExceptionHandler;
     private final ObjectMapper objectMapper;
 
-    public RoomPersistenceMapper(ObjectMapper objectMapper) {
+    public RoomPersistenceMapper(ObjectMapper objectMapper, ApiExceptionHandler apiExceptionHandler) {
         this.objectMapper = objectMapper;
+        this.apiExceptionHandler = apiExceptionHandler;
     }
 
     public RoomJpaEntity toEntity(Room room) {
@@ -81,7 +84,7 @@ public class RoomPersistenceMapper {
         e.setSeekAndDestroyCooldownSeconds(s.getSeekAndDestroy_cooldown_seconds());
         e.setSeekAndDestroyDurationSeconds(s.getSeekAndDestroy_duration_seconds());
         e.setTeamPowerupSettingsJson(teamPowerupSettingsToJson(s.getTeamPowerupSettings()));
-        e.setBoundaryJson(boundaryToJson(s.getBoundary())); //saves boundary as JSON
+        e.setBoundaryJson(boundaryToJson(s.getBoundary())); //saves boundary as JSONapiExceptionHandler
         return e;
     }
 
