@@ -39,11 +39,11 @@ class PolygonBoundaryTest {
     }
     @Test
     void pointInNotchOutside() {
-        assertTrue(L_SHAPE.containsCoordinates(p(20,20)));
+        assertFalse(L_SHAPE.containsCoordinates(p(20,20)));
     }
     @Test 
     void pointFarAwayOutside() {
-        assertTrue(L_SHAPE.containsCoordinates(p(100,100)));
+        assertFalse(L_SHAPE.containsCoordinates(p(100,100)));
     }
 
 }
