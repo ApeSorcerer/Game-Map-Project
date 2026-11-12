@@ -114,8 +114,14 @@ public class RoomManager {
     public void endGame(String roomCode, PlayerId playerId) {
         Room room = getRoomOrThrow(roomCode);
         room.endGame(playerId);
-        roomRepository.save(room);
+        // Broadcast end notification while the websocket connections are still registered
         roomUpdateNotifier.notifyGameEnded(roomCode, room);
+
+        // State cleanup and then delete the room
+        connections.removeRoom(roomCode);
+        powerupStates.removeRoom(roomCode);
+        seekAndDestroyTargets.removeRoom(roomCode);
+        roomRepository.deleteByRoomCode(new RoomCode(roomCode));
     }
     public void leaveRoom(String roomCode, PlayerId playerId) {
         Room room = getRoom(roomCode);
