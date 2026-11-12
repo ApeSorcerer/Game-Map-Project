@@ -30,7 +30,8 @@ public class RoomController {
     public Map<String,Object> createRoom(@RequestBody PlayerRequest request) {
         Player player = new Player(new PlayerId(nextPlayerId.getAndIncrement()),request.name());
         Room room = roomManager.createRoom(player);
-        String token = tokenService.createToken(room.getRoomCode().toString(),player.getId().value());
+        String token = tokenService.createToken(room.getRoomCode(),player.getId().value()
+        );
         return Map.of("room",room,"playerId",player.getId().value(),"token",token);
     }
 
@@ -55,25 +56,31 @@ public class RoomController {
     @PutMapping("/{roomCode}/settings")
     public ResponseEntity<?> updateSettings(
             @PathVariable String roomCode,
+            @RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestBody UpdateSettingsRequest request) {
 
         if (request.getSettings() == null) {
             return ResponseEntity.badRequest().body("No settings were sent");
         }
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            return ResponseEntity.status(401).body("Missing session token");
+        }
+        PlayerSessionTokenService.PlayerIdentity identity;
+
+        try {
+            identity = tokenService.validateToken(authorization.substring(7));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(401).body("Invalid session token");
+        }
+
+        if (!identity.roomCode().equals(roomCode)) {
+            return ResponseEntity.status(403).body("Token does not belong to this room");
+        }
         Room updatedRoom = roomManager.updateSettings(
                 roomCode,
-                new PlayerId(request.getPlayerId()),
+                new PlayerId(identity.playerId()),
                 request.getSettings()
         );
         return ResponseEntity.ok(updatedRoom);
-    }
-
-
-    @PostMapping("/{roomCode}/leave/{playerId}")
-    public void leaveRoom(
-            @PathVariable String roomCode,
-            @PathVariable long playerId) {
-
-        roomManager.leaveRoom(roomCode, new PlayerId(playerId));
     }
 }

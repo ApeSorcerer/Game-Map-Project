@@ -22,17 +22,18 @@ public class RoomManager {
     private final ConnectionRegistry connections;
     private final PowerupStateRepository powerupStates;
     private final SeekAndDestroyTargetRepository seekAndDestroyTargets;
-
+    private final PlayerSessionTokenService tokenService;
     private final RoomUpdateNotifier roomUpdateNotifier;
 
     public RoomManager(RoomRepository roomRepository, ConnectionRegistry connections, PowerupStateRepository powerupStates,
                        SeekAndDestroyTargetRepository seekAndDestroyTargets,
-                       RoomUpdateNotifier roomUpdateNotifier) {
+                       RoomUpdateNotifier roomUpdateNotifier,PlayerSessionTokenService tokenService) {
         this.roomRepository = roomRepository;
         this.connections = connections;
         this.powerupStates = powerupStates;
         this.seekAndDestroyTargets = seekAndDestroyTargets;
         this.roomUpdateNotifier = roomUpdateNotifier;
+        this.tokenService = tokenService;
     }
     public Room createRoom(Player host){
         RoomCode thisCode = generateRoomCode();
@@ -113,12 +114,14 @@ public class RoomManager {
             connections.removeRoom(roomCode);
             powerupStates.removeRoom(roomCode);
             seekAndDestroyTargets.removeRoom(roomCode);
+            tokenService.revokeRoomTokens(roomCode);
         } else {
             room.removePlayer(playerId);
             roomRepository.save(room);
             connections.removePlayer(roomCode, playerId);
             powerupStates.removePlayer(roomCode, playerId);
             seekAndDestroyTargets.removePlayer(roomCode, playerId);
+            tokenService.revokePlayerTokens(roomCode,playerId.value());
             roomUpdateNotifier.notifyRoomUpdated(roomCode, room);
         }
     }

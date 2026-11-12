@@ -11,6 +11,7 @@ import com.softwareProject.game_map.domain.model.PlayerLocationData;
 import com.softwareProject.game_map.domain.model.Powerup;
 import com.softwareProject.game_map.domain.model.Room;
 import com.softwareProject.game_map.domain.model.TeamId;
+import com.softwareProject.game_map.application.PlayerSessionTokenService;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -31,10 +32,11 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private final ObjectMapper objectMapper;
     private final WebSocketMessageService webSocketMessageService;
     private final RoomConnectionRegistry connections;
+    private final PlayerSessionTokenService tokenService;
 
     public GameWebSocketHandler(RoomManager roomManager,LocationVisibilityService visibilityService, TeamService teamService,
                                 PowerupsService powerupsService, WebSocketMessageService webSocketMessageService,
-                                RoomConnectionRegistry connections, ObjectMapper objectMapper) {
+                                RoomConnectionRegistry connections, ObjectMapper objectMapper,PlayerSessionTokenService tokenService) {
         this.roomManager = roomManager;
         this.visibilityService = visibilityService;
         this.teamService = teamService;
@@ -42,6 +44,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         this.webSocketMessageService = webSocketMessageService;
         this.connections = connections;
         this.objectMapper = objectMapper;
+        this.tokenService = tokenService;
     }
 
 
@@ -203,20 +206,39 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     public void afterConnectionEstablished(WebSocketSession session) throws Exception {
         String path = session.getUri().getPath();
         String[] parts = path.split("/");
+        if(parts.length !=4){
+            session.close(CloseStatus.POLICY_VIOLATION);
+            return;
+        }
         String roomCode = parts[2];
+        String token = org.springframework.web.util.UriComponentsBuilder.fromUri(session.getUri()).build().getQueryParams().getFirst("token");
+        PlayerSessionTokenService.PlayerIdentity identity;
 
-        //TODO Will require actual secure authentication later
-        // Currently a client could technically fake the id
-        PlayerId playerId = new PlayerId(Long.parseLong(parts[3]));
+        try{
+            identity = tokenService.validateToken(token);
+        } catch (IllegalArgumentException e){
+            session.close(CloseStatus.POLICY_VIOLATION);
+            return;
+        }
+        long requestedPlayerId;
 
+        try{
+            requestedPlayerId = Long.parseLong(parts[3]);
+        } catch (NumberFormatException e){
+            session.close(CloseStatus.POLICY_VIOLATION);
+            return;
+        }
+        if (!identity.roomCode().equals(roomCode) || identity.playerId() != requestedPlayerId) {
+            session.close(CloseStatus.POLICY_VIOLATION);
+            return;
+        }
+
+        PlayerId playerId = new PlayerId(identity.playerId());
         Room room = roomManager.getRoom(roomCode);
-        if (room == null) return;
-
-        Player player = room.getPlayer(playerId);
-        if (player == null) return;
-
-        //Debug statement
-        System.out.println("Room Code :  " + roomCode + "\n Player ID: " + playerId);
+        if (room == null || room.getPlayer(playerId) == null) {
+            session.close(CloseStatus.POLICY_VIOLATION);
+            return;
+        }
 
         connections.register(roomCode, playerId.value(), session);
         powerupsService.sendCurrentState(roomCode, playerId);

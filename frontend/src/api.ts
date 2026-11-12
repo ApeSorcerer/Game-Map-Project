@@ -90,10 +90,12 @@ export async function joinRoom(roomCode: string, player: { name: string }): Prom
   };
 }
 
-export async function updateSettings(roomCode: string, playerId: number, settings: GameSettings): Promise<Room> {
+export async function updateSettings(roomCode: string,token: string, settings: GameSettings): Promise<Room> {
   const room = await request<Room>(`/rooms/${encodeURIComponent(roomCode)}/settings`, {
     method: 'PUT',
-    body: JSON.stringify({ playerId, settings }),
+    headers: {Authorization:  `Bearer ${token}`,
+    },
+    body: JSON.stringify({ settings }),
   });
   if (!room) throw new ApiError('The server did not return the room.');
   return normalizeRoom(room);

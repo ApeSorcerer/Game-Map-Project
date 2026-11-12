@@ -34,6 +34,18 @@ public class PlayerSessionTokenService {
     public void revokeToken(String token) {
         tokens.remove(token);
     }
-
+    public void revokePlayerTokens(String roomCode, long playerId) {
+        tokens.entrySet().removeIf(entry ->
+                entry.getValue().roomCode().equals(roomCode)
+                        && entry.getValue().playerId() == playerId
+        );
+    }
+    public void revokeRoomTokens(String roomCode) {
+        tokens.entrySet().removeIf(entry ->
+                entry.getValue().roomCode().equals(roomCode)
+        );
+    }
     public record PlayerIdentity(String roomCode, long playerId){}
 }
+
+

@@ -91,6 +91,7 @@ export function useGameSession() {
   const resetToHome = useCallback((message: string | null = null) => {
     setRoom(null);
     setMe(null);
+    setToken(null);
     setLocations({});
     latestCoords.current = null;
     setConnection('disconnected');
@@ -120,6 +121,7 @@ export function useGameSession() {
         }
         setRoom(found);
         setMe(stored.player);
+        setToken(stored.token);
         setView(stored.inGame || found.started === true ? 'game' : 'lobby');
       })
       .catch(err => {
@@ -342,13 +344,13 @@ export function useGameSession() {
   });
 
   useEffect(() => {
-    if (!roomCode || myId === null) return;
+    if (!roomCode || myId === null || !token) return;
     let socket: WebSocket | null = null;
     let retries = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let disposed = false;
     const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
-    const url = `${protocol}://${location.host}/game/${roomCode}/${myId}`;
+    const url = `${protocol}://${location.host}/game/${roomCode}/${myId}?token=${encodeURIComponent(token)}`;
 
     const connect = () => {
       setConnection(retries === 0 ? 'connecting' : 'reconnecting');
@@ -367,9 +369,13 @@ export function useGameSession() {
           // ignore anything that isn't one of our JSON messages
         }
       };
-      socket.onclose = () => {
+      socket.onclose = (event) => {
         if (disposed) return;
         socketRef.current = null;
+        if (event.code === 1008) {
+          resetToHome('Your session is invalid or has expired. Please join again.');
+          return;
+        }
         if (retries >= RECONNECT_ATTEMPTS) {
           setConnection('disconnected');
           return;
@@ -387,7 +393,7 @@ export function useGameSession() {
       socket?.close();
       socketRef.current = null;
     };
-  }, [roomCode, myId, connectAttempt]);
+  }, [roomCode, myId, token, connectAttempt]);
 
   // ---- location sharing ---------------------------------------------------------------------
 
@@ -494,7 +500,13 @@ export function useGameSession() {
   const saveSettings = (settings: GameSettings) =>
     run(async () => {
       if (!room || !me || !isHost) throw new api.ApiError('Only the host can change settings.');
-      const updated = await api.updateSettings(room.roomCode, me.id, settings);
+      if (!token) throw new api.ApiError('Missing session token.');
+
+      const updated = await api.updateSettings(
+          room.roomCode,
+          token,
+          settings
+      );
       setRoom(prev => (prev?.roomCode === updated.roomCode ? updated : prev));
     }, 'settings');
 
