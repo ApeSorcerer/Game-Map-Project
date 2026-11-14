@@ -1,11 +1,15 @@
 package com.softwareProject.game_map.adapters.persistence.mapper;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import org.springframework.stereotype.Component;
 
 import com.softwareProject.game_map.adapters.persistence.entities.GameSettingsJpaEmbeddable;
 import com.softwareProject.game_map.domain.model.GameBoundary;
 import com.softwareProject.game_map.domain.model.GameSettings;
 import com.softwareProject.game_map.domain.model.LocationAccuracy;
+import com.softwareProject.game_map.domain.model.TeamPowerupSettings;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -36,7 +40,9 @@ public class GameSettingsPersistenceMapper {
         embeddable.setPowerupsAllowed(settings.getAllowedPowerups());
         embeddable.setUavCooldownSeconds(settings.getUAV_cooldown_seconds());
         embeddable.setUavDurationSeconds(settings.getUAV_duration_seconds());
-        embeddable.setUavRadiusMeters(settings.getUAV_radius_meters());
+        embeddable.setSeekAndDestroyCooldownSeconds(settings.getSeekAndDestroy_cooldown_seconds());
+        embeddable.setSeekAndDestroyDurationSeconds(settings.getSeekAndDestroy_duration_seconds());
+        embeddable.setTeamPowerupSettingsJson(teamPowerupSettingsToJson(settings.getTeamPowerupSettings()));
         embeddable.setBoundaryJson(boundaryToJson(settings.getBoundary()));
         return embeddable;
     }
@@ -54,9 +60,33 @@ public class GameSettingsPersistenceMapper {
         settings.setAllowedPowerups(embeddable.getPowerupsAllowed());
         settings.setUAV_cooldown_seconds(embeddable.getUavCooldownSeconds());
         settings.setUAV_duration_seconds(embeddable.getUavDurationSeconds());
-        settings.setUAV_radius_meters(embeddable.getUavRadiusMeters());
+        // rows written before Seek and Destroy existed have no value; fall back to the domain defaults
+        GameSettings defaults = new GameSettings();
+        settings.setSeekAndDestroy_cooldown_seconds(embeddable.getSeekAndDestroyCooldownSeconds() == null
+                ? defaults.getSeekAndDestroy_cooldown_seconds() : embeddable.getSeekAndDestroyCooldownSeconds());
+        settings.setSeekAndDestroy_duration_seconds(embeddable.getSeekAndDestroyDurationSeconds() == null
+                ? defaults.getSeekAndDestroy_duration_seconds() : embeddable.getSeekAndDestroyDurationSeconds());
+        settings.setTeamPowerupSettings(teamPowerupSettingsFromJson(embeddable.getTeamPowerupSettingsJson()));
         settings.setBoundary(boundaryFromJson(embeddable.getBoundaryJson()));
         return settings;
+    }
+
+    private String teamPowerupSettingsToJson(Map<Long, TeamPowerupSettings> teamSettings) {
+        try {
+            return objectMapper.writeValueAsString(teamSettings);
+        } catch (JacksonException ex) {
+            throw new IllegalStateException("Couldn't save team powerup settings", ex);
+        }
+    }
+
+    private Map<Long, TeamPowerupSettings> teamPowerupSettingsFromJson(String json) {
+        if (json == null || json.isBlank()) return Map.of();
+        try {
+            var type = objectMapper.getTypeFactory().constructMapType(HashMap.class, Long.class, TeamPowerupSettings.class);
+            return objectMapper.readValue(json, type);
+        } catch (JacksonException ex) {
+            throw new IllegalStateException("Couldn't read team powerup settings", ex);
+        }
     }
 
     // Serialised via the GameBoundary type so the polymorphic subtype is kept for rebuilding.

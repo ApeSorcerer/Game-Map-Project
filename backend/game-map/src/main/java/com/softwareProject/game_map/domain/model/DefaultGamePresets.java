@@ -38,7 +38,7 @@ public final class DefaultGamePresets {
         settings.setTeamSize(6);
         settings.setLetPlayersJoinMidgame(true);
         enablePowerups(settings, Powerup.UAV);
-        configureUav(settings, 30, 180, 300);
+        configureUav(settings, 30, 180);
         return settings;
     }
 
@@ -51,7 +51,7 @@ public final class DefaultGamePresets {
         settings.setTeamSize(5);
         settings.setLetPlayersJoinMidgame(false);
         enablePowerups(settings, Powerup.UAV, Powerup.SeekAndDestroy);
-        configureUav(settings, 15, 300, 250);
+        configureUav(settings, 15, 300);
         return settings;
     }
 
@@ -66,7 +66,7 @@ public final class DefaultGamePresets {
         settings.setLetPlayersJoinMidgame(true);
         enablePowerups(settings, Powerup.UAV, Powerup.SeekAndDestroy,
                 Powerup.StormBomb, Powerup.Lie);
-        configureUav(settings, 20, 240, 200);
+        configureUav(settings, 20, 240);
         return settings;
     }
 
@@ -97,10 +97,8 @@ public final class DefaultGamePresets {
         settings.setAllowedPowerups(allowed);
     }
 
-    private static void configureUav(GameSettings settings, int durationSeconds,
-                                     int cooldownSeconds, int radiusMeters) {
+    private static void configureUav(GameSettings settings, int durationSeconds, int cooldownSeconds) {
         settings.setUAV_duration_seconds(durationSeconds);
         settings.setUAV_cooldown_seconds(cooldownSeconds);
-        settings.setUAV_radius_meters(radiusMeters);
     }
 }

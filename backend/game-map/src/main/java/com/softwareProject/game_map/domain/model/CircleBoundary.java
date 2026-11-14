@@ -1,5 +1,8 @@
 package com.softwareProject.game_map.domain.model;
 
+// IF A RULE IS CHANGED HERE, KEEP FRONTEND lib\boundary.ts
+// IN SYNC.
+
 public final class CircleBoundary implements GameBoundary {
     private final GeoPoint center;
     private final double radiusMeters;

@@ -4,7 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { getDefaultPresets } from '../api';
 import { ConnectionStatus } from '../components/ConnectionStatus';
 import { ControlFlag } from '../components/ControlFlag';
-import { AlertIcon, CheckIcon, UsersIcon } from '../components/icons';
+import { AlertIcon, CheckIcon, ChevronDownIcon, UsersIcon } from '../components/icons';
 import { NumberStepper } from '../components/NumberStepper';
 import { PlayerAvatar } from '../components/PlayerAvatar';
 import { RoomCode } from '../components/RoomCode';
@@ -29,9 +29,13 @@ import {
   type LocationVisibility,
   type GameBoundary,
   type GamePreset,
+  type Team,
+  type TeamPowerupSettings,
 } from '../types';
 import type { GameSession } from '../useGameSession';
 import { BoundaryEditor } from '../components/BoundaryEditor';
+import {validateBoundary } from '../lib/boundary';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../components/ui/collapsible';
 
 
 type Props = Pick<
@@ -133,6 +137,7 @@ export default function LobbyScreen(props: Props) {
             key={JSON.stringify(settings)}
             initial={settings}
             presets={presets}
+            teams={Object.values(room.teams ?? {}).sort((a, b) => a.id - b.id)}
             // the backend has no settings (and enforces no limit) until the host saves once
             saved={room.settings !== null}
             busy={busy}
@@ -161,8 +166,21 @@ export default function LobbyScreen(props: Props) {
                 <Setting term="Team size">{settings.teamSize > 0 ? `${settings.teamSize} players per team` : 'No team size limit'}</Setting>
                 <Setting term="Midgame joining">{settings.letPlayersJoinMidgame ? 'Allowed' : 'Closed'}</Setting>
                 <Setting term="Powerups">{settings.allowPowerups ? 'Enabled' : 'Disabled'}</Setting>
-                {settings.allowPowerups && <Setting term="Allowed powerups">{Object.entries(settings.allowedPowerups).filter(([, enabled]) => enabled).map(([powerup]) => POWERUP_LABELS[powerup as Powerup]).join(', ') || 'None'}</Setting>}
-                {settings.allowPowerups && settings.allowedPowerups.UAV && <Setting term="UAV duration / cooldown / radius">{settings.UAV_duration_seconds}s / {settings.UAV_cooldown_seconds}s / {settings.UAV_radius_meters}m</Setting>}
+                {settings.allowPowerups && <Setting term="Powerups enabled for team setup">{(Object.keys(POWERUP_LABELS) as Powerup[]).filter(powerup => settings.allowedPowerups[powerup]).map(powerup => POWERUP_LABELS[powerup]).join(', ') || 'None'}</Setting>}
+                {settings.allowPowerups && settings.allowedPowerups.UAV && <Setting term="Default UAV duration / cooldown">{settings.UAV_duration_seconds}s / {settings.UAV_cooldown_seconds}s</Setting>}
+                {settings.allowPowerups && settings.allowedPowerups.SeekAndDestroy && <Setting term="Default Seek and Destroy duration / cooldown">{settings.SeekAndDestroy_duration_seconds}s / {settings.SeekAndDestroy_cooldown_seconds}s</Setting>}
+                {Object.values(room.teams ?? {}).sort((a, b) => a.id - b.id).map(team => {
+                  const teamSettings = settings.teamPowerupSettings?.[team.id];
+                  const allowed = teamSettings?.allowedPowerups ?? settings.allowedPowerups;
+                  const enabled = (Object.keys(POWERUP_LABELS) as Powerup[]).filter(powerup => allowed[powerup]).map(powerup => POWERUP_LABELS[powerup]);
+                  const uavTiming = allowed.UAV
+                    ? ` · UAV ${teamSettings?.UAV_duration_seconds ?? settings.UAV_duration_seconds}s / ${teamSettings?.UAV_cooldown_seconds ?? settings.UAV_cooldown_seconds}s`
+                    : '';
+                  const seekTiming = allowed.SeekAndDestroy
+                    ? ` · Seek and Destroy ${teamSettings?.SeekAndDestroy_duration_seconds ?? settings.SeekAndDestroy_duration_seconds}s / ${teamSettings?.SeekAndDestroy_cooldown_seconds ?? settings.SeekAndDestroy_cooldown_seconds}s`
+                    : '';
+                  return <Setting key={team.id} term={`${team.name} powerups`}>{`${enabled.join(', ') || 'None'}${uavTiming}${seekTiming}`}</Setting>;
+                })}
               </dl>
             </section>
           </Card>
@@ -319,9 +337,30 @@ function Setting({ term, children }: { term: string; children: ReactNode }) {
 
 const LOCATION_ACCURACY_STEP = 10;
 
+function normalizeTeamPowerupSettings(
+  teams: Team[],
+  configured: Record<number, TeamPowerupSettings>,
+  defaults: TeamPowerupSettings,
+): Record<number, TeamPowerupSettings> {
+  return Object.fromEntries(teams.map(team => {
+    const saved = configured[team.id];
+    return [team.id, {
+      allowedPowerups: {
+        UAV: saved?.allowedPowerups?.UAV ?? defaults.allowedPowerups.UAV,
+        SeekAndDestroy: saved?.allowedPowerups?.SeekAndDestroy ?? defaults.allowedPowerups.SeekAndDestroy,
+      },
+      UAV_cooldown_seconds: saved?.UAV_cooldown_seconds ?? defaults.UAV_cooldown_seconds,
+      UAV_duration_seconds: saved?.UAV_duration_seconds ?? defaults.UAV_duration_seconds,
+      SeekAndDestroy_cooldown_seconds: saved?.SeekAndDestroy_cooldown_seconds ?? defaults.SeekAndDestroy_cooldown_seconds,
+      SeekAndDestroy_duration_seconds: saved?.SeekAndDestroy_duration_seconds ?? defaults.SeekAndDestroy_duration_seconds,
+    }];
+  }));
+}
+
 type SettingsFormProps = {
   initial: GameSettings;
   presets: GamePreset[];
+  teams: Team[];
   saved: boolean;
   busy: boolean;
   error: string | null;
@@ -330,7 +369,7 @@ type SettingsFormProps = {
   onChangedChange: (changed: boolean) => void;
 };
 
-function SettingsForm({ initial, presets, saved, busy, error, onSave, onChangedChange }: SettingsFormProps) {
+function SettingsForm({ initial, presets, teams, saved, busy, error, onSave, onChangedChange }: SettingsFormProps) {
   const titleId = useId();
   const [visibility, setVisibility] = useState<LocationVisibility>(initial.locationVisibility);
   // kept as text so the field can be cleared while typing
@@ -341,10 +380,16 @@ function SettingsForm({ initial, presets, saved, busy, error, onSave, onChangedC
   const [teamSize, setTeamSize] = useState(String(initial.teamSize));
   const [letPlayersJoinMidgame, setLetPlayersJoinMidgame] = useState(initial.letPlayersJoinMidgame);
   const [allowPowerups, setAllowPowerups] = useState(initial.allowPowerups);
-  const [allowedPowerups, setAllowedPowerups] = useState(initial.allowedPowerups);
+  const [allowedPowerups, setAllowedPowerups] = useState({
+    UAV: initial.allowedPowerups.UAV,
+    SeekAndDestroy: initial.allowedPowerups.SeekAndDestroy,
+  });
   const [uavCooldown, setUavCooldown] = useState(String(initial.UAV_cooldown_seconds));
   const [uavDuration, setUavDuration] = useState(String(initial.UAV_duration_seconds));
-  const [uavRadius, setUavRadius] = useState(String(initial.UAV_radius_meters));
+  const [seekAndDestroyCooldown, setSeekAndDestroyCooldown] = useState(String(initial.SeekAndDestroy_cooldown_seconds));
+  const [seekAndDestroyDuration, setSeekAndDestroyDuration] = useState(String(initial.SeekAndDestroy_duration_seconds));
+  const [teamPowerupSettings, setTeamPowerupSettings] = useState(initial.teamPowerupSettings ?? {});
+  const [teamPowerupsOpen, setTeamPowerupsOpen] = useState(false);
   const [presetId, setPresetId] = useState('');
 
   // fills every field from the preset; presets have no boundary, so the drawn one is kept
@@ -361,11 +406,36 @@ function SettingsForm({ initial, presets, saved, busy, error, onSave, onChangedC
     setTeamSize(String(next.teamSize));
     setLetPlayersJoinMidgame(next.letPlayersJoinMidgame);
     setAllowPowerups(next.allowPowerups);
-    setAllowedPowerups({ ...initial.allowedPowerups, ...next.allowedPowerups });
+    setAllowedPowerups({
+      UAV: next.allowedPowerups.UAV ?? false,
+      SeekAndDestroy: next.allowedPowerups.SeekAndDestroy ?? false,
+    });
     setUavCooldown(String(next.UAV_cooldown_seconds));
     setUavDuration(String(next.UAV_duration_seconds));
-    setUavRadius(String(next.UAV_radius_meters));
+    setSeekAndDestroyCooldown(String(next.SeekAndDestroy_cooldown_seconds));
+    setSeekAndDestroyDuration(String(next.SeekAndDestroy_duration_seconds));
+    // per-team overrides are keyed by this room's team IDs, so a preset can't carry them
+    setTeamPowerupSettings({});
   };
+  const currentTeamDefaults: TeamPowerupSettings = {
+    allowedPowerups,
+    UAV_cooldown_seconds: Number(uavCooldown),
+    UAV_duration_seconds: Number(uavDuration),
+    SeekAndDestroy_cooldown_seconds: Number(seekAndDestroyCooldown),
+    SeekAndDestroy_duration_seconds: Number(seekAndDestroyDuration),
+  };
+  const initialTeamDefaults: TeamPowerupSettings = {
+    allowedPowerups: {
+      UAV: initial.allowedPowerups.UAV,
+      SeekAndDestroy: initial.allowedPowerups.SeekAndDestroy,
+    },
+    UAV_cooldown_seconds: initial.UAV_cooldown_seconds,
+    UAV_duration_seconds: initial.UAV_duration_seconds,
+    SeekAndDestroy_cooldown_seconds: initial.SeekAndDestroy_cooldown_seconds,
+    SeekAndDestroy_duration_seconds: initial.SeekAndDestroy_duration_seconds,
+  };
+  const currentTeamConfigs = normalizeTeamPowerupSettings(teams, teamPowerupSettings, currentTeamDefaults);
+  const initialTeamConfigs = normalizeTeamPowerupSettings(teams, initial.teamPowerupSettings ?? {}, initialTeamDefaults);
   const changed = visibility !== initial.locationVisibility
     || Number(limit) !== initial.playerLimit
     || JSON.stringify(boundary) !== JSON.stringify(initial.boundary)
@@ -377,9 +447,12 @@ function SettingsForm({ initial, presets, saved, busy, error, onSave, onChangedC
     || Object.keys(allowedPowerups).some(key => allowedPowerups[key as Powerup] !== initial.allowedPowerups[key as Powerup])
     || Number(uavCooldown) !== initial.UAV_cooldown_seconds
     || Number(uavDuration) !== initial.UAV_duration_seconds
-    || Number(uavRadius) !== initial.UAV_radius_meters;
+    || Number(seekAndDestroyCooldown) !== initial.SeekAndDestroy_cooldown_seconds
+    || Number(seekAndDestroyDuration) !== initial.SeekAndDestroy_duration_seconds
+    || JSON.stringify(currentTeamConfigs) !== JSON.stringify(initialTeamConfigs)
   // unsaved defaults can be saved too, but they don't hold up starting the game
   const dirty = !saved || changed;
+  const boundaryProblem = validateBoundary(boundary);
 
 
   useEffect(() => {
@@ -395,6 +468,7 @@ function SettingsForm({ initial, presets, saved, busy, error, onSave, onChangedC
         aria-labelledby={titleId}
         onSubmit={event => {
           event.preventDefault();
+          if (boundaryProblem ) return; // catch bad form submit
           void onSave({
             locationVisibility: visibility,
             playerLimit: Number(limit),
@@ -407,7 +481,9 @@ function SettingsForm({ initial, presets, saved, busy, error, onSave, onChangedC
             allowedPowerups,
             UAV_cooldown_seconds: Number(uavCooldown),
             UAV_duration_seconds: Number(uavDuration),
-            UAV_radius_meters: Number(uavRadius),
+            SeekAndDestroy_cooldown_seconds: Number(seekAndDestroyCooldown),
+            SeekAndDestroy_duration_seconds: Number(seekAndDestroyDuration),
+            teamPowerupSettings: currentTeamConfigs,
           });
         }}
       >
@@ -468,12 +544,12 @@ function SettingsForm({ initial, presets, saved, busy, error, onSave, onChangedC
           value={letPlayersJoinMidgame ? 'allowed' : 'closed'} disabled={busy}
           onValueChange={value => setLetPlayersJoinMidgame(value === 'allowed')}
           options={[{ value: 'closed', label: 'Closed' }, { value: 'allowed', label: 'Allowed' }]} />
-        <SelectField label="Powerups" hint="Enable powerups for this game."
+        <SelectField label="Powerups" hint="Enable powerups, then choose which teams can use each one."
           value={allowPowerups ? 'enabled' : 'disabled'} disabled={busy}
           onValueChange={value => setAllowPowerups(value === 'enabled')}
           options={[{ value: 'disabled', label: 'Disabled' }, { value: 'enabled', label: 'Enabled' }]} />
         {allowPowerups && <fieldset className="flex flex-col gap-2 rounded-control border border-rule p-3">
-          <legend className="px-1 font-bold text-ink">Allowed powerups</legend>
+          <legend className="px-1 font-bold text-ink">Powerups enabled for team setup</legend>
           {(Object.keys(POWERUP_LABELS) as Powerup[]).map(powerup => <label key={powerup} className="flex min-h-9 items-center gap-2 text-ink-2">
             <input type="checkbox" checked={Boolean(allowedPowerups[powerup])} disabled={busy}
               onChange={event => setAllowedPowerups(prev => ({ ...prev, [powerup]: event.target.checked }))} />
@@ -483,8 +559,55 @@ function SettingsForm({ initial, presets, saved, busy, error, onSave, onChangedC
         {allowPowerups && allowedPowerups.UAV && <>
           <NumberStepper label="UAV duration" hint="How long the UAV stays active, in seconds." min={5} max={3600} step={5} value={uavDuration} onChange={setUavDuration} disabled={busy} required />
           <NumberStepper label="UAV cooldown" hint="Seconds before the UAV can be used again." min={0} max={86400} step={30} value={uavCooldown} onChange={setUavCooldown} disabled={busy} required />
-          <NumberStepper label="UAV radius" hint="Search radius in metres." min={50} max={100000} step={50} value={uavRadius} onChange={setUavRadius} disabled={busy} required />
         </>}
+        {allowPowerups && allowedPowerups.SeekAndDestroy && <>
+          <NumberStepper label="Seek and Destroy duration" hint="How long the selected target remains visible, in seconds." min={1} max={3600} step={5} value={seekAndDestroyDuration} onChange={setSeekAndDestroyDuration} disabled={busy} required />
+          <NumberStepper label="Seek and Destroy cooldown" hint="Seconds before Seek and Destroy can be used again." min={0} max={86400} step={30} value={seekAndDestroyCooldown} onChange={setSeekAndDestroyCooldown} disabled={busy} required />
+        </>}
+        {allowPowerups && teams.length > 0 && <Collapsible open={teamPowerupsOpen} onOpenChange={setTeamPowerupsOpen} className="rounded-control border border-rule p-3">
+          <CollapsibleTrigger asChild>
+            <Button variant="ghost" className="w-full justify-between px-1 text-left">
+              <span className="font-bold text-ink">Powerups by team</span>
+              <ChevronDownIcon className={cn('size-5 text-ink-3 transition-transform duration-200', teamPowerupsOpen && 'rotate-180')} />
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <fieldset className="mt-3 flex flex-col gap-3">
+              {teams.map(team => {
+            const config = currentTeamConfigs[team.id];
+            const updateConfig = (update: (previous: TeamPowerupSettings) => TeamPowerupSettings) => {
+              setTeamPowerupSettings(previous => ({
+                ...normalizeTeamPowerupSettings(teams, previous, currentTeamDefaults),
+                [team.id]: update(currentTeamConfigs[team.id]),
+              }));
+            };
+            return <div key={team.id} className="flex flex-col gap-2 border-t border-rule pt-3 first:border-0 first:pt-0">
+              <p className="font-bold text-ink">{team.name}</p>
+              {(Object.keys(POWERUP_LABELS) as Powerup[]).map(powerup => <label key={powerup} className="flex min-h-8 items-center gap-2 text-sm text-ink-2">
+                <input type="checkbox" checked={Boolean(config.allowedPowerups[powerup])} disabled={busy || !allowedPowerups[powerup]}
+                  onChange={event => updateConfig(previous => ({
+                    ...previous,
+                    allowedPowerups: { ...previous.allowedPowerups, [powerup]: event.target.checked },
+                  }))} />
+                {POWERUP_LABELS[powerup]}
+              </label>)}
+              {config.allowedPowerups.UAV && <div className="ml-6 flex flex-col gap-3">
+                <NumberStepper label={`${team.name} UAV duration`} hint="Active time for this team, in seconds." min={1} max={3600} step={5} value={String(config.UAV_duration_seconds)} disabled={busy}
+                  onChange={value => updateConfig(previous => ({ ...previous, UAV_duration_seconds: Number(value) }))} required />
+                <NumberStepper label={`${team.name} UAV cooldown`} hint="Cooldown for this team, in seconds." min={0} max={86400} step={30} value={String(config.UAV_cooldown_seconds)} disabled={busy}
+                  onChange={value => updateConfig(previous => ({ ...previous, UAV_cooldown_seconds: Number(value) }))} required />
+              </div>}
+              {config.allowedPowerups.SeekAndDestroy && <div className="ml-6 flex flex-col gap-3">
+                <NumberStepper label={`${team.name} Seek and Destroy duration`} hint="Active time for this team's selected target, in seconds." min={1} max={3600} step={5} value={String(config.SeekAndDestroy_duration_seconds)} disabled={busy}
+                  onChange={value => updateConfig(previous => ({ ...previous, SeekAndDestroy_duration_seconds: Number(value) }))} required />
+                <NumberStepper label={`${team.name} Seek and Destroy cooldown`} hint="Cooldown for this team, in seconds." min={0} max={86400} step={30} value={String(config.SeekAndDestroy_cooldown_seconds)} disabled={busy}
+                  onChange={value => updateConfig(previous => ({ ...previous, SeekAndDestroy_cooldown_seconds: Number(value) }))} required />
+              </div>}
+                </div>;
+              })}
+            </fieldset>
+          </CollapsibleContent>
+        </Collapsible>}
         <SelectField
           label="Team selection"
           hint="Choose whether players can pick their own team or the host assigns everyone."
@@ -521,7 +644,7 @@ function SettingsForm({ initial, presets, saved, busy, error, onSave, onChangedC
           type="submit"
           variant="secondary"
           size="lg"
-          disabled={busy || !dirty}
+          disabled={busy || !dirty || boundaryProblem !== null}
           loading={busy}
           // "Saved" is a status, not a blocked action, so it keeps the normal cursor
           className={cn('w-full', !dirty && !busy && 'border-go text-go-strong disabled:cursor-default disabled:opacity-100')}

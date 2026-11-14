@@ -18,9 +18,12 @@ public class GameSettingsJpaEmbeddable {
     // Boundary stored as JSON
     @Column(name = "boundary_json", columnDefinition = "TEXT")
     private String boundaryJson;
+    @Column(name = "team_powerups_json", columnDefinition = "TEXT")
+    private String teamPowerupSettingsJson;
     private int uavCooldownSeconds;
     private int uavDurationSeconds;
-    private int uavRadiusMeters;
+    private Integer seekAndDestroyCooldownSeconds = 300;
+    private Integer seekAndDestroyDurationSeconds = 30;
 
     // Collection table is owner-specific: each owning entity sets it via @AssociationOverride.
     @ElementCollection
@@ -46,12 +49,16 @@ public class GameSettingsJpaEmbeddable {
     public void setAllowPowerups(boolean v) { allowPowerups = v; }
     public String getBoundaryJson() { return boundaryJson; }
     public void setBoundaryJson(String v) { boundaryJson = v; }
+    public String getTeamPowerupSettingsJson() { return teamPowerupSettingsJson; }
+    public void setTeamPowerupSettingsJson(String v) { teamPowerupSettingsJson = v; }
     public int getUavCooldownSeconds() { return uavCooldownSeconds; }
     public void setUavCooldownSeconds(int v) { uavCooldownSeconds = v; }
     public int getUavDurationSeconds() { return uavDurationSeconds; }
     public void setUavDurationSeconds(int v) { uavDurationSeconds = v; }
-    public int getUavRadiusMeters() { return uavRadiusMeters; }
-    public void setUavRadiusMeters(int v) { uavRadiusMeters = v; }
+    public Integer getSeekAndDestroyCooldownSeconds() { return seekAndDestroyCooldownSeconds; }
+    public void setSeekAndDestroyCooldownSeconds(int v) { seekAndDestroyCooldownSeconds = v; }
+    public Integer getSeekAndDestroyDurationSeconds() { return seekAndDestroyDurationSeconds; }
+    public void setSeekAndDestroyDurationSeconds(int v) { seekAndDestroyDurationSeconds = v; }
     public Map<Powerup, Boolean> getPowerupsAllowed() { return powerupsAllowed; }
     public void setPowerupsAllowed(Map<Powerup, Boolean> v) { powerupsAllowed = v == null ? new HashMap<>() : new HashMap<>(v); }
 }
