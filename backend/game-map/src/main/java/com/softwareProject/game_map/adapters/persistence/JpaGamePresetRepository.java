@@ -9,6 +9,7 @@ import org.springframework.stereotype.Repository;
 import com.softwareProject.game_map.adapters.persistence.entities.GamePresetJpaEntity;
 import com.softwareProject.game_map.adapters.persistence.mapper.GamePresetPersistenceMapper;
 import com.softwareProject.game_map.domain.model.GamePreset;
+import com.softwareProject.game_map.domain.model.PlayerId;
 import com.softwareProject.game_map.domain.repository.GamePresetRepository;
 
 @Repository
@@ -54,9 +55,9 @@ public class JpaGamePresetRepository
     }
 
     @Override
-    public List<GamePreset> findByHostId(String hostId) {
+    public List<GamePreset> findByHostId(PlayerId hostId) {
 
-        return jpaRepository.findByHostId(hostId)
+        return jpaRepository.findByHostId(hostId.value())
                 .stream()
                 .map(mapper::toDomain)
                 .toList();

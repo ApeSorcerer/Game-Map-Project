@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 import com.softwareProject.game_map.domain.model.GamePreset;
+import com.softwareProject.game_map.domain.model.PlayerId;
 
 public interface GamePresetRepository {
 
@@ -14,7 +15,7 @@ public interface GamePresetRepository {
 
     List<GamePreset> findAll();
 
-    List<GamePreset> findByHostId(String hostId);
+    List<GamePreset> findByHostId(PlayerId hostId);
 
     List<GamePreset> findDefaults();
 

@@ -5,11 +5,14 @@ import jakarta.persistence.AssociationOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 @Entity
@@ -23,8 +26,16 @@ public class GamePresetJpaEntity {
     @Column(nullable = false)
     private String name;
 
+    // Null for default presets.
     @Column(name = "host_id")
-    private String hostId;
+    private Long hostId;
+
+    // Read-only view of host_id: gives the column its foreign key to the owning host account,
+    // which outlives the host's rooms.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "host_id", insertable = false, updatable = false,
+            foreignKey = @ForeignKey(name = "fk_game_presets_host"))
+    private HostAccountJpaEntity host;
 
     @Embedded
     @AssociationOverride(
@@ -52,11 +63,11 @@ public class GamePresetJpaEntity {
         this.name = name;
     }
 
-    public String getHostId() {
+    public Long getHostId() {
         return hostId;
     }
 
-    public void setHostId(String hostId) {
+    public void setHostId(Long hostId) {
         this.hostId = hostId;
     }
 

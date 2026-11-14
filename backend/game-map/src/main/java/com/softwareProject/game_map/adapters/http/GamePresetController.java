@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.softwareProject.game_map.domain.model.GamePreset;
+import com.softwareProject.game_map.domain.model.PlayerId;
 import com.softwareProject.game_map.application.GamePresetService;
 
 @RestController
@@ -34,8 +35,8 @@ public class GamePresetController {
     // GET /api/presets?hostId=...
     @GetMapping
     public List<GamePreset> getAvailablePresets(
-            @RequestParam String hostId) {
-        return gamePresetService.getAvailablePresets(hostId);
+            @RequestParam long hostId) {
+        return gamePresetService.getAvailablePresets(new PlayerId(hostId));
     }
 
     // GET /api/presets/all (admin use)
@@ -61,8 +62,8 @@ public class GamePresetController {
     // GET /api/presets/host/{hostId}
     @GetMapping("/host/{hostId}")
     public List<GamePreset> getPresetsByHost(
-            @PathVariable String hostId) {
-        return gamePresetService.getPresetsByHost(hostId);
+            @PathVariable long hostId) {
+        return gamePresetService.getPresetsByHost(new PlayerId(hostId));
     }
 
     // GET /api/presets/{id}
@@ -84,7 +85,7 @@ public class GamePresetController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deletePreset(
             @PathVariable Long id,
-            @RequestParam String hostId) {
-        gamePresetService.deletePreset(id, hostId);
+            @RequestParam long hostId) {
+        gamePresetService.deletePreset(id, new PlayerId(hostId));
     }
 }

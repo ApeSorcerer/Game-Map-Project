@@ -11,7 +11,7 @@ import com.softwareProject.game_map.adapters.persistence.entities.GamePresetJpaE
 public interface SpringDataGamePresetRepository
         extends JpaRepository<GamePresetJpaEntity, Long> {
 
-    List<GamePresetJpaEntity> findByHostId(String hostId);
+    List<GamePresetJpaEntity> findByHostId(Long hostId);
 
     List<GamePresetJpaEntity> findByHostIdIsNull();
 

@@ -18,11 +18,10 @@ public class RoomController {
         this.roomManager = roomManager;
     }
 
-    //recieves create request:
+    // The host's player id comes from their account, so only the username is needed.
     @PostMapping
-    public Room createRoom(@RequestBody PlayerRequest request) {
-        Player player = new Player(new PlayerId(request.id()), request.name());
-        return roomManager.createRoom(player);
+    public Room createRoom(@RequestBody CreateRoomRequest request) {
+        return roomManager.createRoom(request.name());
     }
 
     @GetMapping("/{roomCode}")
