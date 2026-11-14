@@ -57,7 +57,8 @@ export const POWERUP_LABELS: Record<Powerup, string> = {
 export type GamePreset = {
   id: number;
   name: string;
-  hostId: string | null;
+  /** The owning host's id (their player id as host); null for built-in presets. */
+  hostId: number | null;
   settings: GameSettings;
 };
 

@@ -458,9 +458,9 @@ export function useGameSession() {
 
   const createRoom = () =>
     run(async () => {
-      const player = { id: deviceId(), name: validateName(name) };
-      const newRoom : Room = await api.createRoom(player);
-      enterRoom(newRoom, player);
+      // hosts play under their account id rather than this device's, so their presets follow the username
+      const newRoom: Room = await api.createRoom(validateName(name));
+      enterRoom(newRoom, newRoom.host);
     });
 
   const joinRoom = () =>

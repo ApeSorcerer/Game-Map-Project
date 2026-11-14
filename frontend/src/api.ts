@@ -57,8 +57,9 @@ export function getRoom(roomCode: string): Promise<Room | null> {
   return request<Room>(`/rooms/${encodeURIComponent(roomCode)}`).then(room => room && normalizeRoom(room));
 }
 
-export async function createRoom(host: Player): Promise<Room> {
-  const room = await request<Room>('/rooms', { method: 'POST', body: JSON.stringify(host) });
+// The server signs the host in by name; their player id in the room is their account id (room.host.id).
+export async function createRoom(hostName: string): Promise<Room> {
+  const room = await request<Room>('/rooms', { method: 'POST', body: JSON.stringify({ name: hostName }) });
   if (!room) throw new ApiError('The server did not return a room.');
   return normalizeRoom(room);
 }
@@ -83,8 +84,19 @@ export async function updateSettings(roomCode: string, playerId: number, setting
   return normalizeRoom(room);
 }
 
-export async function getDefaultPresets(): Promise<GamePreset[]> {
-  return (await request<GamePreset[]>('/api/presets/defaults')) ?? [];
+// The built-in presets followed by the host's own saved ones.
+export async function getAvailablePresets(hostId: number): Promise<GamePreset[]> {
+  return (await request<GamePreset[]>(`/api/presets?hostId=${encodeURIComponent(hostId)}`)) ?? [];
+}
+
+// Saves the settings as a custom preset owned by the host.
+export async function createPreset(hostId: number, name: string, settings: GameSettings): Promise<GamePreset> {
+  const preset = await request<GamePreset>('/api/presets', {
+    method: 'POST',
+    body: JSON.stringify({ name, hostId, settings }),
+  });
+  if (!preset) throw new ApiError('The server did not return the preset.');
+  return preset;
 }
 
 export function errorMessage(error: unknown): string {

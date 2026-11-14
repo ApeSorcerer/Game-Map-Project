@@ -1,7 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 
-import { getDefaultPresets } from '../api';
+import { createPreset, errorMessage, getAvailablePresets } from '../api';
 import { ConnectionStatus } from '../components/ConnectionStatus';
 import { ControlFlag } from '../components/ControlFlag';
 import { AlertIcon, CheckIcon, ChevronDownIcon, UsersIcon } from '../components/icons';
@@ -22,6 +22,7 @@ import {
   LOCATION_ACCURACY_MAX,
   PLAYER_LIMIT_MAX,
   PLAYER_LIMIT_MIN,
+  DEFAULT_SETTINGS,
   VISIBILITY_LABELS,
   POWERUP_LABELS,
   type Powerup,
@@ -60,7 +61,7 @@ export default function LobbyScreen(props: Props) {
   const colors = playerColors(room.players);
   const playersTitleId = useId();
   const settingsTitleId = useId();
-  const presets = useDefaultPresets(isHost);
+  const { presets, savePreset } = useHostPresets(isHost ? me.id : null);
 
   return (
     // grid-cols-1 (minmax(0, 1fr)) so a long unbroken name truncates instead of widening the page on phones
@@ -137,6 +138,7 @@ export default function LobbyScreen(props: Props) {
             key={JSON.stringify(settings)}
             initial={settings}
             presets={presets}
+            onSavePreset={savePreset}
             teams={Object.values(room.teams ?? {}).sort((a, b) => a.id - b.id)}
             // the backend has no settings (and enforces no limit) until the host saves once
             saved={room.settings !== null}
@@ -218,18 +220,29 @@ export default function LobbyScreen(props: Props) {
   );
 }
 
-/** Loads the built-in presets once for the host; an unreachable server just means no preset dropdown. */
-function useDefaultPresets(enabled: boolean): GamePreset[] {
+type SavePreset = (name: string, settings: GameSettings) => Promise<GamePreset>;
+
+/**
+ * Loads the built-in and the host's saved presets, and adds newly saved custom ones to that list.
+ * An unreachable server just means no preset dropdown.
+ */
+function useHostPresets(hostId: number | null): { presets: GamePreset[]; savePreset: SavePreset } {
   const [presets, setPresets] = useState<GamePreset[]>([]);
   useEffect(() => {
-    if (!enabled) return;
+    if (hostId === null) return;
     let cancelled = false;
-    getDefaultPresets()
+    getAvailablePresets(hostId)
       .then(loaded => { if (!cancelled) setPresets(loaded); })
       .catch(() => { if (!cancelled) setPresets([]); });
     return () => { cancelled = true; };
-  }, [enabled]);
-  return presets;
+  }, [hostId]);
+  const savePreset = useCallback<SavePreset>(async (name, settings) => {
+    if (hostId === null) throw new Error('Only the host can save presets.');
+    const created = await createPreset(hostId, name, settings);
+    setPresets(previous => [...previous, created]);
+    return created;
+  }, [hostId]);
+  return { presets, savePreset };
 }
 
 function TeamsPanel({ room, me, busy, isHost, playersChooseTeams, onCreate, onAssign }: {
@@ -357,9 +370,33 @@ function normalizeTeamPowerupSettings(
   }));
 }
 
+/**
+ * Whether two sets of settings are the same as far as a preset is concerned. The boundary and the
+ * per-team overrides are tied to a place and to this room's teams, so they are left out.
+ */
+function sameAsPreset(current: GameSettings, preset: GameSettings): boolean {
+  return current.locationVisibility === preset.locationVisibility
+    && current.playerLimit === preset.playerLimit
+    && current.locationAccuracy === preset.locationAccuracy
+    && current.playersChooseTeams === preset.playersChooseTeams
+    && current.teamSize === preset.teamSize
+    && current.letPlayersJoinMidgame === preset.letPlayersJoinMidgame
+    && current.allowPowerups === preset.allowPowerups
+    && (Object.keys(POWERUP_LABELS) as Powerup[]).every(
+      powerup => Boolean(current.allowedPowerups[powerup]) === Boolean(preset.allowedPowerups?.[powerup]))
+    && current.UAV_cooldown_seconds === preset.UAV_cooldown_seconds
+    && current.UAV_duration_seconds === preset.UAV_duration_seconds
+    && current.SeekAndDestroy_cooldown_seconds === preset.SeekAndDestroy_cooldown_seconds
+    && current.SeekAndDestroy_duration_seconds === preset.SeekAndDestroy_duration_seconds;
+}
+
+const PRESET_NAME_MAX_LENGTH = 40;
+
 type SettingsFormProps = {
   initial: GameSettings;
   presets: GamePreset[];
+  /** Saves the given settings as a new custom preset for the host. */
+  onSavePreset: SavePreset;
   teams: Team[];
   saved: boolean;
   busy: boolean;
@@ -369,7 +406,7 @@ type SettingsFormProps = {
   onChangedChange: (changed: boolean) => void;
 };
 
-function SettingsForm({ initial, presets, teams, saved, busy, error, onSave, onChangedChange }: SettingsFormProps) {
+function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, error, onSave, onChangedChange }: SettingsFormProps) {
   const titleId = useId();
   const [visibility, setVisibility] = useState<LocationVisibility>(initial.locationVisibility);
   // kept as text so the field can be cleared while typing
@@ -391,6 +428,10 @@ function SettingsForm({ initial, presets, teams, saved, busy, error, onSave, onC
   const [teamPowerupSettings, setTeamPowerupSettings] = useState(initial.teamPowerupSettings ?? {});
   const [teamPowerupsOpen, setTeamPowerupsOpen] = useState(false);
   const [presetId, setPresetId] = useState('');
+  // null while the preset name field is closed
+  const [presetName, setPresetName] = useState<string | null>(null);
+  const [savingPreset, setSavingPreset] = useState(false);
+  const [presetError, setPresetError] = useState<string | null>(null);
 
   // fills every field from the preset; presets have no boundary, so the drawn one is kept
   const applyPreset = (id: string) => {
@@ -453,6 +494,42 @@ function SettingsForm({ initial, presets, teams, saved, busy, error, onSave, onC
   // unsaved defaults can be saved too, but they don't hold up starting the game
   const dirty = !saved || changed;
   const boundaryProblem = validateBoundary(boundary);
+  const currentSettings: GameSettings = {
+    locationVisibility: visibility,
+    playerLimit: Number(limit),
+    boundary,
+    locationAccuracy: Number(locationAccuracy),
+    playersChooseTeams,
+    teamSize: Number(teamSize),
+    letPlayersJoinMidgame,
+    allowPowerups,
+    allowedPowerups,
+    UAV_cooldown_seconds: Number(uavCooldown),
+    UAV_duration_seconds: Number(uavDuration),
+    SeekAndDestroy_cooldown_seconds: Number(seekAndDestroyCooldown),
+    SeekAndDestroy_duration_seconds: Number(seekAndDestroyDuration),
+    teamPowerupSettings: currentTeamConfigs,
+  };
+  // only offer to save settings that aren't already the defaults or one of the presets
+  const canSaveAsPreset = ![DEFAULT_SETTINGS, ...presets.map(preset => preset.settings)]
+    .some(existing => sameAsPreset(currentSettings, existing));
+  const trimmedPresetName = presetName?.trim() ?? '';
+
+  const savePreset = async () => {
+    if (!trimmedPresetName || boundaryProblem || savingPreset) return;
+    setSavingPreset(true);
+    setPresetError(null);
+    try {
+      // per-team overrides are keyed by this room's team IDs, so they stay out of the preset
+      const created = await onSavePreset(trimmedPresetName, { ...currentSettings, teamPowerupSettings: {} });
+      setPresetId(String(created.id));
+      setPresetName(null);
+    } catch (saveError) {
+      setPresetError(errorMessage(saveError));
+    } finally {
+      setSavingPreset(false);
+    }
+  };
 
 
   useEffect(() => {
@@ -469,22 +546,7 @@ function SettingsForm({ initial, presets, teams, saved, busy, error, onSave, onC
         onSubmit={event => {
           event.preventDefault();
           if (boundaryProblem ) return; // catch bad form submit
-          void onSave({
-            locationVisibility: visibility,
-            playerLimit: Number(limit),
-            boundary,
-            locationAccuracy: Number(locationAccuracy),
-            playersChooseTeams,
-            teamSize: Number(teamSize),
-            letPlayersJoinMidgame,
-            allowPowerups,
-            allowedPowerups,
-            UAV_cooldown_seconds: Number(uavCooldown),
-            UAV_duration_seconds: Number(uavDuration),
-            SeekAndDestroy_cooldown_seconds: Number(seekAndDestroyCooldown),
-            SeekAndDestroy_duration_seconds: Number(seekAndDestroyDuration),
-            teamPowerupSettings: currentTeamConfigs,
-          });
+          void onSave(currentSettings);
         }}
       >
         <CardHeader>
@@ -640,18 +702,50 @@ function SettingsForm({ initial, presets, teams, saved, busy, error, onSave, onC
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-        <Button
-          type="submit"
-          variant="secondary"
-          size="lg"
-          disabled={busy || !dirty || boundaryProblem !== null}
-          loading={busy}
-          // "Saved" is a status, not a blocked action, so it keeps the normal cursor
-          className={cn('w-full', !dirty && !busy && 'border-go text-go-strong disabled:cursor-default disabled:opacity-100')}
-        >
-          {!dirty && !busy && <CheckIcon />}
-          {busy ? 'Saving…' : dirty ? 'Save settings' : 'Saved'}
-        </Button>
+        {canSaveAsPreset && presetName !== null && (
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+            <TextField
+              label="Preset name"
+              className="flex-1"
+              value={presetName}
+              maxLength={PRESET_NAME_MAX_LENGTH}
+              disabled={busy || savingPreset}
+              error={presetError}
+              autoFocus
+              onChange={event => setPresetName(event.target.value)}
+              // Enter would otherwise submit the whole settings form
+              onKeyDown={event => {
+                if (event.key === 'Enter') { event.preventDefault(); void savePreset(); }
+                if (event.key === 'Escape') setPresetName(null);
+              }}
+            />
+            <Button type="button" variant="secondary" className="sm:mt-7" loading={savingPreset}
+              disabled={busy || savingPreset || !trimmedPresetName || boundaryProblem !== null}
+              onClick={() => void savePreset()}>
+              Save
+            </Button>
+          </div>
+        )}
+        <div className="flex flex-col gap-3 sm:flex-row">
+          {canSaveAsPreset && presetName === null && (
+            <Button type="button" variant="secondary" size="lg" className="w-full sm:flex-1" disabled={busy}
+              onClick={() => { setPresetName(''); setPresetError(null); }}>
+              Save preset
+            </Button>
+          )}
+          <Button
+            type="submit"
+            variant="secondary"
+            size="lg"
+            disabled={busy || !dirty || boundaryProblem !== null}
+            loading={busy}
+            // "Saved" is a status, not a blocked action, so it keeps the normal cursor
+            className={cn('w-full sm:flex-1', !dirty && !busy && 'border-go text-go-strong disabled:cursor-default disabled:opacity-100')}
+          >
+            {!dirty && !busy && <CheckIcon />}
+            {busy ? 'Saving…' : dirty ? 'Save settings' : 'Saved'}
+          </Button>
+        </div>
       </form>
     </Card>
   );
