@@ -14,10 +14,12 @@ export default function HomeScreen({ name, setName, createRoom, goToJoin, busy, 
   const nameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const nameError = errorField === 'name' ? error : null;
-  const passwordError = errorField === 'password' ? error : null;
   // only hosts need a password; players joining a room never see it used
   const [password, setPassword] = useState('');
   const [newAccount, setNewAccount] = useState(false);
+  // a password error is about the password that was sent, so it goes away once that's edited
+  const [submittedPassword, setSubmittedPassword] = useState<string | null>(null);
+  const passwordError = errorField === 'password' && password === submittedPassword ? error : null;
 
   // put the cursor where the fix goes
   useEffect(() => {
@@ -41,6 +43,7 @@ export default function HomeScreen({ name, setName, createRoom, goToJoin, busy, 
           className="flex flex-col gap-5"
           onSubmit={event => {
             event.preventDefault();
+            setSubmittedPassword(password);
             void createRoom(password, newAccount);
           }}
         >
@@ -75,7 +78,7 @@ export default function HomeScreen({ name, setName, createRoom, goToJoin, busy, 
             error={passwordError}
           />
 
-          {error && !nameError && !passwordError && (
+          {error && errorField !== 'name' && errorField !== 'password' && (
             <Alert variant="error">
               <AlertIcon />
               <AlertDescription>{error}</AlertDescription>
