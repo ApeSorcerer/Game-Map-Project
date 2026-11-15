@@ -16,19 +16,15 @@ import com.softwareProject.game_map.domain.model.GamePreset;
 import com.softwareProject.game_map.domain.model.GameSettings;
 import com.softwareProject.game_map.domain.model.PlayerId;
 import com.softwareProject.game_map.domain.repository.GamePresetRepository;
-import com.softwareProject.game_map.domain.repository.HostAccountRepository;
 
 @Service
 @Transactional
 public class GamePresetService {
 
     private final GamePresetRepository presetRepository;
-    private final HostAccountRepository hostAccounts;
 
-    public GamePresetService(GamePresetRepository presetRepository,
-                             HostAccountRepository hostAccounts) {
+    public GamePresetService(GamePresetRepository presetRepository) {
         this.presetRepository = presetRepository;
-        this.hostAccounts = hostAccounts;
     }
 
     // Sync default presets with the catalogue when application starts
@@ -75,41 +71,26 @@ public class GamePresetService {
         return presetRepository.findDefaults();
     }
 
-    // Create custom preset
-    public GamePreset createPreset(GamePreset preset) {
+    // Create a custom preset owned by the signed-in host
+    public GamePreset createPreset(PlayerId hostId, String name, GameSettings settings) {
 
-        validatePreset(preset);
-        requireHost(preset.getHostId());
+        requireHost(hostId);
+        GamePreset newPreset = new GamePreset(null, name, hostId, settings);
+        validatePreset(newPreset);
 
-        GamePreset newPreset = new GamePreset(
+        return presetRepository.save(new GamePreset(
                 null,
-                preset.getName(),
-                preset.getHostId(),
-                copySettings(preset.getSettings())
-        );
-
-        return presetRepository.save(newPreset);
-    }
-
-    // Get presets belonging to host
-    @Transactional(readOnly = true)
-    public List<GamePreset> getPresetsByHost(PlayerId hostId) {
-        return presetRepository.findByHostId(hostId);
-    }
-
-    // Get every stored preset, default and custom (admin use)
-    @Transactional(readOnly = true)
-    public List<GamePreset> getAllPresets() {
-        return presetRepository.findAll();
+                newPreset.getName(),
+                hostId,
+                copySettings(newPreset.getSettings())
+        ));
     }
 
     // Get every preset a host can use: defaults first, then their own
     @Transactional(readOnly = true)
     public List<GamePreset> getAvailablePresets(PlayerId hostId) {
 
-        if (hostId == null) {
-            throw new IllegalArgumentException("Host ID is required");
-        }
+        requireHost(hostId);
 
         return Stream.concat(
                 presetRepository.findDefaults().stream(),
@@ -117,45 +98,47 @@ public class GamePresetService {
         ).toList();
     }
 
-    // Get preset by ID
+    // Get a preset by ID, if it's a default or the host's own
     @Transactional(readOnly = true)
-    public GamePreset getPreset(Long id) {
+    public GamePreset getPreset(Long id, PlayerId hostId) {
 
-        return presetRepository.findById(id)
-                .orElseThrow(() -> new PresetNotFoundException(id));
+        requireHost(hostId);
+        GamePreset preset = findPreset(id);
+
+        if (preset.hasOwner()) {
+            checkHost(preset, hostId);
+        }
+
+        return preset;
     }
 
-    // Update existing preset
-    public GamePreset updatePreset(
-            Long id, GamePreset updatedPreset) {
+    // Update one of the host's presets
+    public GamePreset updatePreset(Long id, PlayerId hostId, String name, GameSettings settings) {
 
-        GamePreset existing = getPreset(id);
+        requireHost(hostId);
+        GamePreset existing = findPreset(id);
 
         if (!existing.hasOwner()) {
             throw new PresetAccessDeniedException("Default presets cannot be edited");
         }
 
-        if (updatedPreset == null) {
-            throw new IllegalArgumentException("Preset is required");
-        }
+        checkHost(existing, hostId);
+        GamePreset updated = new GamePreset(id, name, hostId, settings);
+        validatePreset(updated);
 
-        checkHost(existing, updatedPreset.getHostId());
-        validatePreset(updatedPreset);
-
-        GamePreset saved = new GamePreset(
+        return presetRepository.save(new GamePreset(
                 id,
-                updatedPreset.getName(),
+                updated.getName(),
                 existing.getHostId(),
-                copySettings(updatedPreset.getSettings())
-        );
-
-        return presetRepository.save(saved);
+                copySettings(updated.getSettings())
+        ));
     }
 
-    // Delete custom preset
+    // Delete one of the host's presets
     public void deletePreset(Long id, PlayerId hostId) {
 
-        GamePreset existing = getPreset(id);
+        requireHost(hostId);
+        GamePreset existing = findPreset(id);
 
         if (!existing.hasOwner()) {
             throw new PresetAccessDeniedException("Default presets cannot be deleted");
@@ -166,15 +149,17 @@ public class GamePresetService {
         presetRepository.deleteById(id);
     }
 
-    // Custom presets must belong to a registered host, so they survive the host's rooms
+    private GamePreset findPreset(Long id) {
+
+        return presetRepository.findById(id)
+                .orElseThrow(() -> new PresetNotFoundException(id));
+    }
+
+    // The host is the signed-in account, so it always exists; this only guards against a missing id
     private void requireHost(PlayerId hostId) {
 
         if (hostId == null) {
             throw new IllegalArgumentException("Host ID is required");
-        }
-
-        if (!hostAccounts.existsById(hostId)) {
-            throw new IllegalArgumentException("Unknown host: create a room first");
         }
     }
 
