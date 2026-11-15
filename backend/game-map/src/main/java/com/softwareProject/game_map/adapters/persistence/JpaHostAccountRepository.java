@@ -1,16 +1,22 @@
 package com.softwareProject.game_map.adapters.persistence;
 
+import java.util.Locale;
 import java.util.Optional;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
 
+import com.softwareProject.game_map.adapters.persistence.entities.HostAccountJpaEntity;
 import com.softwareProject.game_map.adapters.persistence.mapper.HostAccountPersistenceMapper;
+import com.softwareProject.game_map.application.UsernameTakenException;
 import com.softwareProject.game_map.domain.model.HostAccount;
 import com.softwareProject.game_map.domain.model.PlayerId;
 import com.softwareProject.game_map.domain.repository.HostAccountRepository;
 
 @Repository
 public class JpaHostAccountRepository implements HostAccountRepository {
+
+    private static final String USERNAME_CONSTRAINT = HostAccountJpaEntity.USERNAME_CONSTRAINT.toLowerCase(Locale.ROOT);
 
     private final SpringDataHostAccountRepository jpaRepository;
     private final HostAccountPersistenceMapper mapper;
@@ -23,7 +29,19 @@ public class JpaHostAccountRepository implements HostAccountRepository {
 
     @Override
     public HostAccount save(HostAccount account) {
-        return mapper.toDomain(jpaRepository.save(mapper.toEntity(account)));
+        try {
+            return mapper.toDomain(jpaRepository.saveAndFlush(mapper.toEntity(account)));
+        } catch (DataIntegrityViolationException violation) {
+            if (isUsernameConflict(violation)) {
+                throw new UsernameTakenException();
+            }
+            throw violation;
+        }
+    }
+
+    private static boolean isUsernameConflict(DataIntegrityViolationException violation) {
+        String message = violation.getMostSpecificCause().getMessage();
+        return message != null && message.toLowerCase(Locale.ROOT).contains(USERNAME_CONSTRAINT);
     }
 
     @Override

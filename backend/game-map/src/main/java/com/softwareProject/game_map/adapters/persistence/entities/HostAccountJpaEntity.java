@@ -7,8 +7,11 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 @Entity
-@Table(name = "host_accounts", uniqueConstraints = @UniqueConstraint(name = "uk_host_accounts_username", columnNames = "username"))
+@Table(name = "host_accounts", uniqueConstraints = @UniqueConstraint(name = HostAccountJpaEntity.USERNAME_CONSTRAINT, columnNames = "username"))
 public class HostAccountJpaEntity {
+
+    /** Named so a duplicate username can be told apart from other constraint violations. */
+    public static final String USERNAME_CONSTRAINT = "uk_host_accounts_username";
 
     // Assigned by the application (not generated): it is also the host's player id in their rooms.
     @Id
