@@ -9,7 +9,6 @@ public interface HostAccountRepository {
 
     HostAccount save(HostAccount account);
 
-    /** @param username an already normalised username, see {@link HostAccount#normalizeUsername} */
     Optional<HostAccount> findByUsername(String username);
 
     Optional<HostAccount> findById(PlayerId id);

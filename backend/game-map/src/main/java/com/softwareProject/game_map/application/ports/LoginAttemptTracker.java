@@ -1,11 +1,10 @@
 package com.softwareProject.game_map.application.ports;
 
-/** Counts failed sign-ins per username so passwords can't be guessed by trying many in a row. */
 public interface LoginAttemptTracker {
 
-    boolean isLockedOut(String username);
+    boolean isLockedOut(String key);
 
-    void recordFailure(String username);
+    void recordFailure(String key);
 
-    void reset(String username);
+    void reset(String key);
 }
