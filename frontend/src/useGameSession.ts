@@ -456,10 +456,13 @@ export function useGameSession() {
     setView(joined.status === 'FINISHED' ? 'finished' : joined.status === 'IN_PROGRESS' ? 'game' : 'lobby');
   }
 
-  const createRoom = () =>
+  // `newAccount` registers the username instead of signing in to it
+  const createRoom = (password: string, newAccount: boolean) =>
     run(async () => {
-      // hosts play under their account id rather than this device's, so their presets follow the username
-      const newRoom: Room = await api.createRoom(validateName(name));
+      const username = validateName(name);
+      await api.signInHost(username, password, newAccount);
+      // hosts play under their account id rather than this device's, so their presets follow the account
+      const newRoom: Room = await api.createRoom(username);
       enterRoom(newRoom, newRoom.host);
     });
 

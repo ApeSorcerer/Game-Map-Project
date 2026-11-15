@@ -61,7 +61,7 @@ export default function LobbyScreen(props: Props) {
   const colors = playerColors(room.players);
   const playersTitleId = useId();
   const settingsTitleId = useId();
-  const { presets, savePreset } = useHostPresets(isHost ? me.id : null);
+  const { presets, savePreset } = useHostPresets(isHost);
 
   return (
     // grid-cols-1 (minmax(0, 1fr)) so a long unbroken name truncates instead of widening the page on phones
@@ -223,25 +223,25 @@ export default function LobbyScreen(props: Props) {
 type SavePreset = (name: string, settings: GameSettings) => Promise<GamePreset>;
 
 /**
- * Loads the built-in and the host's saved presets, and adds newly saved custom ones to that list.
- * An unreachable server just means no preset dropdown.
+ * Loads the built-in and the signed-in host's saved presets, and adds newly saved custom ones to that list.
+ * An unreachable server (or an expired sign-in) just means no preset dropdown.
  */
-function useHostPresets(hostId: number | null): { presets: GamePreset[]; savePreset: SavePreset } {
+function useHostPresets(isHost: boolean): { presets: GamePreset[]; savePreset: SavePreset } {
   const [presets, setPresets] = useState<GamePreset[]>([]);
   useEffect(() => {
-    if (hostId === null) return;
+    if (!isHost) return;
     let cancelled = false;
-    getAvailablePresets(hostId)
+    getAvailablePresets()
       .then(loaded => { if (!cancelled) setPresets(loaded); })
       .catch(() => { if (!cancelled) setPresets([]); });
     return () => { cancelled = true; };
-  }, [hostId]);
+  }, [isHost]);
   const savePreset = useCallback<SavePreset>(async (name, settings) => {
-    if (hostId === null) throw new Error('Only the host can save presets.');
-    const created = await createPreset(hostId, name, settings);
+    if (!isHost) throw new Error('Only the host can save presets.');
+    const created = await createPreset(name, settings);
     setPresets(previous => [...previous, created]);
     return created;
-  }, [hostId]);
+  }, [isHost]);
   return { presets, savePreset };
 }
 
