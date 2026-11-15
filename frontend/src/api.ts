@@ -1,4 +1,4 @@
-import { hostToken, saveHostToken } from './hostSession';
+import { forgetHostToken, hostToken, saveHostToken } from './hostSession';
 import { type GamePreset, type GameSettings, type Player, type Room } from './types';
 
 // which input an error is about, so the screen can show it on that field
@@ -60,22 +60,24 @@ export function getRoom(roomCode: string): Promise<Room | null> {
   return request<Room>(`/rooms/${encodeURIComponent(roomCode)}`).then(room => room && normalizeRoom(room));
 }
 
-function hostAuth(): HeadersInit {
-  const token = hostToken();
+function hostAuth(hostId: number): HeadersInit {
+  const token = hostToken(hostId);
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
+
+export type HostAccount = { id: number; username: string };
 
 const MIN_PASSWORD_LENGTH = 8;
 export const MAX_PASSWORD_LENGTH = 64;
 
-export async function signInHost(username: string, password: string, newAccount: boolean): Promise<void> {
+export async function signInHost(username: string, password: string, newAccount: boolean): Promise<HostAccount> {
   if (!password) throw new ApiError('Enter your password.', 'password');
   if (newAccount && password.length < MIN_PASSWORD_LENGTH) {
     throw new ApiError(`Passwords need at least ${MIN_PASSWORD_LENGTH} characters.`, 'password');
   }
-  let signedIn: { token: string } | null;
+  let signedIn: { token: string; host: HostAccount } | null;
   try {
-    signedIn = await request<{ token: string }>(newAccount ? '/api/hosts/register' : '/api/hosts/login', {
+    signedIn = await request<{ token: string; host: HostAccount }>(newAccount ? '/api/hosts/register' : '/api/hosts/login', {
       method: 'POST',
       body: JSON.stringify({ username, password }),
     });
@@ -87,13 +89,31 @@ export async function signInHost(username: string, password: string, newAccount:
     throw error;
   }
   if (!signedIn) throw new ApiError('The server did not sign you in.');
-  saveHostToken(signedIn.token);
+  // this host's previous sign-in on this browser is replaced, so end it rather than leave it valid
+  const previous = hostToken(signedIn.host.id);
+  saveHostToken(signedIn.host.id, signedIn.token);
+  if (previous && previous !== signedIn.token) void endSignIn(previous);
+  return signedIn.host;
 }
 
-export async function createRoom(hostName: string): Promise<Room> {
+export async function signOutHost(hostId: number): Promise<void> {
+  const token = hostToken(hostId);
+  forgetHostToken(hostId);
+  if (token) await endSignIn(token);
+}
+
+async function endSignIn(token: string): Promise<void> {
+  try {
+    await request<void>('/api/hosts/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+  } catch {
+    // the token still expires on its own
+  }
+}
+
+export async function createRoom(hostId: number, hostName: string): Promise<Room> {
   const room = await request<Room>('/rooms', {
     method: 'POST',
-    headers: hostAuth(),
+    headers: hostAuth(hostId),
     body: JSON.stringify({ name: hostName }),
   });
   if (!room) throw new ApiError('The server did not return a room.');
@@ -120,18 +140,42 @@ export async function updateSettings(roomCode: string, playerId: number, setting
   return normalizeRoom(room);
 }
 
-export async function getAvailablePresets(): Promise<GamePreset[]> {
-  return (await request<GamePreset[]>('/api/presets', { headers: hostAuth() })) ?? [];
+export async function getDefaultPresets(): Promise<GamePreset[]> {
+  return (await request<GamePreset[]>('/api/presets/defaults')) ?? [];
 }
 
-export async function createPreset(name: string, settings: GameSettings): Promise<GamePreset> {
-  const preset = await request<GamePreset>('/api/presets', {
-    method: 'POST',
-    headers: hostAuth(),
-    body: JSON.stringify({ name, settings }),
-  });
+export async function getAvailablePresets(hostId: number): Promise<{ presets: GamePreset[]; signedIn: boolean }> {
+  if (!hostToken(hostId)) return { presets: await getDefaultPresets(), signedIn: false };
+  try {
+    return { presets: (await request<GamePreset[]>('/api/presets', { headers: hostAuth(hostId) })) ?? [], signedIn: true };
+  } catch (error) {
+    if (!forgetRejectedSignIn(error, hostId)) throw error;
+    return { presets: await getDefaultPresets(), signedIn: false };
+  }
+}
+
+/** Rejects with an ApiError with status 401 when the host needs to sign in again. */
+export async function createPreset(hostId: number, name: string, settings: GameSettings): Promise<GamePreset> {
+  let preset: GamePreset | null;
+  try {
+    preset = await request<GamePreset>('/api/presets', {
+      method: 'POST',
+      headers: hostAuth(hostId),
+      body: JSON.stringify({ name, settings }),
+    });
+  } catch (error) {
+    forgetRejectedSignIn(error, hostId);
+    throw error;
+  }
   if (!preset) throw new ApiError('The server did not return the preset.');
   return preset;
+}
+
+// an expired or revoked token is dropped so it isn't sent again
+function forgetRejectedSignIn(error: unknown, hostId: number): boolean {
+  if (!(error instanceof ApiError) || error.status !== 401) return false;
+  forgetHostToken(hostId);
+  return true;
 }
 
 export function errorMessage(error: unknown): string {

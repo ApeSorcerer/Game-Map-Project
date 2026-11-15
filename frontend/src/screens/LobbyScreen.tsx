@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 
-import { createPreset, errorMessage, getAvailablePresets } from '../api';
+import { ApiError, createPreset, errorMessage, getAvailablePresets, signInHost } from '../api';
 import { ConnectionStatus } from '../components/ConnectionStatus';
 import { ControlFlag } from '../components/ControlFlag';
+import { HostSignInCard } from '../components/HostSignInCard';
 import { AlertIcon, CheckIcon, ChevronDownIcon, UsersIcon } from '../components/icons';
 import { NumberStepper } from '../components/NumberStepper';
 import { PlayerAvatar } from '../components/PlayerAvatar';
@@ -61,7 +62,7 @@ export default function LobbyScreen(props: Props) {
   const colors = playerColors(room.players);
   const playersTitleId = useId();
   const settingsTitleId = useId();
-  const { presets, savePreset } = useHostPresets(isHost);
+  const hostPresets = useHostPresets(isHost ? me.id : null, me.name);
 
   return (
     // grid-cols-1 (minmax(0, 1fr)) so a long unbroken name truncates instead of widening the page on phones
@@ -132,13 +133,14 @@ export default function LobbyScreen(props: Props) {
       </div>
 
       <div className="flex flex-col gap-4 md:gap-6">
+        {isHost && hostPresets.needsSignIn && <HostSignInCard username={me.name} onSignIn={hostPresets.signIn} />}
         {isHost ? (
           // remount the form whenever the saved settings change so it never shows stale values
           <SettingsForm
             key={JSON.stringify(settings)}
             initial={settings}
-            presets={presets}
-            onSavePreset={savePreset}
+            presets={hostPresets.presets}
+            onSavePreset={hostPresets.savePreset}
             teams={Object.values(room.teams ?? {}).sort((a, b) => a.id - b.id)}
             // the backend has no settings (and enforces no limit) until the host saves once
             saved={room.settings !== null}
@@ -222,27 +224,54 @@ export default function LobbyScreen(props: Props) {
 
 type SavePreset = (name: string, settings: GameSettings) => Promise<GamePreset>;
 
+type HostPresets = {
+  presets: GamePreset[];
+  savePreset: SavePreset;
+  /** The host has no valid sign-in on this browser, so only the built-in presets are available. */
+  needsSignIn: boolean;
+  signIn: (password: string) => Promise<void>;
+};
+
 /**
- * Loads the built-in and the signed-in host's saved presets, and adds newly saved custom ones to that list.
- * An unreachable server (or an expired sign-in) just means no preset dropdown.
+ * Loads the built-in and the host's saved presets, and adds newly saved custom ones to that list.
+ * `hostId` picks which sign-in on this browser to use; null when we aren't the host.
+ * An unreachable server just means no preset dropdown.
  */
-function useHostPresets(isHost: boolean): { presets: GamePreset[]; savePreset: SavePreset } {
+function useHostPresets(hostId: number | null, username: string): HostPresets {
   const [presets, setPresets] = useState<GamePreset[]>([]);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
+  // bumped after signing in, to load the host's own presets
+  const [loadCount, setLoadCount] = useState(0);
   useEffect(() => {
-    if (!isHost) return;
+    if (hostId === null) return;
     let cancelled = false;
-    getAvailablePresets()
-      .then(loaded => { if (!cancelled) setPresets(loaded); })
+    getAvailablePresets(hostId)
+      .then(loaded => {
+        if (cancelled) return;
+        setPresets(loaded.presets);
+        setNeedsSignIn(!loaded.signedIn);
+      })
       .catch(() => { if (!cancelled) setPresets([]); });
     return () => { cancelled = true; };
-  }, [isHost]);
+  }, [hostId, loadCount]);
   const savePreset = useCallback<SavePreset>(async (name, settings) => {
-    if (!isHost) throw new Error('Only the host can save presets.');
-    const created = await createPreset(name, settings);
-    setPresets(previous => [...previous, created]);
-    return created;
-  }, [isHost]);
-  return { presets, savePreset };
+    if (hostId === null) throw new Error('Only the host can save presets.');
+    try {
+      const created = await createPreset(hostId, name, settings);
+      setPresets(previous => [...previous, created]);
+      return created;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) setNeedsSignIn(true);
+      throw error;
+    }
+  }, [hostId]);
+  const signIn = useCallback(async (password: string) => {
+    if (hostId === null) return;
+    const host = await signInHost(username, password, false);
+    if (host.id !== hostId) throw new ApiError(`${host.username} isn’t the account hosting this room.`, 'password');
+    setLoadCount(count => count + 1);
+  }, [hostId, username]);
+  return { presets, savePreset, needsSignIn, signIn };
 }
 
 function TeamsPanel({ room, me, busy, isHost, playersChooseTeams, onCreate, onAssign }: {
