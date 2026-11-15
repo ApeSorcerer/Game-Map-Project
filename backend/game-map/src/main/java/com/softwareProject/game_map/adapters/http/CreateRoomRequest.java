@@ -1,6 +1,6 @@
 package com.softwareProject.game_map.adapters.http;
 
-/** Body of POST /rooms: the host's username, which also signs them in to their saved presets. */
+/** Body of POST /rooms */
 public record CreateRoomRequest(
         String name
 ) {}

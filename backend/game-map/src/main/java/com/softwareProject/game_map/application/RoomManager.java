@@ -25,24 +25,20 @@ public class RoomManager {
     private final SeekAndDestroyTargetRepository seekAndDestroyTargets;
 
     private final RoomUpdateNotifier roomUpdateNotifier;
-    private final HostAccountService hostAccounts;
 
     public RoomManager(RoomRepository roomRepository, ConnectionRegistry connections, PowerupStateRepository powerupStates,
                        SeekAndDestroyTargetRepository seekAndDestroyTargets,
-                       RoomUpdateNotifier roomUpdateNotifier,
-                       HostAccountService hostAccounts) {
+                       RoomUpdateNotifier roomUpdateNotifier) {
         this.roomRepository = roomRepository;
         this.connections = connections;
         this.powerupStates = powerupStates;
         this.seekAndDestroyTargets = seekAndDestroyTargets;
         this.roomUpdateNotifier = roomUpdateNotifier;
-        this.hostAccounts = hostAccounts;
     }
 
-    // The host plays under their account id, so the room and their presets share one owner.
-    public Room createRoom(String hostName){
-        HostAccount account = hostAccounts.signIn(hostName);
-        Player host = new Player(account.getId(), hostName);
+    // The host plays under their signed-in account's id, so the room and their presets share one owner.
+    public Room createRoom(PlayerId hostId, String hostName){
+        Player host = new Player(hostId, hostName);
         RoomCode thisCode = generateRoomCode();
         Room thisRoom = new Room(host, thisCode);
 

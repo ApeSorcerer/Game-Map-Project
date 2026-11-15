@@ -32,6 +32,11 @@ public class JpaHostAccountRepository implements HostAccountRepository {
     }
 
     @Override
+    public Optional<HostAccount> findById(PlayerId id) {
+        return jpaRepository.findById(id.value()).map(mapper::toDomain);
+    }
+
+    @Override
     public boolean existsById(PlayerId id) {
         return jpaRepository.existsById(id.value());
     }
