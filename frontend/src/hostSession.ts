@@ -1,28 +1,40 @@
-// The token the server gave this browser when the host signed in. Host-only requests (creating a room,
-// presets) send it; without it the server treats the request as not signed in. Kept in localStorage so a
-// reload in the lobby still has the host's presets.
-const KEY = 'game-map:host-token';
+// Sign-in tokens by host id. Keyed per host so a lobby always sends the token of the host who owns
+// the room, even if another host account signed in on this browser since (e.g. in another tab).
+const KEY = 'game-map:host-tokens';
 
-export function loadHostToken(): string | null {
+// storage can throw (e.g. blocked site data); hosts then stay signed in only until the page closes
+let fallback: Record<string, string> = {};
+
+function readTokens(): Record<string, string> {
   try {
-    return localStorage.getItem(KEY);
+    const raw = localStorage.getItem(KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
   } catch {
-    return null;
+    return fallback;
   }
 }
 
-// storage can throw (e.g. blocked site data); the host stays signed in until the page closes
-let fallbackToken: string | null = null;
-
-export function saveHostToken(token: string) {
-  fallbackToken = token;
+function writeTokens(tokens: Record<string, string>) {
+  fallback = tokens;
   try {
-    localStorage.setItem(KEY, token);
+    localStorage.setItem(KEY, JSON.stringify(tokens));
   } catch {
     // ignore
   }
 }
 
-export function hostToken(): string | null {
-  return loadHostToken() ?? fallbackToken;
+export function hostToken(hostId: number): string | null {
+  const token = readTokens()[hostId];
+  return typeof token === 'string' && token ? token : null;
+}
+
+export function saveHostToken(hostId: number, token: string) {
+  writeTokens({ ...readTokens(), [hostId]: token });
+}
+
+export function forgetHostToken(hostId: number) {
+  const tokens = { ...readTokens() };
+  delete tokens[hostId];
+  writeTokens(tokens);
 }

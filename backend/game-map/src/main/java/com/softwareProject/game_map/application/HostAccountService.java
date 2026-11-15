@@ -63,23 +63,33 @@ public class HostAccountService {
         this.unknownUserHash = passwordHasher.hash(tokens.newToken());
     }
 
-    /** Creates an account for a new username and signs its host in. */
-    public HostSignIn register(String username, String password) {
+    public HostSignIn register(String username, String password, String client) {
+        String throttleKey = "register|" + clientOrUnknown(client);
+        if (loginAttempts.isLockedOut(throttleKey)) {
+            throw new TooManyLoginAttemptsException();
+        }
+
         String normalized = HostAccount.normalizeUsername(username);
         HostAccount.validateNewPassword(password);
         PasswordHash passwordHash = passwordHasher.hash(password);
 
-        HostAccount account = hostAccounts.findByUsername(normalized)
-                .map(existing -> claimOrReject(existing, passwordHash))
-                .orElseGet(() -> HostAccount.registered(newHostId(), normalized, passwordHash));
+        try {
+            HostAccount account = hostAccounts.findByUsername(normalized)
+                    .map(existing -> claimOrReject(existing, passwordHash))
+                    .orElseGet(() -> HostAccount.registered(newHostId(), normalized, passwordHash));
 
-        return startSession(hostAccounts.save(account));
+            // save also throws UsernameTakenException if someone registered the same username a moment ago
+            return startSession(hostAccounts.save(account));
+        } catch (UsernameTakenException taken) {
+            loginAttempts.recordFailure(throttleKey);
+            throw taken;
+        }
     }
 
-    /** Signs a host in to their existing account. */
-    public HostSignIn login(String username, String password) {
+    public HostSignIn login(String username, String password, String client) {
         String normalized = HostAccount.normalizeUsername(username);
-        if (loginAttempts.isLockedOut(normalized)) {
+        String throttleKey = "login|" + normalized + "|" + clientOrUnknown(client);
+        if (loginAttempts.isLockedOut(throttleKey)) {
             throw new TooManyLoginAttemptsException();
         }
 
@@ -88,11 +98,11 @@ public class HostAccountService {
         boolean passwordMatches = password != null && passwordHasher.matches(password, expected);
 
         if (account.isEmpty() || !passwordMatches) {
-            loginAttempts.recordFailure(normalized);
+            loginAttempts.recordFailure(throttleKey);
             throw new HostAuthenticationException("Wrong username or password");
         }
 
-        loginAttempts.reset(normalized);
+        loginAttempts.reset(throttleKey);
         return startSession(account.get());
     }
 
@@ -116,6 +126,10 @@ public class HostAccountService {
         if (token != null && !token.isBlank()) {
             sessions.deleteByTokenHash(tokens.hash(token));
         }
+    }
+
+    private static String clientOrUnknown(String client) {
+        return client == null || client.isBlank() ? "unknown" : client;
     }
 
     private HostAccount claimOrReject(HostAccount existing, PasswordHash passwordHash) {

@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import com.softwareProject.game_map.application.HostAccountService;
 import com.softwareProject.game_map.domain.model.HostAccount;
 
@@ -28,14 +30,16 @@ public class HostAuthController {
     // POST /api/hosts/register
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public HostSignInResponse register(@RequestBody HostCredentialsRequest request) {
-        return HostSignInResponse.from(hostAccountService.register(request.username(), request.password()));
+    public HostSignInResponse register(@RequestBody HostCredentialsRequest request, HttpServletRequest http) {
+        return HostSignInResponse.from(
+                hostAccountService.register(request.username(), request.password(), http.getRemoteAddr()));
     }
 
     // POST /api/hosts/login
     @PostMapping("/login")
-    public HostSignInResponse login(@RequestBody HostCredentialsRequest request) {
-        return HostSignInResponse.from(hostAccountService.login(request.username(), request.password()));
+    public HostSignInResponse login(@RequestBody HostCredentialsRequest request, HttpServletRequest http) {
+        return HostSignInResponse.from(
+                hostAccountService.login(request.username(), request.password(), http.getRemoteAddr()));
     }
 
     // POST /api/hosts/logout (Authorization: Bearer ...)
