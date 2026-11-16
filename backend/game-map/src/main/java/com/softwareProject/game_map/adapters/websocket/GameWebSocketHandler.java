@@ -60,16 +60,17 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
         RoomConnectionRegistry.Connection senderSession = connections.get(session);
 
-        if (senderSession == null) {
-            return;
-        }
+        if (senderSession == null) return;
 
         PlayerId senderId = new PlayerId(senderSession.playerId());
         Player sender = room.getPlayer(senderId);
-        if (sender == null || !roomCode.equals(senderSession.roomCode())) return;
+        if (sender == null || !roomCode.equals(senderSession.roomCode())) { sendFailure(roomCode, senderId, "ERROR", "Player is not in this room"); return; }
 
-        JsonNode json = objectMapper.readTree(message.getPayload());
-        String type = json.get("type").asText();
+        JsonNode json;
+        String type;
+        try { json = objectMapper.readTree(message.getPayload()); type = json.path("type").asText(null); }
+        catch (Exception e) { sendFailure(roomCode, senderId, "ERROR", "Invalid message"); return; }
+        if (type == null || type.isBlank()) { sendFailure(roomCode, senderId, "ERROR", "Message type is required"); return; }
 
         if (room.getStatus() == GameStatus.FINISHED
                 && !"PLAYER_LEFT".equals(type)) {
@@ -77,6 +78,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             return;
         }
 
+        try {
         switch (type) {
             //Recieve a location update from a player
             case "PLAYER_LOCATION":
@@ -84,7 +86,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 PlayerLocationData data = objectMapper.treeToValue(dataNode, PlayerLocationData.class);
                 data.setPlayerId(senderId); //ignore client supplied id and set to session id - prevents malicious id faking
                 if (!visibilityService.isValidLocation(data.getLat(), data.getLng(), data.getAccuracy())) {
-                    break;
+                    sendFailure(roomCode, senderId, "ERROR", "Invalid location data"); break;
                 }
 
                 //for every player in the session,check if that player
@@ -140,7 +142,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 try {
                     roomManager.endGame(roomCode, senderId);
                 } catch (IllegalArgumentException | IllegalStateException | RoomNotFoundException e) {
-                    sendFailure(roomCode, senderId, "GAME_END_RESULT", e.getMessage());
+                    sendFailure(roomCode, senderId, "GAME_END_RESULT", "Unable to end the game in its current state");
                 }
                 break;
             }
@@ -149,11 +151,12 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 break;
             }
             case "PLAYER_LEFT": {
-                roomManager.leaveRoom(roomCode, senderId);
+                boolean host = room.getHost().getId().equals(senderId);
                 Map<String, Object> left = new HashMap<>();
-                left.put("type", "PLAYER_LEFT");
+                left.put("type", host ? "HOST_LEFT" : "PLAYER_LEFT");
                 left.put("playerId", senderId.value());
                 webSocketMessageService.broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(left)));
+                roomManager.leaveRoom(roomCode, senderId);
                 break;
             }
 
@@ -202,7 +205,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     response.put("type", "POWERUP_RESULT");
                     response.put("success", false);
                     response.put("powerUpType", powerup.name());
-                    response.put("message", e.getMessage());
+                    response.put("message", "Unable to use that power-up in the current game state");
 
                     webSocketMessageService.sendToPlayer(
                             roomCode,
@@ -214,8 +217,11 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 break;
             }
             default:
-                webSocketMessageService.broadcastToRoom(roomCode, message);
+                sendFailure(roomCode, senderId, "ERROR", "Unknown message type");
                 break;
+        }
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            sendFailure(roomCode, senderId, "ERROR", "The request is invalid for this room or game state");
         }
     }
 
@@ -230,21 +236,33 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         PlayerId playerId = new PlayerId(Long.parseLong(parts[3]));
 
         Room room = roomManager.getRoom(roomCode);
-        if (room == null) return;
+        if (room == null) { session.close(CloseStatus.NOT_ACCEPTABLE.withReason("Room not found")); return; }
 
         Player player = room.getPlayer(playerId);
-        if (player == null) return;
+        if (player == null) { session.close(CloseStatus.NOT_ACCEPTABLE.withReason("Player not found")); return; }
 
         //Debug statement
         System.out.println("Room Code :  " + roomCode + "\n Player ID: " + playerId);
 
-        connections.register(roomCode, playerId.value(), session);
+        boolean reconnected = connections.register(roomCode, playerId.value(), session);
+        if (reconnected) broadcastPlayerEvent(roomCode, "PLAYER_RECONNECTED", playerId.value());
         powerupsService.sendCurrentState(roomCode, playerId);
     }
 
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) throws Exception {
-        connections.remove(session);
+        RoomConnectionRegistry.Connection connection = connections.remove(session);
+        if (connection == null) return;
+        Room room = roomManager.getRoom(connection.roomCode());
+        if (room != null && room.getPlayer(new PlayerId(connection.playerId())) != null) {
+            broadcastPlayerEvent(connection.roomCode(), room.getHost().getId().value() == connection.playerId()
+                    ? "HOST_DISCONNECTED" : "PLAYER_DISCONNECTED", connection.playerId());
+        }
+    }
+
+    private void broadcastPlayerEvent(String roomCode, String type, long playerId) throws Exception {
+        Map<String, Object> event = new HashMap<>(); event.put("type", type); event.put("playerId", playerId);
+        webSocketMessageService.broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(event)));
     }
 
     private void sendFailure(String roomCode, PlayerId playerId, String type, String detail) throws Exception {
@@ -252,6 +270,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         response.put("type", type);
         response.put("success", false);
         response.put("message", detail);
+        if (playerId == null) return;
         webSocketMessageService.sendToPlayer(roomCode, playerId.value(),
                 new TextMessage(objectMapper.writeValueAsString(response)));
     }

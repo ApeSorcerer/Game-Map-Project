@@ -24,7 +24,7 @@ import { drawBoundary } from './lib/boundary';
 import uavIcon from '../assets/uav_black.png';
 import seekAnDestroyIcon from '../assets/seek_and_destroy.png';
 
-type Props = Pick<GameSession, 'connection' | 'locations' | 'leave' | 'reconnect' | 'reportPosition' |
+type Props = Pick<GameSession, 'connection' | 'error' | 'locations' | 'leave' | 'reconnect' | 'reportPosition' |
   'useUav' | 'useSeekAndDestroy' | 'uavCooldownUntil' | 'uavCooldownStartedAt' | 'uavActiveUntil' | 'uavPending' |
   'uavAwaitingVisibility' | 'seekAndDestroyCooldownUntil' | 'seekAndDestroyCooldownStartedAt' | 'seekAndDestroyActiveUntil' |
   'seekAndDestroyPending' | 'endGame' | 'isHost' | 'transferHost'> & {
@@ -111,7 +111,7 @@ function hudPadding(
   return { paddingTopLeft: [margin, top], paddingBottomRight: [margin, bottom] };
 }
 
-function ActiveGame({ room, me, settings, connection, locations, leave, reconnect, reportPosition, useUav,
+function ActiveGame({ room, me, settings, connection, error, locations, leave, reconnect, reportPosition, useUav,
     useSeekAndDestroy, uavCooldownUntil, uavCooldownStartedAt, uavActiveUntil, uavPending,
     uavAwaitingVisibility, seekAndDestroyCooldownUntil, seekAndDestroyCooldownStartedAt, seekAndDestroyActiveUntil,
     seekAndDestroyPending, endGame, isHost, transferHost }: Props) {
@@ -347,6 +347,7 @@ function ActiveGame({ room, me, settings, connection, locations, leave, reconnec
               Lost the link to the room. Others can't see you move.
             </Notice>
           )}
+          {error && <Notice tone="caution" role="status" icon={<UsersIcon className="size-5" />}>{error}</Notice>}
           <GeoNotice geo={geo} />
         </div>
 

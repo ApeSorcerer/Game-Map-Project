@@ -114,21 +114,16 @@ public class RoomManager {
     public void endGame(String roomCode, PlayerId playerId) {
         Room room = getRoomOrThrow(roomCode);
         room.endGame(playerId);
-        // Broadcast end notification while the websocket connections are still registered
-        roomUpdateNotifier.notifyGameEnded(roomCode, room);
 
-        // State cleanup and then delete the room
-        connections.removeRoom(roomCode);
         powerupStates.removeRoom(roomCode);
         seekAndDestroyTargets.removeRoom(roomCode);
+        roomUpdateNotifier.notifyGameEnded(roomCode, room);
+        connections.removeRoom(roomCode);
         roomRepository.deleteByRoomCode(new RoomCode(roomCode));
     }
     public void leaveRoom(String roomCode, PlayerId playerId) {
-        Room room = getRoom(roomCode);
-
-        if (room == null) {
-            return;
-        }
+        Room room = getRoomOrThrow(roomCode);
+        if (room.getPlayer(playerId) == null) throw new IllegalArgumentException("Player not found");
         if (room.getHost().getId().equals(playerId)) {
             roomRepository.deleteByRoomCode(new RoomCode(roomCode));
             connections.removeRoom(roomCode);

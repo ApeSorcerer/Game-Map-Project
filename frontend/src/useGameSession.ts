@@ -184,6 +184,10 @@ export function useGameSession() {
   };
 
   const onSocketMessage = useEffectEvent((message: SocketMessage) => {
+    if (message.type === 'GAME_END_RESULT' || message.type === 'GAME_ACTION_RESULT' || message.type === 'ERROR') {
+      if (!message.success) showError(message.message ?? 'That action could not be completed.');
+      return;
+    }
     const clearSeekTargetIfNoLongerVisible = (targetId: number | null | undefined) => {
       if (targetId == null) return;
       const target = room?.players.find(player => player.id === targetId);
@@ -324,6 +328,18 @@ export function useGameSession() {
       case 'GAME_END':
         setRoom(prev => prev ? { ...prev, status: 'FINISHED' } : prev);
         setView('finished');
+        break;
+      case 'HOST_LEFT':
+        resetToHome('The host left the room.');
+        break;
+      case 'HOST_DISCONNECTED':
+        showError('The host disconnected. The room is still open.');
+        break;
+      case 'PLAYER_DISCONNECTED':
+        showError('A player disconnected. They can reconnect to rejoin.');
+        break;
+      case 'PLAYER_RECONNECTED':
+        showError('A player reconnected.');
         break;
       case 'PLAYER_LOCATION':
         if (message.data.playerId !== myId) {
