@@ -333,10 +333,8 @@ export function useGameSession() {
         resetToHome('The host left the room.');
         break;
       case 'HOST_DISCONNECTED':
-        showError('The host disconnected. The room is still open.');
-        break;
       case 'PLAYER_DISCONNECTED':
-        showError('A player disconnected. They can reconnect to rejoin.');
+        showError(message.message);
         break;
       case 'PLAYER_RECONNECTED':
         showError('A player reconnected.');

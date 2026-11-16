@@ -255,8 +255,29 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         if (connection == null) return;
         Room room = roomManager.getRoom(connection.roomCode());
         if (room != null && room.getPlayer(new PlayerId(connection.playerId())) != null) {
-            broadcastPlayerEvent(connection.roomCode(), room.getHost().getId().value() == connection.playerId()
-                    ? "HOST_DISCONNECTED" : "PLAYER_DISCONNECTED", connection.playerId());
+            notifyPlayerDisconnected(connection.roomCode(), room, connection.playerId());
+        }
+    }
+
+    private void notifyPlayerDisconnected(String roomCode, Room room, long disconnectedPlayerId) throws Exception {
+        Player disconnectedPlayer = room.getPlayer(new PlayerId(disconnectedPlayerId));
+        if (disconnectedPlayer == null) return;
+        boolean hostDisconnected = room.getHost().getId().value() == disconnectedPlayerId;
+        String type = hostDisconnected ? "HOST_DISCONNECTED" : "PLAYER_DISCONNECTED";
+
+        for (RoomConnectionRegistry.Connection recipientConnection : connections.getRoomConnections(roomCode)) {
+            Player recipient = room.getPlayer(new PlayerId(recipientConnection.playerId()));
+            if (recipient == null) continue;
+            boolean maySeeName = recipient.getId().equals(room.getHost().getId())
+                    || (disconnectedPlayer.getTeamId().isAssigned()
+                    && disconnectedPlayer.getTeamId().equals(recipient.getTeamId()));
+            Map<String, Object> event = new HashMap<>();
+            event.put("type", type);
+            event.put("message", maySeeName
+                    ? disconnectedPlayer.getName() + " disconnected. They can reconnect to rejoin."
+                    : "A player disconnected. They can reconnect to rejoin.");
+            webSocketMessageService.sendToPlayer(roomCode, recipientConnection.playerId(),
+                    new TextMessage(objectMapper.writeValueAsString(event)));
         }
     }
 
