@@ -19,6 +19,7 @@ import {
   type PlayerLocation,
   type Room,
   type SocketMessage,
+  type StormPlan,
 } from './types';
 
 export type View = 'restoring' | 'home' | 'join' | 'lobby' | 'game' | 'finished';
@@ -74,6 +75,8 @@ export function useGameSession() {
   const [seekAndDestroyActiveUntil, setSeekAndDestroyActiveUntil] = useState(0);
   const [seekAndDestroyPending, setSeekAndDestroyPending] = useState(false);
   const [seekAndDestroyTargetId, setSeekAndDestroyTargetId] = useState<number | null>(null);
+  const [storm, setStorm] = useState<{ plan: StormPlan; clockOffset: number } | null>(null);
+  const [inStorm, setInStorm] = useState(false);
 
   const socketRef = useRef<WebSocket | null>(null);
   // last fix from this device and when we last shared it
@@ -92,6 +95,8 @@ export function useGameSession() {
     setRoom(null);
     setMe(null);
     setLocations({});
+    setStorm(null);
+    setInStorm(false);
     latestCoords.current = null;
     setConnection('disconnected');
     setFailure(message === null ? null : { message, field: null });
@@ -342,6 +347,14 @@ export function useGameSession() {
           return next;
         });
         break;
+      case 'STORM_PLAN': {
+        const { serverTime, ...plan } = message.data;
+        setStorm({ plan, clockOffset: serverTime - Date.now() });
+        break;
+      }
+      case 'STORM_STATUS':
+        setInStorm(message.data.inStorm);
+        break;
     }
   });
 
@@ -451,6 +464,8 @@ export function useGameSession() {
     setRoom(joined);
     setMe(player);
     setLocations({});
+    setStorm(null);
+    setInStorm(false);
     latestCoords.current = null;
     lastSentAt.current = 0;
     setView(joined.status === 'FINISHED' ? 'finished' : joined.status === 'IN_PROGRESS' ? 'game' : 'lobby');
@@ -590,6 +605,8 @@ export function useGameSession() {
     errorField,
     connection,
     locations,
+    storm,
+    inStorm,
     createRoom,
     joinRoom,
     saveSettings,
