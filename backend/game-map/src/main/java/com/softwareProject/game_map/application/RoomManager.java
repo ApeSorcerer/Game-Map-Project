@@ -35,7 +35,10 @@ public class RoomManager {
         this.seekAndDestroyTargets = seekAndDestroyTargets;
         this.roomUpdateNotifier = roomUpdateNotifier;
     }
-    public Room createRoom(Player host){
+
+    // The host plays under their signed-in account's id, so the room and their presets share one owner.
+    public Room createRoom(PlayerId hostId, String hostName){
+        Player host = new Player(hostId, hostName);
         RoomCode thisCode = generateRoomCode();
         Room thisRoom = new Room(host, thisCode);
 

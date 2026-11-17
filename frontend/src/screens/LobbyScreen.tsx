@@ -1,8 +1,10 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 
+import { ApiError, createPreset, errorMessage, getAvailablePresets, signInHost } from '../api';
 import { ConnectionStatus } from '../components/ConnectionStatus';
 import { ControlFlag } from '../components/ControlFlag';
+import { HostSignInCard } from '../components/HostSignInCard';
 import { AlertIcon, CheckIcon, ChevronDownIcon, UsersIcon } from '../components/icons';
 import { NumberStepper } from '../components/NumberStepper';
 import { PlayerAvatar } from '../components/PlayerAvatar';
@@ -19,15 +21,16 @@ import { cn } from '../lib/utils';
 import { roomLink } from '../session';
 import {
   LOCATION_ACCURACY_MAX,
-  LOCATION_ACCURACY_MIN,
   PLAYER_LIMIT_MAX,
   PLAYER_LIMIT_MIN,
+  DEFAULT_SETTINGS,
   VISIBILITY_LABELS,
   POWERUP_LABELS,
   type Powerup,
   type GameSettings,
   type LocationVisibility,
   type GameBoundary,
+  type GamePreset,
   type Team,
   type TeamPowerupSettings,
 } from '../types';
@@ -59,6 +62,7 @@ export default function LobbyScreen(props: Props) {
   const colors = playerColors(room.players);
   const playersTitleId = useId();
   const settingsTitleId = useId();
+  const hostPresets = useHostPresets(isHost ? me.id : null, me.name);
 
   return (
     // grid-cols-1 (minmax(0, 1fr)) so a long unbroken name truncates instead of widening the page on phones
@@ -129,11 +133,14 @@ export default function LobbyScreen(props: Props) {
       </div>
 
       <div className="flex flex-col gap-4 md:gap-6">
+        {isHost && hostPresets.needsSignIn && <HostSignInCard username={me.name} onSignIn={hostPresets.signIn} />}
         {isHost ? (
           // remount the form whenever the saved settings change so it never shows stale values
           <SettingsForm
             key={JSON.stringify(settings)}
             initial={settings}
+            presets={hostPresets.presets}
+            onSavePreset={hostPresets.savePreset}
             teams={Object.values(room.teams ?? {}).sort((a, b) => a.id - b.id)}
             // the backend has no settings (and enforces no limit) until the host saves once
             saved={room.settings !== null}
@@ -213,6 +220,58 @@ export default function LobbyScreen(props: Props) {
       </div>
     </div>
   );
+}
+
+type SavePreset = (name: string, settings: GameSettings) => Promise<GamePreset>;
+
+type HostPresets = {
+  presets: GamePreset[];
+  savePreset: SavePreset;
+  /** The host has no valid sign-in on this browser, so only the built-in presets are available. */
+  needsSignIn: boolean;
+  signIn: (password: string) => Promise<void>;
+};
+
+/**
+ * Loads the built-in and the host's saved presets, and adds newly saved custom ones to that list.
+ * `hostId` picks which sign-in on this browser to use; null when we aren't the host.
+ * An unreachable server just means no preset dropdown.
+ */
+function useHostPresets(hostId: number | null, username: string): HostPresets {
+  const [presets, setPresets] = useState<GamePreset[]>([]);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
+  // bumped after signing in, to load the host's own presets
+  const [loadCount, setLoadCount] = useState(0);
+  useEffect(() => {
+    if (hostId === null) return;
+    let cancelled = false;
+    getAvailablePresets(hostId)
+      .then(loaded => {
+        if (cancelled) return;
+        setPresets(loaded.presets);
+        setNeedsSignIn(!loaded.signedIn);
+      })
+      .catch(() => { if (!cancelled) setPresets([]); });
+    return () => { cancelled = true; };
+  }, [hostId, loadCount]);
+  const savePreset = useCallback<SavePreset>(async (name, settings) => {
+    if (hostId === null) throw new Error('Only the host can save presets.');
+    try {
+      const created = await createPreset(hostId, name, settings);
+      setPresets(previous => [...previous, created]);
+      return created;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) setNeedsSignIn(true);
+      throw error;
+    }
+  }, [hostId]);
+  const signIn = useCallback(async (password: string) => {
+    if (hostId === null) return;
+    const host = await signInHost(username, password, false);
+    if (host.id !== hostId) throw new ApiError(`${host.username} isn’t the account hosting this room.`, 'password');
+    setLoadCount(count => count + 1);
+  }, [hostId, username]);
+  return { presets, savePreset, needsSignIn, signIn };
 }
 
 function TeamsPanel({ room, me, busy, isHost, playersChooseTeams, onCreate, onAssign }: {
@@ -318,6 +377,8 @@ function Setting({ term, children }: { term: string; children: ReactNode }) {
   );
 }
 
+const LOCATION_ACCURACY_STEP = 10;
+
 function normalizeTeamPowerupSettings(
   teams: Team[],
   configured: Record<number, TeamPowerupSettings>,
@@ -338,8 +399,33 @@ function normalizeTeamPowerupSettings(
   }));
 }
 
+/**
+ * Whether two sets of settings are the same as far as a preset is concerned. The boundary and the
+ * per-team overrides are tied to a place and to this room's teams, so they are left out.
+ */
+function sameAsPreset(current: GameSettings, preset: GameSettings): boolean {
+  return current.locationVisibility === preset.locationVisibility
+    && current.playerLimit === preset.playerLimit
+    && current.locationAccuracy === preset.locationAccuracy
+    && current.playersChooseTeams === preset.playersChooseTeams
+    && current.teamSize === preset.teamSize
+    && current.letPlayersJoinMidgame === preset.letPlayersJoinMidgame
+    && current.allowPowerups === preset.allowPowerups
+    && (Object.keys(POWERUP_LABELS) as Powerup[]).every(
+      powerup => Boolean(current.allowedPowerups[powerup]) === Boolean(preset.allowedPowerups?.[powerup]))
+    && current.UAV_cooldown_seconds === preset.UAV_cooldown_seconds
+    && current.UAV_duration_seconds === preset.UAV_duration_seconds
+    && current.SeekAndDestroy_cooldown_seconds === preset.SeekAndDestroy_cooldown_seconds
+    && current.SeekAndDestroy_duration_seconds === preset.SeekAndDestroy_duration_seconds;
+}
+
+const PRESET_NAME_MAX_LENGTH = 40;
+
 type SettingsFormProps = {
   initial: GameSettings;
+  presets: GamePreset[];
+  /** Saves the given settings as a new custom preset for the host. */
+  onSavePreset: SavePreset;
   teams: Team[];
   saved: boolean;
   busy: boolean;
@@ -349,7 +435,7 @@ type SettingsFormProps = {
   onChangedChange: (changed: boolean) => void;
 };
 
-function SettingsForm({ initial, teams, saved, busy, error, onSave, onChangedChange }: SettingsFormProps) {
+function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, error, onSave, onChangedChange }: SettingsFormProps) {
   const titleId = useId();
   const [visibility, setVisibility] = useState<LocationVisibility>(initial.locationVisibility);
   // kept as text so the field can be cleared while typing
@@ -370,6 +456,37 @@ function SettingsForm({ initial, teams, saved, busy, error, onSave, onChangedCha
   const [seekAndDestroyDuration, setSeekAndDestroyDuration] = useState(String(initial.SeekAndDestroy_duration_seconds));
   const [teamPowerupSettings, setTeamPowerupSettings] = useState(initial.teamPowerupSettings ?? {});
   const [teamPowerupsOpen, setTeamPowerupsOpen] = useState(false);
+  const [presetId, setPresetId] = useState('');
+  // null while the preset name field is closed
+  const [presetName, setPresetName] = useState<string | null>(null);
+  const [savingPreset, setSavingPreset] = useState(false);
+  const [presetError, setPresetError] = useState<string | null>(null);
+
+  // fills every field from the preset; presets have no boundary, so the drawn one is kept
+  const applyPreset = (id: string) => {
+    const preset = presets.find(candidate => String(candidate.id) === id);
+    if (!preset) return;
+    const next = preset.settings;
+    setPresetId(id);
+    setVisibility(next.locationVisibility);
+    setLimit(String(next.playerLimit));
+    if (next.boundary) setBoundary(next.boundary);
+    setLocationAccuracy(String(next.locationAccuracy));
+    setPlayersChooseTeams(next.playersChooseTeams);
+    setTeamSize(String(next.teamSize));
+    setLetPlayersJoinMidgame(next.letPlayersJoinMidgame);
+    setAllowPowerups(next.allowPowerups);
+    setAllowedPowerups({
+      UAV: next.allowedPowerups.UAV ?? false,
+      SeekAndDestroy: next.allowedPowerups.SeekAndDestroy ?? false,
+    });
+    setUavCooldown(String(next.UAV_cooldown_seconds));
+    setUavDuration(String(next.UAV_duration_seconds));
+    setSeekAndDestroyCooldown(String(next.SeekAndDestroy_cooldown_seconds));
+    setSeekAndDestroyDuration(String(next.SeekAndDestroy_duration_seconds));
+    // per-team overrides are keyed by this room's team IDs, so a preset can't carry them
+    setTeamPowerupSettings({});
+  };
   const currentTeamDefaults: TeamPowerupSettings = {
     allowedPowerups,
     UAV_cooldown_seconds: Number(uavCooldown),
@@ -406,6 +523,42 @@ function SettingsForm({ initial, teams, saved, busy, error, onSave, onChangedCha
   // unsaved defaults can be saved too, but they don't hold up starting the game
   const dirty = !saved || changed;
   const boundaryProblem = validateBoundary(boundary);
+  const currentSettings: GameSettings = {
+    locationVisibility: visibility,
+    playerLimit: Number(limit),
+    boundary,
+    locationAccuracy: Number(locationAccuracy),
+    playersChooseTeams,
+    teamSize: Number(teamSize),
+    letPlayersJoinMidgame,
+    allowPowerups,
+    allowedPowerups,
+    UAV_cooldown_seconds: Number(uavCooldown),
+    UAV_duration_seconds: Number(uavDuration),
+    SeekAndDestroy_cooldown_seconds: Number(seekAndDestroyCooldown),
+    SeekAndDestroy_duration_seconds: Number(seekAndDestroyDuration),
+    teamPowerupSettings: currentTeamConfigs,
+  };
+  // only offer to save settings that aren't already the defaults or one of the presets
+  const canSaveAsPreset = ![DEFAULT_SETTINGS, ...presets.map(preset => preset.settings)]
+    .some(existing => sameAsPreset(currentSettings, existing));
+  const trimmedPresetName = presetName?.trim() ?? '';
+
+  const savePreset = async () => {
+    if (!trimmedPresetName || boundaryProblem || savingPreset) return;
+    setSavingPreset(true);
+    setPresetError(null);
+    try {
+      // per-team overrides are keyed by this room's team IDs, so they stay out of the preset
+      const created = await onSavePreset(trimmedPresetName, { ...currentSettings, teamPowerupSettings: {} });
+      setPresetId(String(created.id));
+      setPresetName(null);
+    } catch (saveError) {
+      setPresetError(errorMessage(saveError));
+    } finally {
+      setSavingPreset(false);
+    }
+  };
 
 
   useEffect(() => {
@@ -422,22 +575,7 @@ function SettingsForm({ initial, teams, saved, busy, error, onSave, onChangedCha
         onSubmit={event => {
           event.preventDefault();
           if (boundaryProblem ) return; // catch bad form submit
-          void onSave({
-            locationVisibility: visibility,
-            playerLimit: Number(limit),
-            boundary,
-            locationAccuracy: Number(locationAccuracy),
-            playersChooseTeams,
-            teamSize: Number(teamSize),
-            letPlayersJoinMidgame,
-            allowPowerups,
-            allowedPowerups,
-            UAV_cooldown_seconds: Number(uavCooldown),
-            UAV_duration_seconds: Number(uavDuration),
-            SeekAndDestroy_cooldown_seconds: Number(seekAndDestroyCooldown),
-            SeekAndDestroy_duration_seconds: Number(seekAndDestroyDuration),
-            teamPowerupSettings: currentTeamConfigs,
-          });
+          void onSave(currentSettings);
         }}
       >
         <CardHeader>
@@ -446,6 +584,17 @@ function SettingsForm({ initial, teams, saved, busy, error, onSave, onChangedCha
             <h3 id={titleId}>Game settings</h3>
           </CardTitle>
         </CardHeader>
+        {presets.length > 0 && (
+          <SelectField
+            label="Preset"
+            hint="Fills in the settings below. You can still adjust them before saving."
+            placeholder="Choose a preset"
+            value={presetId}
+            disabled={busy}
+            onValueChange={applyPreset}
+            options={presets.map(preset => ({ value: String(preset.id), label: preset.name }))}
+          />
+        )}
         <SelectField
           label="Location visibility"
           hint="Controls how everyone in the room shares their location."
@@ -458,10 +607,11 @@ function SettingsForm({ initial, teams, saved, busy, error, onSave, onChangedCha
         {visibility === 'VICINITY' && (
           <NumberStepper
             label="Approximate location radius"
-            hint={`${LOCATION_ACCURACY_MIN} to ${LOCATION_ACCURACY_MAX} metres. Larger values show a less precise area.`}
-            min={LOCATION_ACCURACY_MIN}
+            hint={`${LOCATION_ACCURACY_STEP} to ${LOCATION_ACCURACY_MAX} metres. Larger values show a less precise area.`}
+            // starts on the step so round values like 100 or 150 are valid for the browser
+            min={LOCATION_ACCURACY_STEP}
             max={LOCATION_ACCURACY_MAX}
-            step={10}
+            step={LOCATION_ACCURACY_STEP}
             value={locationAccuracy}
             onChange={setLocationAccuracy}
             disabled={busy}
@@ -498,7 +648,7 @@ function SettingsForm({ initial, teams, saved, busy, error, onSave, onChangedCha
           </label>)}
         </fieldset>}
         {allowPowerups && allowedPowerups.UAV && <>
-          <NumberStepper label="UAV duration" hint="How long the UAV stays active, in seconds." min={1} max={3600} step={5} value={uavDuration} onChange={setUavDuration} disabled={busy} required />
+          <NumberStepper label="UAV duration" hint="How long the UAV stays active, in seconds." min={5} max={3600} step={5} value={uavDuration} onChange={setUavDuration} disabled={busy} required />
           <NumberStepper label="UAV cooldown" hint="Seconds before the UAV can be used again." min={0} max={86400} step={30} value={uavCooldown} onChange={setUavCooldown} disabled={busy} required />
         </>}
         {allowPowerups && allowedPowerups.SeekAndDestroy && <>
@@ -581,18 +731,50 @@ function SettingsForm({ initial, teams, saved, busy, error, onSave, onChangedCha
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-        <Button
-          type="submit"
-          variant="secondary"
-          size="lg"
-          disabled={busy || !dirty || boundaryProblem !== null}
-          loading={busy}
-          // "Saved" is a status, not a blocked action, so it keeps the normal cursor
-          className={cn('w-full', !dirty && !busy && 'border-go text-go-strong disabled:cursor-default disabled:opacity-100')}
-        >
-          {!dirty && !busy && <CheckIcon />}
-          {busy ? 'Saving…' : dirty ? 'Save settings' : 'Saved'}
-        </Button>
+        {canSaveAsPreset && presetName !== null && (
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+            <TextField
+              label="Preset name"
+              className="flex-1"
+              value={presetName}
+              maxLength={PRESET_NAME_MAX_LENGTH}
+              disabled={busy || savingPreset}
+              error={presetError}
+              autoFocus
+              onChange={event => setPresetName(event.target.value)}
+              // Enter would otherwise submit the whole settings form
+              onKeyDown={event => {
+                if (event.key === 'Enter') { event.preventDefault(); void savePreset(); }
+                if (event.key === 'Escape') setPresetName(null);
+              }}
+            />
+            <Button type="button" variant="secondary" className="sm:mt-7" loading={savingPreset}
+              disabled={busy || savingPreset || !trimmedPresetName || boundaryProblem !== null}
+              onClick={() => void savePreset()}>
+              Save
+            </Button>
+          </div>
+        )}
+        <div className="flex flex-col gap-3 sm:flex-row">
+          {canSaveAsPreset && presetName === null && (
+            <Button type="button" variant="secondary" size="lg" className="w-full sm:flex-1" disabled={busy}
+              onClick={() => { setPresetName(''); setPresetError(null); }}>
+              Save preset
+            </Button>
+          )}
+          <Button
+            type="submit"
+            variant="secondary"
+            size="lg"
+            disabled={busy || !dirty || boundaryProblem !== null}
+            loading={busy}
+            // "Saved" is a status, not a blocked action, so it keeps the normal cursor
+            className={cn('w-full sm:flex-1', !dirty && !busy && 'border-go text-go-strong disabled:cursor-default disabled:opacity-100')}
+          >
+            {!dirty && !busy && <CheckIcon />}
+            {busy ? 'Saving…' : dirty ? 'Save settings' : 'Saved'}
+          </Button>
+        </div>
       </form>
     </Card>
   );

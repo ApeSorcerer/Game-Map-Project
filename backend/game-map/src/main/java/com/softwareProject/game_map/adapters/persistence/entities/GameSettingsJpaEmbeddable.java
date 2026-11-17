@@ -25,8 +25,8 @@ public class GameSettingsJpaEmbeddable {
     private Integer seekAndDestroyCooldownSeconds = 300;
     private Integer seekAndDestroyDurationSeconds = 30;
 
+    // Collection table is owner-specific: each owning entity sets it via @AssociationOverride.
     @ElementCollection
-    @CollectionTable(name = "room_allowed_powerups", joinColumns = @JoinColumn(name = "room_id"))
     @MapKeyEnumerated(EnumType.STRING)
     @MapKeyColumn(name = "powerup")
     @Column(name = "allowed", nullable = false)

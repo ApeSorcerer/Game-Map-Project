@@ -17,6 +17,10 @@ public class RoomJpaEntity {
     private GameStatus status = GameStatus.LOBBY;
 
     @Embedded
+    @AssociationOverride(
+        name = "powerupsAllowed",
+        joinTable = @JoinTable(name = "room_allowed_powerups", joinColumns = @JoinColumn(name = "room_id"))
+    )
     private GameSettingsJpaEmbeddable settings;
 
     @OneToMany(mappedBy = "room", cascade = CascadeType.ALL, orphanRemoval = true)
@@ -27,6 +31,12 @@ public class RoomJpaEntity {
 
     @Column(name = "host_player_id", nullable = false)
     private long hostPlayerId;
+
+    // Read-only view of host_player_id: the foreign key to the host's account, which their presets share.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "host_player_id", insertable = false, updatable = false,
+            foreignKey = @ForeignKey(name = "fk_game_rooms_host"))
+    private HostAccountJpaEntity host;
 
     public RoomJpaEntity() {}
     public String getId() { return roomCode; }

@@ -16,6 +16,9 @@
 
 # Node / Dependency Management
 node_modules/
+# pnpm only — never commit other package managers' lockfiles
+package-lock.json
+yarn.lock
 dist/
 build/
 .env

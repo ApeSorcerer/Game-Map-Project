@@ -456,11 +456,14 @@ export function useGameSession() {
     setView(joined.status === 'FINISHED' ? 'finished' : joined.status === 'IN_PROGRESS' ? 'game' : 'lobby');
   }
 
-  const createRoom = () =>
+  // `newAccount` registers the username instead of signing in to it
+  const createRoom = (password: string, newAccount: boolean) =>
     run(async () => {
-      const player = { id: deviceId(), name: validateName(name) };
-      const newRoom : Room = await api.createRoom(player);
-      enterRoom(newRoom, player);
+      const username = validateName(name);
+      const host = await api.signInHost(username, password, newAccount);
+      // hosts play under their account id rather than this device's, so their presets follow the account
+      const newRoom: Room = await api.createRoom(host.id, username);
+      enterRoom(newRoom, newRoom.host);
     });
 
   const joinRoom = () =>
@@ -518,6 +521,8 @@ export function useGameSession() {
   const leave = () => {
     // The server removes this player using the websocket session identity.
     if (myId !== null) send({ type: 'PLAYER_LEFT', playerId: myId });
+    // a host leaving closes their room, so their sign-in on this browser isn't needed any more
+    if (isHost && myId !== null) void api.signOutHost(myId);
     resetToHome();
   };
 

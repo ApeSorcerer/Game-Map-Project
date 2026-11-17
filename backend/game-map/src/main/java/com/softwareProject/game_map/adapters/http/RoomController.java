@@ -1,6 +1,7 @@
 package com.softwareProject.game_map.adapters.http;
 // controller is for api requests
 
+import com.softwareProject.game_map.domain.model.HostAccount;
 import com.softwareProject.game_map.domain.model.Player;
 import com.softwareProject.game_map.domain.model.Room;
 import com.softwareProject.game_map.domain.model.PlayerId;
@@ -18,11 +19,10 @@ public class RoomController {
         this.roomManager = roomManager;
     }
 
-    //recieves create request:
+    // Only a signed-in host can create a room (Authorization: Bearer ...); they play under their account id.
     @PostMapping
-    public Room createRoom(@RequestBody PlayerRequest request) {
-        Player player = new Player(new PlayerId(request.id()), request.name());
-        return roomManager.createRoom(player);
+    public Room createRoom(@CurrentHost HostAccount host, @RequestBody CreateRoomRequest request) {
+        return roomManager.createRoom(host.getId(), request.name());
     }
 
     @GetMapping("/{roomCode}")
