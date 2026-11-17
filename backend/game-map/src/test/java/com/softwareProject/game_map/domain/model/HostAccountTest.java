@@ -43,6 +43,25 @@ class HostAccountTest {
     }
 
     @Test
+    void usernamesIgnoreSurroundingSpacesAndLetterCase() {
+        assertEquals("alex", HostAccount.normalizeUsername("  AlEx "));
+        assertEquals("alex", HostAccount.registered(new PlayerId(1), " ALEX", HASH).getUsername());
+        assertEquals("alex", HostAccount.unclaimed(new PlayerId(1), "Alex ").getUsername());
+    }
+
+    @Test
+    void usernamesMustBeOneToTwentyFourCharacters() {
+        assertThrows(IllegalArgumentException.class, () -> HostAccount.normalizeUsername(null));
+        assertThrows(IllegalArgumentException.class, () -> HostAccount.normalizeUsername(""));
+        assertThrows(IllegalArgumentException.class, () -> HostAccount.normalizeUsername("   "));
+        assertThrows(IllegalArgumentException.class, () -> HostAccount.normalizeUsername("a".repeat(25)));
+        assertDoesNotThrow(() -> HostAccount.normalizeUsername("a"));
+        assertDoesNotThrow(() -> HostAccount.normalizeUsername("a".repeat(24)));
+        // the limit applies after trimming
+        assertDoesNotThrow(() -> HostAccount.normalizeUsername("  " + "a".repeat(24) + "  "));
+    }
+
+    @Test
     void passwordHashesStayOutOfToString() {
         assertFalse(new PasswordHash("secret-hash").toString().contains("secret-hash"));
     }

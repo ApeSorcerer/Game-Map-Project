@@ -36,11 +36,12 @@ class HostAccountServiceTest {
     private final FakeHostAccounts accounts = new FakeHostAccounts();
     private final FakeSessions sessions = new FakeSessions();
     private final InMemoryLoginAttemptTracker loginAttempts = new InMemoryLoginAttemptTracker();
+    private final FakeHasher hasher = new FakeHasher();
     private HostAccountService service;
 
     @BeforeEach
     void setUp() {
-        service = new HostAccountService(accounts, sessions, new FakeHasher(), new FakeTokens(), loginAttempts, clock);
+        service = new HostAccountService(accounts, sessions, hasher, new FakeTokens(), loginAttempts, clock);
     }
 
     @Test
@@ -170,6 +171,41 @@ class HostAccountServiceTest {
         assertTrue(sessions.byHash.keySet().stream().noneMatch(signIn.token()::equals));
     }
 
+    @Test
+    void aSuccessfulLoginClearsEarlierFailures() {
+        service.register("alex", PASSWORD, CLIENT);
+        for (int i = 0; i < TRACKER_MAX_FAILURES - 1; i++) {
+            assertThrows(HostAuthenticationException.class, () -> service.login("alex", "wrong password", CLIENT));
+        }
+        service.login("alex", PASSWORD, CLIENT);
+
+        for (int i = 0; i < TRACKER_MAX_FAILURES - 1; i++) {
+            assertThrows(HostAuthenticationException.class, () -> service.login("alex", "wrong password", CLIENT));
+        }
+        assertEquals("alex", service.login("alex", PASSWORD, CLIENT).account().getUsername());
+    }
+
+    @Test
+    void anUnknownUsernameStillHasAPasswordCheckedSoTimingRevealsNothing() {
+        hasher.matchesCalls = 0;
+
+        assertThrows(HostAuthenticationException.class, () -> service.login("nobody", PASSWORD, CLIENT));
+
+        assertEquals(1, hasher.matchesCalls);
+    }
+
+    @Test
+    void signingInClearsAwayTheHostsExpiredSessions() {
+        HostSignIn old = service.register("alex", PASSWORD, CLIENT);
+        clock.advance(HostAccountService.SESSION_LIFETIME.plusSeconds(1));
+
+        HostSignIn fresh = service.login("alex", PASSWORD, CLIENT);
+
+        assertEquals(1, sessions.byHash.size());
+        assertTrue(sessions.byHash.containsKey("sha:" + fresh.token()));
+        assertThrows(HostAuthenticationException.class, () -> service.authenticate(old.token()));
+    }
+
     private static final int TRACKER_MAX_FAILURES = 5;
 
     private void guessWrongUntilLockedOut(String username, String client) {
@@ -191,8 +227,13 @@ class HostAccountServiceTest {
     }
 
     private static final class FakeHasher implements PasswordHasher {
+        int matchesCalls;
+
         @Override public PasswordHash hash(String password) { return new PasswordHash("hashed:" + password); }
-        @Override public boolean matches(String password, PasswordHash hash) { return hash.value().equals("hashed:" + password); }
+        @Override public boolean matches(String password, PasswordHash hash) {
+            matchesCalls++;
+            return hash.value().equals("hashed:" + password);
+        }
     }
 
     private static final class FakeTokens implements SessionTokenGenerator {
