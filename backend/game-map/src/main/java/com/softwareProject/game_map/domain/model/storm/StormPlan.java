@@ -5,6 +5,7 @@ import com.softwareProject.game_map.domain.model.GameBoundary;
 import com.softwareProject.game_map.domain.model.GeoPoint;
 import com.softwareProject.game_map.domain.model.PolygonBoundary;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
@@ -79,10 +80,30 @@ public record StormPlan(long startedAt, long graceMillis, long holdMillis, long 
             double minLng = points.stream().mapToDouble(GeoPoint::getLng).min().orElseThrow();
             double maxLng = points.stream().mapToDouble(GeoPoint::getLng).max().orElseThrow();
             GeoPoint center = new GeoPoint((minLat + maxLat) / 2, (minLng + maxLng) / 2);
-            // all four corners are the same distance from the middle
-            return new Zone(center, distanceMeters(center, new GeoPoint(maxLat, maxLng)));
+            // zones only move a little each shrink, so they have to start from inside the play area
+            if (!polygon.containsCoordinates(center)) center = pointInside(points, center.getLat());
+            GeoPoint from = center;
+            double radius = points.stream().mapToDouble(p -> distanceMeters(from, p)).max().orElseThrow();
+            return new Zone(center, radius);
         }
         throw new IllegalArgumentException("Unknown boundary type");
+    }
+
+    private static GeoPoint pointInside(List<GeoPoint> points, double lat) {
+        List<Double> crossings = new ArrayList<>();
+        for (int i = 0; i < points.size(); i++) {
+            GeoPoint a = points.get(i);
+            GeoPoint b = points.get((i + 1) % points.size());
+            if ((a.getLat() > lat) != (b.getLat() > lat)) {
+                crossings.add(a.getLng() + (lat - a.getLat()) * (b.getLng() - a.getLng()) / (b.getLat() - a.getLat()));
+            }
+        }
+        Collections.sort(crossings);
+        int best = 0;
+        for (int i = 2; i + 1 < crossings.size(); i += 2) {
+            if (crossings.get(i + 1) - crossings.get(i) > crossings.get(best + 1) - crossings.get(best)) best = i;
+        }
+        return new GeoPoint(lat, (crossings.get(best) + crossings.get(best + 1)) / 2);
     }
 
     static double distanceMeters(GeoPoint a, GeoPoint b) {

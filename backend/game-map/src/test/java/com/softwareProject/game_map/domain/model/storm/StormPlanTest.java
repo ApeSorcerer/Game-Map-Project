@@ -28,19 +28,27 @@ class StormPlanTest {
 
     @Test
     void plansShrinkInsideEachOther() {
-        checkPlans(CIRCLE, 8, 50, 1000);
-        checkPlans(SMALL_CIRCLE, 3, 1000, 80); // final radius clamped to 40
-        checkPlans(L_SHAPE, 2, 30, StormPlan.distanceMeters(p(1000, 1000), p(2000, 2000)));
+        checkPlans(CIRCLE, 8, 50);
+        checkPlans(SMALL_CIRCLE, 3, 1000); // final radius clamped to 40
+        checkPlans(L_SHAPE, 2, 30);
+        checkPlans(L_SHAPE, 4, 30);
+        assertEquals(1000, StormPlan.create(CIRCLE, 8, 50, StormPace.NORMAL, 0, 0).zones().get(0).radiusMeters());
     }
 
-    private void checkPlans(GameBoundary boundary, int phases, double finalRadius, double r0) {
+    private void checkPlans(GameBoundary boundary, int phases, double finalRadius) {
         StormPace pace = StormPace.NORMAL;
-        double last = Math.min(finalRadius, r0 / 2);
         for (long seed = 0; seed < 200; seed++) {
             StormPlan plan = StormPlan.create(boundary, phases, finalRadius, pace, seed, 1000);
             List<Zone> zones = plan.zones();
             assertEquals(phases + 1, zones.size());
-            assertEquals(r0, zones.get(0).radiusMeters(), 0.01);
+            double r0 = zones.get(0).radiusMeters();
+            double last = Math.min(finalRadius, r0 / 2);
+            assertTrue(boundary.containsCoordinates(zones.get(0).center()));
+            if (boundary instanceof PolygonBoundary polygon) {
+                for (GeoPoint corner : polygon.getPoints()) {
+                    assertTrue(StormPlan.distanceMeters(zones.get(0).center(), corner) <= r0 + 1e-6);
+                }
+            }
 
             for (int k = 1; k <= phases; k++) {
                 Zone prev = zones.get(k - 1);
@@ -48,7 +56,7 @@ class StormPlanTest {
                 assertEquals(r0 - (r0 - last) * k / phases, zone.radiusMeters(), 1e-6);
                 double moved = StormPlan.distanceMeters(prev.center(), zone.center());
                 assertTrue(moved + zone.radiusMeters() <= prev.radiusMeters() + 0.5);
-                if (moved > 0) assertTrue(boundary.containsCoordinates(zone.center()));
+                assertTrue(boundary.containsCoordinates(zone.center()));
             }
             assertEquals(last, zones.get(phases).radiusMeters(), 1e-6);
 
