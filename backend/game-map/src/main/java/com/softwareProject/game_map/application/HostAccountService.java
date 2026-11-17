@@ -28,7 +28,7 @@ import com.softwareProject.game_map.domain.repository.HostSessionRepository;
 @Transactional
 public class HostAccountService {
 
-    static final Duration SESSION_LIFETIME = Duration.ofDays(30);
+    static final Duration SESSION_LIFETIME = Duration.ofDays(7);
 
     // Ids go to the browser as JSON numbers, so they must stay within Number.MAX_SAFE_INTEGER.
     private static final long MAX_SAFE_ID = (1L << 53) - 1;
