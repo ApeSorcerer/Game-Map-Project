@@ -3,7 +3,7 @@ package com.softwareProject.game_map.domain.model;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
-public class PlayerBoundaryStateTest {
+class PlayerBoundaryStateTest {
     
     // test initial state
     @Test 

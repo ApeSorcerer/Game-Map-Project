@@ -3,7 +3,7 @@ package com.softwareProject.game_map.domain.model;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
-public class BoundaryZoneTest {
+class BoundaryZoneTest {
     // point in galway
     private static final double ORIGIN_LAT = 53.2743;
     private static final double ORIGIN_LNG = -9.0492;
