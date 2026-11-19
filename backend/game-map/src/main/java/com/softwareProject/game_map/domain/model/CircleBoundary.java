@@ -21,6 +21,13 @@ public final class CircleBoundary implements GameBoundary {
         return distanceMeters(center, point) <= radiusMeters;
     }
 
+    @Override 
+    public double signedDistanceMeters(GeoPoint point) {
+        // Distance from the centre minus the radius gives negative distance,
+        // inside and positive outside of boundary.
+        return distanceMeters(center, point) - radiusMeters;
+    }
+
     //Haversine formula: calculates distance between 2 points on a sphere.
     static double distanceMeters(GeoPoint a, GeoPoint b) {
             double radius = 6371000; //earth radius metres
