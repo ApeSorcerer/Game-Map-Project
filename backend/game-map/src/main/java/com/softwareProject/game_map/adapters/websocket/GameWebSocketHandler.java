@@ -13,6 +13,10 @@ import com.softwareProject.game_map.domain.model.Powerup;
 import com.softwareProject.game_map.domain.model.Room;
 import com.softwareProject.game_map.domain.model.TeamId;
 import com.softwareProject.game_map.domain.model.GameStatus;
+import com.softwareProject.game_map.application.BoundaryAlertService;
+import com.softwareProject.game_map.domain.model.GameBoundary;
+import com.softwareProject.game_map.domain.model.GeoPoint;
+import com.softwareProject.game_map.domain.model.PlayerBoundaryState;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -33,10 +37,12 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private final ObjectMapper objectMapper;
     private final WebSocketMessageService webSocketMessageService;
     private final RoomConnectionRegistry connections;
+    private final BoundaryAlertService boundaryAlerts;
 
     public GameWebSocketHandler(RoomManager roomManager,LocationVisibilityService visibilityService, TeamService teamService,
                                 PowerupsService powerupsService, WebSocketMessageService webSocketMessageService,
-                                RoomConnectionRegistry connections, ObjectMapper objectMapper) {
+                                RoomConnectionRegistry connections, ObjectMapper objectMapper,
+                                BoundaryAlertService boundaryAlerts) {
         this.roomManager = roomManager;
         this.visibilityService = visibilityService;
         this.teamService = teamService;
@@ -44,6 +50,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         this.webSocketMessageService = webSocketMessageService;
         this.connections = connections;
         this.objectMapper = objectMapper;
+        this.boundaryAlerts = boundaryAlerts;
     }
 
 
@@ -85,6 +92,17 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 data.setPlayerId(senderId); //ignore client supplied id and set to session id - prevents malicious id faking
                 if (!visibilityService.isValidLocation(data.getLat(), data.getLng(), data.getAccuracy())) {
                     break;
+                }
+                // Border Alerts: updated players zone, timer and give warning.
+                // runs before loop so a player revealed by this update,
+                // is revealed straight away
+                if (room.getStatus() == GameStatus.IN_PROGRESS) {
+                    GameBoundary boundary = room.getSettings() == null ? null : room.getSettings().getBoundary();
+                    BoundaryAlertService.Change change = boundaryAlerts.update(
+                        roomCode, senderId, boundary,
+                        new GeoPoint(data.getLat(), data.getLng()),
+                        System.currentTimeMillis());
+                    sendBoundaryMessages(roomCode, room, sender, change);
                 }
 
                 //for every player in the session,check if that player
@@ -139,6 +157,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             case "END_GAME": {
                 try {
                     roomManager.endGame(roomCode, senderId);
+                    boundaryAlerts.clearRoom(roomCode); // clears game from BoundaryAlertService hashmap
                 } catch (IllegalArgumentException | IllegalStateException | RoomNotFoundException e) {
                     sendFailure(roomCode, senderId, "GAME_END_RESULT", e.getMessage());
                 }
@@ -254,6 +273,38 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         response.put("message", detail);
         webSocketMessageService.sendToPlayer(roomCode, playerId.value(),
                 new TextMessage(objectMapper.writeValueAsString(response)));
+    }
+
+    // sends boundary alert to player when near border.
+    // and tells host and player when player has been revealed. (outside for 10s)
+    private void sendBoundaryMessages(String roomCode, Room room, Player player,
+                                      BoundaryAlertService.Change change) 
+                                      throws Exception {
+
+        PlayerBoundaryState after = change.after();
+        
+        // to player
+        if (change.zoneChanged() || change.revealChanged()) {
+            Map<String, Object> status = new HashMap<>();
+            status.put("type", "BOUNDARY_STATUS");
+            status.put("zone", after.zone().name());
+            status.put("revealed", after.revealed());
+            webSocketMessageService.sendToPlayer(roomCode, player.getId().value(),
+                new TextMessage(objectMapper.writeValueAsString(status)));
+        }
+
+        // to host when a player has been revealed
+        // never about themselves
+        Player host = room.getHost();
+        boolean justRevealed = change.revealChanged() && after.revealed();
+        if (justRevealed && !host.getId().equals(player.getId())) {
+            Map<String, Object> alert = new HashMap<>();
+            alert.put("type", "PLAYER_OUT_OF_BOUNDS");
+            alert.put("playerId", player.getId().value());
+            alert.put("playerName", player.getName());
+            webSocketMessageService.sendToPlayer(roomCode, host.getId().value(),
+                new TextMessage(objectMapper.writeValueAsString(alert)));
+        }
     }
 }
 
