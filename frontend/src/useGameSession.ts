@@ -358,6 +358,13 @@ export function useGameSession() {
           { playerId: message.playerId, playerName: message.playerName },
         ]);
         break;
+      case 'PLAYER_HIDDEN':
+        setLocations(prev => {
+          const next = { ...prev };
+          delete next[message.playerId];
+          return next;
+        });
+        break;
     }
   });
 

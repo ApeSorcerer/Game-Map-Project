@@ -138,7 +138,8 @@ export type SocketMessage =
   | { type: 'POWERUP_STATE'; powerUpType: Powerup; active: boolean; waitingForVisibility: boolean; activeSecondsRemaining: number; cooldownSecondsRemaining: number; targetPlayerId?: number }
   | { type: 'LOCATION_REFRESH_REQUEST'; requesterId: number }
   | { type: 'BOUNDARY_STATUS'; zone: BoundaryZone; revealed: boolean }
-  | {type : 'PLAYER_OUT_OF_BOUNDS'; playerId: number; playerName: string };
+  | {type : 'PLAYER_OUT_OF_BOUNDS'; playerId: number; playerName: string }
+  | { type: 'PLAYER_HIDDEN'; playerId: number };
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
 
