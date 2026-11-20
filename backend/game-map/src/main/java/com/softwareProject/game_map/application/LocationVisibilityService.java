@@ -8,12 +8,16 @@ import com.softwareProject.game_map.domain.model.PlayerLocationData;
 import com.softwareProject.game_map.application.ports.PowerupStateRepository;
 import com.softwareProject.game_map.application.ports.SeekAndDestroyTargetRepository;
 import com.softwareProject.game_map.domain.model.Powerup;
+import com.softwareProject.game_map.domain.model.PlayerId;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.stereotype.Service;
 
 @Service
 public class LocationVisibilityService {
     private final PowerupStateRepository powerupStates;
     private final SeekAndDestroyTargetRepository seekAndDestroyTargets;
+    private final ConcurrentHashMap<ApproximationKey, ApproximationState> approximationStates = new ConcurrentHashMap<>();
     public LocationVisibilityService(PowerupStateRepository powerupStates, SeekAndDestroyTargetRepository seekAndDestroyTargets) {
         this.powerupStates = powerupStates;
         this.seekAndDestroyTargets = seekAndDestroyTargets;
@@ -66,41 +70,67 @@ public class LocationVisibilityService {
     }
     private static final double METERS_PER_DEGREE_LAT = 111320.0;
 
-    public PlayerLocationData approximateLocation(PlayerLocationData original, LocationAccuracy radius) {
+    public PlayerLocationData approximateLocation(String roomCode, PlayerLocationData original, LocationAccuracy radius) {
+        double radiusMeters = radius.meters();
+        ApproximationKey key = new ApproximationKey(roomCode, original.getPlayerId());
+        ApproximationState state = approximationStates.compute(key, (ignored, previous) -> {
+            if (previous == null) {
+                double angle = ThreadLocalRandom.current().nextDouble(2 * Math.PI);
+                double distance = Math.sqrt(ThreadLocalRandom.current().nextDouble()) * radiusMeters * 0.98;
+                return new ApproximationState(offset(original.getLat(), original.getLng(), distance, angle), original.getLat(), original.getLng());
+            }
+            if (previous.lastLat == original.getLat() && previous.lastLng == original.getLng()) return previous;
+
+            // A small random walk keeps the centre from revealing a direct trail. Project it back
+            // onto the allowed disk whenever the player's real position moves.
+            double angle = ThreadLocalRandom.current().nextDouble(2 * Math.PI);
+            double step = Math.max(0.25, radiusMeters * 0.01) * ThreadLocalRandom.current().nextDouble(0.25, 1.0);
+            double[] moved = offset(previous.lat, previous.lng, step, angle);
+            double[] fromPlayer = displacement(original.getLat(), original.getLng(), moved[0], moved[1]);
+            double distance = Math.hypot(fromPlayer[0], fromPlayer[1]);
+            double safeRadius = radiusMeters * 0.98;
+            if (distance > safeRadius) {
+                moved = offset(original.getLat(), original.getLng(), safeRadius, Math.atan2(fromPlayer[1], fromPlayer[0]));
+            }
+            return new ApproximationState(moved, original.getLat(), original.getLng());
+        });
 
         PlayerLocationData approximate = new PlayerLocationData();
-
         approximate.setPlayerId(original.getPlayerId());
-
-        // Pick a random point within the configured radius
-        double angle = Math.random() * 2 * Math.PI;
-        double radiusMeters = radius.meters();
-        double distance = Math.sqrt(Math.random()) * radiusMeters;
-
-        // Convert the random distance from metres to latitude/longitude
-        double latOffset = distance * Math.cos(angle) / METERS_PER_DEGREE_LAT;
-
-        double metersPerDegreeLng =
-                METERS_PER_DEGREE_LAT * Math.cos(Math.toRadians(original.getLat()));
-
-        double lngOffset = distance * Math.sin(angle) / metersPerDegreeLng;
-
-        approximate.setLat(original.getLat() + latOffset);
-        approximate.setLng(original.getLng() + lngOffset);
-
-        // Tell the frontend the radius of the possible area
+        approximate.setLat(state.lat);
+        approximate.setLng(state.lng);
         approximate.setAccuracy(radiusMeters);
         approximate.setApproximate(true);
-
         return approximate;
     }
-    public PlayerLocationData getVisibleLocation(PlayerLocationData data, GameSettings settings){
-        return getVisibleLocation(data, settings, false);
+    private static double[] offset(double lat, double lng, double meters, double angle) {
+        double latOffset = meters * Math.cos(angle) / METERS_PER_DEGREE_LAT;
+        double metersPerDegreeLng = METERS_PER_DEGREE_LAT * Math.max(0.01, Math.cos(Math.toRadians(lat)));
+        double lngOffset = meters * Math.sin(angle) / metersPerDegreeLng;
+        return new double[]{lat + latOffset, lng + lngOffset};
     }
-    public PlayerLocationData getVisibleLocation(PlayerLocationData data, GameSettings settings, boolean forceExact){
+    private static double[] displacement(double lat, double lng, double targetLat, double targetLng) {
+        double north = (targetLat - lat) * METERS_PER_DEGREE_LAT;
+        double east = (targetLng - lng) * METERS_PER_DEGREE_LAT * Math.max(0.01, Math.cos(Math.toRadians(lat)));
+        return new double[]{north, east};
+    }
+    public void clearApproximation(String roomCode, PlayerId playerId) {
+        approximationStates.remove(new ApproximationKey(roomCode, playerId));
+    }
+    public void clearApproximationRoom(String roomCode) {
+        approximationStates.keySet().removeIf(key -> key.roomCode.equals(roomCode));
+    }
+    private record ApproximationKey(String roomCode, PlayerId playerId) {}
+    private static final class ApproximationState {
+        final double lat, lng, lastLat, lastLng;
+        ApproximationState(double[] center, double lastLat, double lastLng) {
+            this.lat = center[0]; this.lng = center[1]; this.lastLat = lastLat; this.lastLng = lastLng;
+        }
+    }
+    public PlayerLocationData getVisibleLocation(String roomCode, PlayerLocationData data, GameSettings settings, boolean forceExact){
         if (forceExact) return data;
         if (settings.getLocationVisibility() == LocationVisibility.VICINITY){
-            return approximateLocation(data, settings.getLocationAccuracy());
+            return approximateLocation(roomCode, data, settings.getLocationAccuracy());
         }
         return data;
     }

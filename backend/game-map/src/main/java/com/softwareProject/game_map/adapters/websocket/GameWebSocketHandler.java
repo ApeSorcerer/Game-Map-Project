@@ -13,6 +13,7 @@ import com.softwareProject.game_map.domain.model.Powerup;
 import com.softwareProject.game_map.domain.model.Room;
 import com.softwareProject.game_map.domain.model.TeamId;
 import com.softwareProject.game_map.domain.model.GameStatus;
+import com.softwareProject.game_map.domain.model.LocationVisibility;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -87,6 +88,9 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     break;
                 }
 
+                PlayerLocationData approximateLocation = room.getSettings().getLocationVisibility()
+                        == LocationVisibility.VICINITY
+                        ? visibilityService.getVisibleLocation(roomCode, data, room.getSettings(), false) : null;
                 //for every player in the session,check if that player
                 // is allowed to see the player we just recieved the location data from
                 for (RoomConnectionRegistry.Connection playerSession : connections.getRoomConnections(roomCode)){
@@ -95,8 +99,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     //if the visibility service determines that this player is allowed to see the player we
                     // recieved location update from, send the data to that player's session
                     if (visibilityService.canSeePlayer(roomCode, viewer, sender, room.getSettings() )){
-                        PlayerLocationData visibleLocation = visibilityService.getVisibleLocation(
-                                data, room.getSettings(), visibilityService.shouldRevealExactLocation(roomCode, viewer, sender));
+                        boolean forceExact = visibilityService.shouldRevealExactLocation(roomCode, viewer, sender);
+                        PlayerLocationData visibleLocation = forceExact || approximateLocation == null ? data : approximateLocation;
                             Map<String, Object> response = new HashMap<>();
                             response.put("type", "PLAYER_LOCATION");
                             response.put("data", visibleLocation);
@@ -139,6 +143,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             case "END_GAME": {
                 try {
                     roomManager.endGame(roomCode, senderId);
+                    visibilityService.clearApproximationRoom(roomCode);
                 } catch (IllegalArgumentException | IllegalStateException | RoomNotFoundException e) {
                     sendFailure(roomCode, senderId, "GAME_END_RESULT", e.getMessage());
                 }

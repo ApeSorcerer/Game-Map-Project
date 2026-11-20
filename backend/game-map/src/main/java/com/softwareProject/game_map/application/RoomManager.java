@@ -23,16 +23,18 @@ public class RoomManager {
     private final ConnectionRegistry connections;
     private final PowerupStateRepository powerupStates;
     private final SeekAndDestroyTargetRepository seekAndDestroyTargets;
+    private final LocationVisibilityService locationVisibilityService;
 
     private final RoomUpdateNotifier roomUpdateNotifier;
 
     public RoomManager(RoomRepository roomRepository, ConnectionRegistry connections, PowerupStateRepository powerupStates,
                        SeekAndDestroyTargetRepository seekAndDestroyTargets,
-                       RoomUpdateNotifier roomUpdateNotifier) {
+                       RoomUpdateNotifier roomUpdateNotifier, LocationVisibilityService locationVisibilityService) {
         this.roomRepository = roomRepository;
         this.connections = connections;
         this.powerupStates = powerupStates;
         this.seekAndDestroyTargets = seekAndDestroyTargets;
+        this.locationVisibilityService = locationVisibilityService;
         this.roomUpdateNotifier = roomUpdateNotifier;
     }
 
@@ -110,6 +112,7 @@ public class RoomManager {
     public void endGame(String roomCode, PlayerId playerId) {
         Room room = getRoomOrThrow(roomCode);
         room.endGame(playerId);
+        locationVisibilityService.clearApproximationRoom(roomCode);
         roomRepository.save(room);
         roomUpdateNotifier.notifyGameEnded(roomCode, room);
     }
@@ -120,11 +123,13 @@ public class RoomManager {
             return;
         }
         if (room.getHost().getId().equals(playerId)) {
+            locationVisibilityService.clearApproximationRoom(roomCode);
             roomRepository.deleteByRoomCode(new RoomCode(roomCode));
             connections.removeRoom(roomCode);
             powerupStates.removeRoom(roomCode);
             seekAndDestroyTargets.removeRoom(roomCode);
         } else {
+            locationVisibilityService.clearApproximation(roomCode, playerId);
             room.removePlayer(playerId);
             roomRepository.save(room);
             connections.removePlayer(roomCode, playerId);
