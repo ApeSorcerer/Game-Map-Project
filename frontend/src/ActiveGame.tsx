@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 
 import { ConnectionStatus } from './components/ConnectionStatus';
 import { ControlFlag } from './components/ControlFlag';
-import { ChevronDownIcon, CrosshairIcon, ExitIcon, LocationOffIcon, UsersIcon } from './components/icons';
+import { AlertIcon, ChevronDownIcon, CrosshairIcon, ExitIcon, LocationOffIcon, UsersIcon } from './components/icons';
 import { PlayerAvatar } from './components/PlayerAvatar';
 import { RoomCode } from './components/RoomCode';
 import { Badge } from './components/ui/badge';
@@ -16,7 +16,7 @@ import { Separator } from './components/ui/separator';
 import { Spinner } from './components/ui/spinner';
 import { cn } from './lib/utils';
 import { playerColors } from './lib/playerColor';
-import { isPowerupAllowedForTeam, VISIBILITY_LABELS, type GameSettings, type Player, type PlayerLocation } from './types';
+import { isPowerupAllowedForTeam, VISIBILITY_LABELS, type GameSettings, type Player, type PlayerLocation, type BoundaryStatus} from './types';
 import { useGeolocation, type GeolocationState } from './useGeolocation';
 import type { GameSession } from './useGameSession';
 
@@ -27,7 +27,7 @@ import seekAnDestroyIcon from '../assets/seek_and_destroy.png';
 type Props = Pick<GameSession, 'isHost' | 'connection' | 'locations' | 'leave' | 'reconnect' | 'reportPosition' |
   'useUav' | 'useSeekAndDestroy' | 'uavCooldownUntil' | 'uavCooldownStartedAt' | 'uavActiveUntil' | 'uavPending' |
   'uavAwaitingVisibility' | 'seekAndDestroyCooldownUntil' | 'seekAndDestroyCooldownStartedAt' | 'seekAndDestroyActiveUntil' |
-  'seekAndDestroyPending' | 'endGame'> & {
+  'seekAndDestroyPending' | 'endGame' | 'boundaryStatus' | 'outOfBoundsAlerts' | 'dismissOutOfBoundsAlert'> & {
 
   room: NonNullable<GameSession['room']>;
   me: NonNullable<GameSession['me']>;
@@ -114,7 +114,7 @@ function hudPadding(
 function ActiveGame({ room, me, settings, isHost, connection, locations, leave, reconnect, reportPosition, useUav,
     useSeekAndDestroy, uavCooldownUntil, uavCooldownStartedAt, uavActiveUntil, uavPending,
     uavAwaitingVisibility, seekAndDestroyCooldownUntil, seekAndDestroyCooldownStartedAt, seekAndDestroyActiveUntil,
-    seekAndDestroyPending, endGame }: Props) {
+    seekAndDestroyPending, endGame, boundaryStatus, outOfBoundsAlerts, dismissOutOfBoundsAlert }: Props) {
   const currentPlayer = room.players.find(player => player.id === me.id) ?? me;
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -347,6 +347,27 @@ function ActiveGame({ room, me, settings, isHost, connection, locations, leave, 
             </Notice>
           )}
           <GeoNotice geo={geo} />
+          <BoundaryNotice status={boundaryStatus} />
+          {isHost && outOfBoundsAlerts.map(alert => (
+            <Notice
+              key={alert.playerId}
+              tone="alarm"
+              role="alert"
+              icon={<AlertIcon className="size-5 text-alarm-strong" />}
+              action={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Dismiss alert about ${alert.playerName}`}
+                  onClick={() => dismissOutOfBoundsAlert(alert.playerId)}
+                >
+                    x
+                </Button>
+              }
+            >
+              {alert.playerName} is out of bounds.
+            </Notice>
+          ))}
         </div>
 
         <div className="flex items-end justify-between gap-3">
@@ -558,6 +579,30 @@ function GeoNotice({ geo }: { geo: GeolocationState }) {
     );
   }
   return null;
+}
+
+function BoundaryNotice({ status }: { status : BoundaryStatus }) {
+  if (status.zone === 'SAFE') return null;
+  const icon = <AlertIcon className="size-5" />;
+  if (status.zone === 'NEAR_EDGE') {
+    return (
+      <Notice tone="caution" icon={icon}>
+        You're near the edge of the play area.
+      </Notice>
+    );
+  }
+  if (!status.revealed) {
+    return (
+      <Notice tone="alarm" role="alert" icon={icon}>
+        You're outside the play area. Get back in within 10 seconds or your location will be revealed.
+      </Notice>
+    );
+  }
+  return (
+    <Notice tone="alarm" role="alert" icon={icon}>
+      You're out of bounds.  Your location has been revealed to everyone.
+    </Notice>
+  );
 }
 
 type PlayerSheetProps = {

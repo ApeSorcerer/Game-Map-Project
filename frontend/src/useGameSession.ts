@@ -19,6 +19,8 @@ import {
   type PlayerLocation,
   type Room,
   type SocketMessage,
+  type BoundaryStatus,
+  type OutOfBoundsAlert,
 } from './types';
 
 export type View = 'restoring' | 'home' | 'join' | 'lobby' | 'game' | 'finished';
@@ -74,6 +76,8 @@ export function useGameSession() {
   const [seekAndDestroyActiveUntil, setSeekAndDestroyActiveUntil] = useState(0);
   const [seekAndDestroyPending, setSeekAndDestroyPending] = useState(false);
   const [seekAndDestroyTargetId, setSeekAndDestroyTargetId] = useState<number | null>(null);
+  const [boundaryStatus, setBoundaryStatus] = useState<BoundaryStatus>({ zone: 'SAFE', revealed: false });
+  const [outOfBoundsAlerts, setOutOfBoundsAlerts] = useState<OutOfBoundsAlert[]>([]);
 
   const socketRef = useRef<WebSocket | null>(null);
   // last fix from this device and when we last shared it
@@ -92,6 +96,8 @@ export function useGameSession() {
     setRoom(null);
     setMe(null);
     setLocations({});
+    setBoundaryStatus({ zone: 'SAFE', revealed: false});
+    setOutOfBoundsAlerts([]);
     latestCoords.current = null;
     setConnection('disconnected');
     setFailure(message === null ? null : { message, field: null });
@@ -342,6 +348,16 @@ export function useGameSession() {
           return next;
         });
         break;
+      case 'BOUNDARY_STATUS' :
+        setBoundaryStatus({ zone: message.zone, revealed: message.revealed });
+        break;
+      case 'PLAYER_OUT_OF_BOUNDS':
+        // one pop up per player, new alert for old player replaces.
+        setOutOfBoundsAlerts(prev => [
+          ...prev.filter(alert => alert.playerId !== message.playerId),
+          { playerId: message.playerId, playerName: message.playerName },
+        ]);
+        break;
     }
   });
 
@@ -451,6 +467,8 @@ export function useGameSession() {
     setRoom(joined);
     setMe(player);
     setLocations({});
+    setBoundaryStatus({ zone: 'SAFE', revealed: false });
+    setOutOfBoundsAlerts([]);
     latestCoords.current = null;
     lastSentAt.current = 0;
     setView(joined.status === 'FINISHED' ? 'finished' : joined.status === 'IN_PROGRESS' ? 'game' : 'lobby');
@@ -548,6 +566,9 @@ export function useGameSession() {
   };
 
   const reconnect = () => setConnectAttempt(n => n + 1);
+  // dismiss boundary alerts
+  const dismissOutOfBoundsAlert = (playerId: number) =>
+    setOutOfBoundsAlerts(prev => prev.filter(alert => alert.playerId !== playerId));
 
   const useUav = () => {
     const roomMe = room?.players.find(player => player.id === me?.id) ?? me;
@@ -590,6 +611,9 @@ export function useGameSession() {
     errorField,
     connection,
     locations,
+    boundaryStatus,
+    outOfBoundsAlerts,
+    dismissOutOfBoundsAlert,
     createRoom,
     joinRoom,
     saveSettings,

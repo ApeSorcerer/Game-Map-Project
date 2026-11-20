@@ -8,6 +8,13 @@ export type Team = { id: number; name: string };
 
 export type LocationVisibility = 'EXACT' | 'VICINITY' | 'TEAM_ONLY' | 'NONE';
 
+//Where a player is relative to boundary.
+export type BoundaryZone = 'SAFE' | 'NEAR_EDGE' | 'OUT';
+// Players own boundary state.
+export type BoundaryStatus = { zone: BoundaryZone; revealed: boolean };
+// Boundary alert pop up.
+export type OutOfBoundsAlert = { playerId: number; playerName: string };
+
 export const VISIBILITY_LABELS: Record<LocationVisibility, string> = {
   EXACT: 'Exact position',
   VICINITY: 'Approximate area (about 250 m)',
@@ -129,7 +136,9 @@ export type SocketMessage =
   | { type: 'POWERUP_ACTIVE'; powerUpType: Powerup; durationSeconds: number; cooldownSeconds: number }
   | { type: 'POWERUP_ENDED'; powerUpType: Powerup; cooldown: number; targetPlayerId?: number }
   | { type: 'POWERUP_STATE'; powerUpType: Powerup; active: boolean; waitingForVisibility: boolean; activeSecondsRemaining: number; cooldownSecondsRemaining: number; targetPlayerId?: number }
-  | { type: 'LOCATION_REFRESH_REQUEST'; requesterId: number };
+  | { type: 'LOCATION_REFRESH_REQUEST'; requesterId: number }
+  | { type: 'BOUNDARY_STATUS'; zone: BoundaryZone; revealed: boolean }
+  | {type : 'PLAYER_OUT_OF_BOUNDS'; playerId: number; playerName: string };
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
 
