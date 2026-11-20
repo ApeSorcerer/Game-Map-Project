@@ -6,9 +6,11 @@ import com.softwareProject.game_map.domain.model.Player;
 import com.softwareProject.game_map.domain.model.Room;
 import com.softwareProject.game_map.domain.model.PlayerId;
 import com.softwareProject.game_map.application.RoomManager;
+import com.softwareProject.game_map.application.PlayerSessionTokenService.PlayerIdentity;
 
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import java.util.concurrent.atomic.AtomicLong;
 
 import java.util.Map;
@@ -56,31 +58,34 @@ public class RoomController {
     @PutMapping("/{roomCode}/settings")
     public ResponseEntity<?> updateSettings(
             @PathVariable String roomCode,
-            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @AuthenticationPrincipal PlayerIdentity identity,
             @RequestBody UpdateSettingsRequest request) {
-
-        if (request.getSettings() == null) {
-            return ResponseEntity.badRequest().body("No settings were sent");
-        }
-        if (authorization == null || !authorization.startsWith("Bearer ")) {
-            return ResponseEntity.status(401).body("Missing session token");
-        }
-        PlayerSessionTokenService.PlayerIdentity identity;
-
-        try {
-            identity = tokenService.validateToken(authorization.substring(7));
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.status(401).body("Invalid session token");
-        }
 
         if (!identity.roomCode().equals(roomCode)) {
             return ResponseEntity.status(403).body("Token does not belong to this room");
         }
+        if (request.getSettings() == null) {
+            return ResponseEntity.badRequest().body("No settings were sent");
+        }
+        if (request.getSettings() == null){
+            return ResponseEntity.badRequest().body("No settings sent");
+        }
+        Room room = roomManager.getRoom(roomCode);
+        if (room == null) {
+            return ResponseEntity.notFound().build();
+        }
+
+        if (!room.getHost().getId().equals(new PlayerId(identity.playerId()))) {
+            return ResponseEntity.status(403)
+                    .body("Only host can change settings");
+        }
+
         Room updatedRoom = roomManager.updateSettings(
                 roomCode,
                 new PlayerId(identity.playerId()),
                 request.getSettings()
         );
+
         return ResponseEntity.ok(updatedRoom);
     }
 }

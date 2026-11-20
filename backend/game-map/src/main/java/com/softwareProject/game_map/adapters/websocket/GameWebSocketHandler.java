@@ -70,6 +70,9 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         if (sender == null || !roomCode.equals(senderSession.roomCode())) return;
 
         JsonNode json = objectMapper.readTree(message.getPayload());
+        if (json == null || !json.hasNonNull("type")) {
+            return;
+        }
         String type = json.get("type").asText();
 
         switch (type) {
@@ -197,7 +200,6 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 break;
             }
             default:
-                webSocketMessageService.broadcastToRoom(roomCode, message);
                 break;
         }
     }
