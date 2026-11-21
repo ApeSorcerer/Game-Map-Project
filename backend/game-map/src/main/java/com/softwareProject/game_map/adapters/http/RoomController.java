@@ -19,10 +19,11 @@ public class RoomController {
         this.roomManager = roomManager;
     }
 
-    // Only a signed-in host can create a room (Authorization: Bearer ...); they play under their account id.
     @PostMapping
-    public Room createRoom(@CurrentHost HostAccount host, @RequestBody CreateRoomRequest request) {
-        return roomManager.createRoom(host.getId(), request.name());
+    public Room createRoom(@CurrentHost(required = false) HostAccount host, @RequestBody CreateRoomRequest request) {
+        if (host != null) return roomManager.createRoom(host.getId(), request.name());
+        if (request.playerId() == null || request.playerId() <= 0) throw new IllegalArgumentException("A player id is required.");
+        return roomManager.createRoom(new PlayerId(request.playerId()), request.name());
     }
 
     @GetMapping("/{roomCode}")

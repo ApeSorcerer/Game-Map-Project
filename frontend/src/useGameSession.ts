@@ -6,6 +6,7 @@ import {
   deviceId,
   loadSession,
   ROOM_CODE_PATTERN,
+  newPlayerId,
   roomCodeFromUrl,
   saveSession,
   setUrlRoom,
@@ -63,6 +64,13 @@ export function useGameSession() {
   const errorField = failure?.field ?? null;
   const showError = (message: string | null, field: api.ErrorField | null = null) =>
     setFailure(message === null ? null : { message, field });
+  useEffect(() => {
+    if (!failure || /host disconnected/i.test(failure.message)
+      || failure.message === 'A player reconnected.'
+      || /player disconnected/i.test(failure.message)) return;
+    const timeout = window.setTimeout(() => setFailure(current => current === failure ? null : current), 2500);
+    return () => window.clearTimeout(timeout);
+  }, [failure]);
   const [connection, setConnection] = useState<ConnectionStatus>('disconnected');
   const [connectAttempt, setConnectAttempt] = useState(0);
   const [locations, setLocations] = useState<Record<number, PlayerLocation>>({});
@@ -339,11 +347,15 @@ export function useGameSession() {
         resetToHome('The host left the room.');
         break;
       case 'HOST_DISCONNECTED':
+        showError(message.message);
+        break;
       case 'PLAYER_DISCONNECTED':
         showError(message.message);
+        window.setTimeout(() => setFailure(current => current?.message === message.message ? null : current), 3000);
         break;
       case 'PLAYER_RECONNECTED':
         showError('A player reconnected.');
+        window.setTimeout(() => setFailure(current => current?.message === 'A player reconnected.' ? null : current), 3000);
         break;
       case 'PLAYER_LOCATION':
         if (message.data.playerId !== myId) {
@@ -496,12 +508,11 @@ export function useGameSession() {
   }
 
   // `newAccount` registers the username instead of signing in to it
-  const createRoom = (password: string, newAccount: boolean) =>
+  const createRoom = (password: string, newAccount: boolean, useAccount: boolean) =>
     run(async () => {
       const username = validateName(name);
-      const host = await api.signInHost(username, password, newAccount);
-      // hosts play under their account id rather than this device's, so their presets follow the account
-      const newRoom: Room = await api.createRoom(host.id, username);
+      const host = useAccount ? await api.signInHost(username, password, newAccount) : null;
+      const newRoom: Room = await api.createRoom(host?.id ?? null, username, deviceId() || newPlayerId());
       enterRoom(newRoom, newRoom.host);
     });
 

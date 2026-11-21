@@ -23,7 +23,7 @@ export interface NumberStepperProps
 
 // square buttons inside the input's 2px border; disabled ones go grey (the whole stepper dims when disabled)
 const stepButtonClass =
-  'absolute bottom-0.5 size-11 rounded-none bg-surface text-ink transition-[background-color,transform] ' +
+  'absolute inset-y-0.5 size-11 rounded-none bg-surface text-ink transition-[background-color,transform] ' +
   'enabled:hover:bg-sunken enabled:active:scale-[0.94] focus-visible:-outline-offset-4 ' +
   'disabled:text-ink-4 disabled:opacity-100 [&_svg]:size-5'
 

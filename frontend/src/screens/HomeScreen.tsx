@@ -17,6 +17,7 @@ export default function HomeScreen({ name, setName, createRoom, goToJoin, busy, 
   // only hosts need a password; players joining a room never see it used
   const [password, setPassword] = useState('');
   const [newAccount, setNewAccount] = useState(false);
+  const [useAccount, setUseAccount] = useState(false);
   // a password error is about the password that was sent, so it goes away once that's edited
   const [submittedPassword, setSubmittedPassword] = useState<string | null>(null);
   const passwordError = errorField === 'password' && password === submittedPassword ? error : null;
@@ -44,9 +45,13 @@ export default function HomeScreen({ name, setName, createRoom, goToJoin, busy, 
           onSubmit={event => {
             event.preventDefault();
             setSubmittedPassword(password);
-            void createRoom(password, newAccount);
+            void createRoom(password, newAccount, useAccount);
           }}
         >
+          <label className="flex items-center gap-2 text-sm font-semibold text-ink-2">
+            <input type="checkbox" checked={useAccount} onChange={event => setUseAccount(event.target.checked)} />
+            Sign in to save and reuse presets (optional)
+          </label>
           <TextField
             ref={nameRef}
             label="Username"
@@ -62,7 +67,7 @@ export default function HomeScreen({ name, setName, createRoom, goToJoin, busy, 
             error={nameError}
           />
 
-          <TextField
+          {useAccount && <TextField
             ref={passwordRef}
             type="password"
             label="Host password"
@@ -76,7 +81,7 @@ export default function HomeScreen({ name, setName, createRoom, goToJoin, busy, 
             enterKeyHint="go"
             required
             error={passwordError}
-          />
+          />}
 
           {error && errorField !== 'name' && errorField !== 'password' && (
             <Alert variant="error">
@@ -92,10 +97,10 @@ export default function HomeScreen({ name, setName, createRoom, goToJoin, busy, 
             <Button variant="secondary" size="lg" className="w-full" onClick={goToJoin} disabled={busy}>
               Join room
             </Button>
-            <Button type="button" variant="link" size="sm" className="self-center" disabled={busy}
+            {useAccount && <Button type="button" variant="link" size="sm" className="self-center" disabled={busy}
               onClick={() => setNewAccount(value => !value)}>
               {newAccount ? 'Have a host account? Sign in' : 'First time hosting? Create an account'}
-            </Button>
+            </Button>}
           </div>
         </form>
       </div>

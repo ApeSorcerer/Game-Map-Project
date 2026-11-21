@@ -30,6 +30,8 @@ public class CurrentHostArgumentResolver implements HandlerMethodArgumentResolve
     @Override
     public HostAccount resolveArgument(MethodParameter parameter, ModelAndViewContainer mavContainer,
                                        NativeWebRequest webRequest, WebDataBinderFactory binderFactory) {
-        return hostAccounts.authenticate(BearerToken.from(webRequest.getHeader(HttpHeaders.AUTHORIZATION)));
+        String token = BearerToken.from(webRequest.getHeader(HttpHeaders.AUTHORIZATION));
+        if (token == null && !parameter.getParameterAnnotation(CurrentHost.class).required()) return null;
+        return hostAccounts.authenticate(token);
     }
 }

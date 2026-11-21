@@ -110,11 +110,11 @@ async function endSignIn(token: string): Promise<void> {
   }
 }
 
-export async function createRoom(hostId: number, hostName: string): Promise<Room> {
+export async function createRoom(hostId: number | null, hostName: string, playerId: number): Promise<Room> {
   const room = await request<Room>('/rooms', {
     method: 'POST',
-    headers: hostAuth(hostId),
-    body: JSON.stringify({ name: hostName }),
+    headers: hostId === null ? {} : hostAuth(hostId),
+    body: JSON.stringify({ name: hostName, playerId }),
   });
   if (!room) throw new ApiError('The server did not return a room.');
   return normalizeRoom(room);
@@ -177,6 +177,7 @@ function forgetRejectedSignIn(error: unknown, hostId: number): boolean {
   if (!(error instanceof ApiError) || error.status !== 401) return false;
   forgetHostToken(hostId);
   return true;
+}
 
 export async function transferHost(roomCode: string, senderId: number, targetId: number): Promise<Room> {
   const room = await request<Room>(`/rooms/${encodeURIComponent(roomCode)}/host`, {

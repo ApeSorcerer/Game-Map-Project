@@ -17,7 +17,7 @@ export type OutOfBoundsAlert = { playerId: number; playerName: string };
 
 export const VISIBILITY_LABELS: Record<LocationVisibility, string> = {
   EXACT: 'Exact position',
-  VICINITY: 'Approximate area (about 250 m)',
+  VICINITY: 'Approximate area',
   TEAM_ONLY: 'Team only (players see teammates)',
   NONE: 'Each player can only see their own position'
 };
