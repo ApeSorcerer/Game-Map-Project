@@ -18,14 +18,19 @@ public class LocationVisibilityService {
     private final PowerupStateRepository powerupStates;
     private final SeekAndDestroyTargetRepository seekAndDestroyTargets;
     private final ConcurrentHashMap<ApproximationKey, ApproximationState> approximationStates = new ConcurrentHashMap<>();
-    public LocationVisibilityService(PowerupStateRepository powerupStates, SeekAndDestroyTargetRepository seekAndDestroyTargets) {
+    private final BoundaryAlertService boundaryAlerts;
+    public LocationVisibilityService(PowerupStateRepository powerupStates, SeekAndDestroyTargetRepository seekAndDestroyTargets,
+                                     BoundaryAlertService boundaryAlerts) {
         this.powerupStates = powerupStates;
         this.seekAndDestroyTargets = seekAndDestroyTargets;
+        this.boundaryAlerts = boundaryAlerts;
     }
 
     public boolean canSeePlayer(String roomCode, Player viewer, Player target, GameSettings settings) {
 
         if (isSeekAndDestroyTarget(roomCode, viewer, target)) return true;
+        // overrides other visibility settings.
+        if (boundaryAlerts.isRevealed(roomCode, target.getId())) return true; 
 
         switch (settings.getLocationVisibility()) {
             case EXACT:
@@ -58,6 +63,7 @@ public class LocationVisibilityService {
     }
     public boolean shouldRevealExactLocation(String roomCode, Player viewer, Player target) {
         return isSeekAndDestroyTarget(roomCode, viewer, target)
+                || boundaryAlerts.isRevealed(roomCode, target.getId())
                 || (!viewer.getId().equals(target.getId())
                 && powerupStates.isActive(roomCode, viewer.getId(), Powerup.UAV));
     }
