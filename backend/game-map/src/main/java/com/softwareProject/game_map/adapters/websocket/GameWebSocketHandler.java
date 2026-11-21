@@ -30,6 +30,7 @@ import java.util.Map;
 
 @Component
 public class GameWebSocketHandler extends TextWebSocketHandler {
+    private final ApiExceptionHandler apiExceptionHandler;
     private final RoomManager roomManager;
     private final LocationVisibilityService visibilityService;
     private final TeamService teamService;
@@ -305,6 +306,29 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             webSocketMessageService.sendToPlayer(roomCode, host.getId().value(),
                 new TextMessage(objectMapper.writeValueAsString(alert)));
         }
+        // Player out of bounds is back inside, so some players shouldn't recieve this players,
+        // location anymore. Their maps have a stale marker so tell them to remove it.
+        // Players who have a UAV or seek and destory can still see.
+        boolean justHidden = change.revealChanged() && !after.revealed();
+        if (justHidden) {
+            // Tells viewers frontend to delete players marker.
+            Map<String, Object> hidden = new HashMap<>();
+            hidden.put("type", "PLAYER_HIDDEN");
+            hidden.put("playerId", player.getId().value());
+            TextMessage hiddenMessage = new TextMessage(objectMapper.writeValueAsString(hidden));
+
+            // Check every other player as viewer.
+            for (RoomConnectionRegistry.Connection viewConnection : connections.getRoomConnections(roomCode)) {
+                Player viewer = room.getPlayer(new PlayerId(viewConnection.playerId()));
+                // skip returning player
+                if (viewer == null || viewer.getId().equals(player.getId())) continue;
+                // canSeePlayer no longer counts the reveal, so this is the normal visibility rule
+                if (!visibilityService.canSeePlayer(roomCode, viewer, player, room.getSettings())) {
+                    webSocketMessageService.sendToPlayer(roomCode, viewer.getId().value(), hiddenMessage);
+                }
+            }
+        }
     }
+
 }
 
