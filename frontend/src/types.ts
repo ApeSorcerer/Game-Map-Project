@@ -121,6 +121,9 @@ export type SocketMessage =
   | { type: 'GAME_ACTION_RESULT'; success: boolean; message?: string }
   | { type: 'PLAYER_LOCATION'; data: Omit<PlayerLocation, 'receivedAt'> }
   | { type: 'PLAYER_LEFT'; playerId: number }
+  | { type: 'PLAYER_DISCONNECTED' | 'HOST_DISCONNECTED'; message: string }
+  | { type: 'PLAYER_RECONNECTED' | 'HOST_LEFT'; playerId: number }
+  | { type: 'ERROR'; success: false; message: string }
   | { type: 'CREATE_TEAM'; data: { name: string } }
   | { type: 'JOIN_TEAM'; data: { teamId: number; playerId: number } }
   | { type: 'USE_POWERUP'; data: { powerupType: Powerup; targetPlayerId?: number } }

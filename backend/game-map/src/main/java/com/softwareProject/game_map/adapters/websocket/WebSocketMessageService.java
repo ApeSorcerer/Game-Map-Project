@@ -3,11 +3,15 @@ package com.softwareProject.game_map.adapters.websocket;
 import com.softwareProject.game_map.domain.model.Room;
 import org.springframework.stereotype.Service;
 import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketSession;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.ObjectMapper;
 
 
 @Service
 public class WebSocketMessageService {
+    private static final Logger logger = LoggerFactory.getLogger(WebSocketMessageService.class);
     private final ObjectMapper objectMapper;
     private final RoomConnectionRegistry connections;
 
@@ -28,19 +32,24 @@ public class WebSocketMessageService {
     public void broadcastToRoom(String roomCode, TextMessage message) throws Exception {
 
         for (RoomConnectionRegistry.Connection client : connections.getRoomConnections(roomCode)) {
-            if (client.session().isOpen()) {
-                sendMessage(client.session(), message);
+            try { sendMessage(client.session(), message); }
+            catch (Exception e) {
+                logger.warn("WebSocket delivery failed for room {} player {}", roomCode, client.playerId(), e);
+                connections.remove(client.originalSession());
             }
         }
     }
     public void sendToPlayer(String roomCode, long playerId, TextMessage message) throws Exception {
         RoomConnectionRegistry.Connection client = connections.get(roomCode, playerId);
 
-        if (client != null && client.session().isOpen()) {
-            sendMessage(client.session(), message);
+        if (client == null) return;
+        try { sendMessage(client.session(), message); }
+        catch (Exception e) {
+            logger.warn("WebSocket delivery failed for room {} player {}", roomCode, playerId, e);
+            connections.remove(client.originalSession());
         }
     }
-    private void sendMessage(org.springframework.web.socket.WebSocketSession session, TextMessage message) throws Exception {
+    private void sendMessage(WebSocketSession session, TextMessage message) throws Exception {
         synchronized (session) {
             if (session.isOpen()) {
                 session.sendMessage(message);

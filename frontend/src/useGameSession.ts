@@ -184,6 +184,10 @@ export function useGameSession() {
   };
 
   const onSocketMessage = useEffectEvent((message: SocketMessage) => {
+    if (message.type === 'GAME_END_RESULT' || message.type === 'GAME_ACTION_RESULT' || message.type === 'ERROR') {
+      if (!message.success) showError(message.message ?? 'That action could not be completed.');
+      return;
+    }
     const clearSeekTargetIfNoLongerVisible = (targetId: number | null | undefined) => {
       if (targetId == null) return;
       const target = room?.players.find(player => player.id === targetId);
@@ -324,6 +328,16 @@ export function useGameSession() {
       case 'GAME_END':
         setRoom(prev => prev ? { ...prev, status: 'FINISHED' } : prev);
         setView('finished');
+        break;
+      case 'HOST_LEFT':
+        resetToHome('The host left the room.');
+        break;
+      case 'HOST_DISCONNECTED':
+      case 'PLAYER_DISCONNECTED':
+        showError(message.message);
+        break;
+      case 'PLAYER_RECONNECTED':
+        showError('A player reconnected.');
         break;
       case 'PLAYER_LOCATION':
         if (message.data.playerId !== myId) {
@@ -481,6 +495,12 @@ export function useGameSession() {
       setRoom(prev => (prev?.roomCode === updated.roomCode ? updated : prev));
     }, 'settings');
 
+  const transferHost = (targetPlayerId: number) => run(async () => {
+    if (!room || !me || !isHost) throw new api.ApiError('Only the host can transfer host permissions.');
+    const updated = await api.transferHost(room.roomCode, me.id, targetPlayerId);
+    setRoom(prev => prev?.roomCode === updated.roomCode ? updated : prev);
+  });
+
   const createTeam = (rawName: string) => {
     const teamName = rawName.trim();
     if (!isHost) return showError('Only the host can create teams.');
@@ -593,6 +613,7 @@ export function useGameSession() {
     createRoom,
     joinRoom,
     saveSettings,
+    transferHost,
     createTeam,
     assignTeam,
     startGame,

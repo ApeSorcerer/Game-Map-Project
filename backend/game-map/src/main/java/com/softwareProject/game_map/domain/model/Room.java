@@ -271,6 +271,12 @@ public class Room {
         }
         players.remove(player);
     }
+    public synchronized void transferHost(PlayerId senderId, PlayerId targetId) {
+        if (!host.getId().equals(senderId)) throw new IllegalArgumentException("Only the host can transfer host permissions");
+        Player target = getPlayer(targetId);
+        if (target == null) throw new IllegalArgumentException("Target player is not a room member");
+        host = target;
+    }
     public GameSettings getSettings(){
         return settings == null ? null : new GameSettings(settings);
     }

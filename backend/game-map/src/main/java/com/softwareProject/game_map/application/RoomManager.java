@@ -76,6 +76,13 @@ public class RoomManager {
 
         return room;
     }
+    public Room transferHost(String roomCode, PlayerId senderId, PlayerId targetId) {
+        Room room = getRoomOrThrow(roomCode);
+        room.transferHost(senderId, targetId);
+        roomRepository.save(room);
+        roomUpdateNotifier.notifyRoomUpdated(roomCode, room);
+        return room;
+    }
     public Team createTeam(String roomCode, PlayerId playerId, String name) {
         Room room = getRoomOrThrow(roomCode);
         Team team = room.createTeam(playerId, name);
@@ -112,16 +119,19 @@ public class RoomManager {
     public void endGame(String roomCode, PlayerId playerId) {
         Room room = getRoomOrThrow(roomCode);
         room.endGame(playerId);
+
         locationVisibilityService.clearApproximationRoom(roomCode);
         roomRepository.save(room);
+        
+        powerupStates.removeRoom(roomCode);
+        seekAndDestroyTargets.removeRoom(roomCode);
         roomUpdateNotifier.notifyGameEnded(roomCode, room);
+        connections.removeRoom(roomCode);
+        roomRepository.deleteByRoomCode(new RoomCode(roomCode));
     }
     public void leaveRoom(String roomCode, PlayerId playerId) {
-        Room room = getRoom(roomCode);
-
-        if (room == null) {
-            return;
-        }
+        Room room = getRoomOrThrow(roomCode);
+        if (room.getPlayer(playerId) == null) throw new IllegalArgumentException("Player not found");
         if (room.getHost().getId().equals(playerId)) {
             locationVisibilityService.clearApproximationRoom(roomCode);
             roomRepository.deleteByRoomCode(new RoomCode(roomCode));

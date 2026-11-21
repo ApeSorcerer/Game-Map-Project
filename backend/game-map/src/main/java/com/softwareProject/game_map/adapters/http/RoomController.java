@@ -27,7 +27,9 @@ public class RoomController {
 
     @GetMapping("/{roomCode}")
     public Room getRoom(@PathVariable String roomCode){
-        return roomManager.getRoom(roomCode);
+        Room room = roomManager.getRoom(roomCode);
+        if (room == null) throw new com.softwareProject.game_map.application.RoomNotFoundException(roomCode);
+        return room;
     }
 
     @PostMapping("/{roomCode}/join")
@@ -55,6 +57,11 @@ public class RoomController {
                 request.getSettings()
         );
         return ResponseEntity.ok(updatedRoom);
+    }
+
+    @PutMapping("/{roomCode}/host")
+    public Room transferHost(@PathVariable String roomCode, @RequestBody TransferHostRequest request) {
+        return roomManager.transferHost(roomCode, new PlayerId(request.senderId()), new PlayerId(request.targetId()));
     }
 
 

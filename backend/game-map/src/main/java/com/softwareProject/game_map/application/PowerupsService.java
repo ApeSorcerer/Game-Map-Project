@@ -9,6 +9,7 @@ import com.softwareProject.game_map.domain.model.Player;
 import com.softwareProject.game_map.domain.model.PlayerId;
 import com.softwareProject.game_map.domain.model.Powerup;
 import com.softwareProject.game_map.domain.model.Room;
+import com.softwareProject.game_map.domain.model.GameStatus;
 
 import org.springframework.stereotype.Service;
 
@@ -46,6 +47,7 @@ public class PowerupsService {
         if (room == null) {
             throw new IllegalArgumentException("Room not found");
         }
+        if (room.getStatus() == GameStatus.FINISHED) throw new IllegalStateException("The game has finished");
 
         Powerup powerup = command.powerup();
 
@@ -79,7 +81,7 @@ public class PowerupsService {
         PowerupStateRepository.Status status = powerupStates.status(roomCode, playerId, Powerup.UAV);
         if (!status.waitingForVisibility()) return;
         Room room = roomManager.getRoom(roomCode);
-        if (room == null) return;
+        if (room == null || room.getStatus() != GameStatus.IN_PROGRESS) return;
         Player player = room.getPlayer(playerId);
         if (player != null) beginUavDuration(player, roomCode, room);
     }

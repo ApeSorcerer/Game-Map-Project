@@ -13,7 +13,7 @@ public class RoomJpaEntity {
     private String roomCode;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = true)
+    @Column(nullable = false)
     private GameStatus status = GameStatus.LOBBY;
 
     @Embedded
