@@ -43,6 +43,30 @@ export type GameSettings = {
   SeekAndDestroy_cooldown_seconds: number;
   SeekAndDestroy_duration_seconds: number;
   teamPowerupSettings: Record<number, TeamPowerupSettings>;
+  stormEnabled: boolean;
+  stormPace: StormPace;
+  stormPhases: number;
+  stormFinalRadiusMeters: number;
+};
+
+export type StormPace = 'RELAXED' | 'NORMAL' | 'FAST' | 'TEST';
+
+// same values as StormPace.java
+export const STORM_PACES: Record<StormPace, { label: string; graceSeconds: number; holdSeconds: number; shrinkSeconds: number }> = {
+  RELAXED: { label: 'Relaxed', graceSeconds: 600, holdSeconds: 300, shrinkSeconds: 240 },
+  NORMAL: { label: 'Normal', graceSeconds: 300, holdSeconds: 180, shrinkSeconds: 120 },
+  FAST: { label: 'Fast', graceSeconds: 120, holdSeconds: 90, shrinkSeconds: 60 },
+  TEST: { label: 'Test', graceSeconds: 10, holdSeconds: 10, shrinkSeconds: 10 },
+};
+
+export type StormZone = { center: GeoPoint; radiusMeters: number };
+
+export type StormPlan = {
+  startedAt: number;
+  graceMillis: number;
+  holdMillis: number;
+  shrinkMillis: number;
+  zones: StormZone[];
 };
 
 
@@ -94,6 +118,10 @@ export const DEFAULT_SETTINGS: GameSettings = {
   SeekAndDestroy_cooldown_seconds: 300,
   SeekAndDestroy_duration_seconds: 30,
   teamPowerupSettings: {},
+  stormEnabled: false,
+  stormPace: 'NORMAL',
+  stormPhases: 4,
+  stormFinalRadiusMeters: 50,
 };
 
 export function isPowerupAllowedForTeam(settings: GameSettings, teamId: number | undefined, powerup: Powerup): boolean {
@@ -115,6 +143,7 @@ export type PlayerLocation = {
   lng: number;
   accuracy: number;
   approximate?: boolean;
+  inStorm?: boolean;
   receivedAt: number;
 };
 
@@ -142,7 +171,9 @@ export type SocketMessage =
   | { type: 'LOCATION_REFRESH_REQUEST'; requesterId: number }
   | { type: 'BOUNDARY_STATUS'; zone: BoundaryZone; revealed: boolean }
   | {type : 'PLAYER_OUT_OF_BOUNDS'; playerId: number; playerName: string }
-  | { type: 'PLAYER_HIDDEN'; playerId: number };
+  | { type: 'PLAYER_HIDDEN'; playerId: number }
+  | { type: 'STORM_PLAN'; data: StormPlan & { serverTime: number } }
+  | { type: 'STORM_STATUS'; data: { inStorm: boolean } };
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
 

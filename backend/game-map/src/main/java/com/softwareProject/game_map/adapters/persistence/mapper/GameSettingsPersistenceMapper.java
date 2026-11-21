@@ -10,6 +10,7 @@ import com.softwareProject.game_map.domain.model.GameBoundary;
 import com.softwareProject.game_map.domain.model.GameSettings;
 import com.softwareProject.game_map.domain.model.LocationAccuracy;
 import com.softwareProject.game_map.domain.model.TeamPowerupSettings;
+import com.softwareProject.game_map.domain.model.storm.StormPace;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -44,6 +45,10 @@ public class GameSettingsPersistenceMapper {
         embeddable.setSeekAndDestroyDurationSeconds(settings.getSeekAndDestroy_duration_seconds());
         embeddable.setTeamPowerupSettingsJson(teamPowerupSettingsToJson(settings.getTeamPowerupSettings()));
         embeddable.setBoundaryJson(boundaryToJson(settings.getBoundary()));
+        embeddable.setStormEnabled(settings.isStormEnabled());
+        embeddable.setStormPace(settings.getStormPace() == null ? null : settings.getStormPace().name());
+        embeddable.setStormPhases(settings.getStormPhases());
+        embeddable.setStormFinalRadiusMeters(settings.getStormFinalRadiusMeters());
         return embeddable;
     }
 
@@ -68,7 +73,18 @@ public class GameSettingsPersistenceMapper {
                 ? defaults.getSeekAndDestroy_duration_seconds() : embeddable.getSeekAndDestroyDurationSeconds());
         settings.setTeamPowerupSettings(teamPowerupSettingsFromJson(embeddable.getTeamPowerupSettingsJson()));
         settings.setBoundary(boundaryFromJson(embeddable.getBoundaryJson()));
+        if (embeddable.getStormEnabled() != null) settings.setStormEnabled(embeddable.getStormEnabled());
+        if (embeddable.getStormPhases() != null) settings.setStormPhases(embeddable.getStormPhases());
+        if (embeddable.getStormFinalRadiusMeters() != null) settings.setStormFinalRadiusMeters(embeddable.getStormFinalRadiusMeters());
+        settings.setStormPace(stormPaceOf(embeddable.getStormPace()));
         return settings;
+    }
+
+    private static StormPace stormPaceOf(String name) {
+        for (StormPace pace : StormPace.values()) {
+            if (pace.name().equals(name)) return pace;
+        }
+        return StormPace.NORMAL;
     }
 
     private String teamPowerupSettingsToJson(Map<Long, TeamPowerupSettings> teamSettings) {

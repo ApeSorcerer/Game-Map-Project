@@ -21,6 +21,7 @@ import {
   type SocketMessage,
   type BoundaryStatus,
   type OutOfBoundsAlert,
+  type StormPlan,
 } from './types';
 
 export type View = 'restoring' | 'home' | 'join' | 'lobby' | 'game' | 'finished';
@@ -78,6 +79,8 @@ export function useGameSession() {
   const [seekAndDestroyTargetId, setSeekAndDestroyTargetId] = useState<number | null>(null);
   const [boundaryStatus, setBoundaryStatus] = useState<BoundaryStatus>({ zone: 'SAFE', revealed: false });
   const [outOfBoundsAlerts, setOutOfBoundsAlerts] = useState<OutOfBoundsAlert[]>([]);
+  const [storm, setStorm] = useState<{ plan: StormPlan; clockOffset: number } | null>(null);
+  const [inStorm, setInStorm] = useState(false);
 
   const socketRef = useRef<WebSocket | null>(null);
   // last fix from this device and when we last shared it
@@ -98,6 +101,8 @@ export function useGameSession() {
     setLocations({});
     setBoundaryStatus({ zone: 'SAFE', revealed: false});
     setOutOfBoundsAlerts([]);
+    setStorm(null);
+    setInStorm(false);
     latestCoords.current = null;
     setConnection('disconnected');
     setFailure(message === null ? null : { message, field: null });
@@ -379,6 +384,14 @@ export function useGameSession() {
           return next;
         });
         break;
+      case 'STORM_PLAN': {
+        const { serverTime, ...plan } = message.data;
+        setStorm({ plan, clockOffset: serverTime - Date.now() });
+        break;
+      }
+      case 'STORM_STATUS':
+        setInStorm(message.data.inStorm);
+        break;
     }
   });
 
@@ -488,8 +501,13 @@ export function useGameSession() {
     setRoom(joined);
     setMe(player);
     setLocations({});
+<<<<<<< HEAD
     setBoundaryStatus({ zone: 'SAFE', revealed: false });
     setOutOfBoundsAlerts([]);
+=======
+    setStorm(null);
+    setInStorm(false);
+>>>>>>> origin/storm-mode
     latestCoords.current = null;
     lastSentAt.current = 0;
     setView(joined.status === 'FINISHED' ? 'finished' : joined.status === 'IN_PROGRESS' ? 'game' : 'lobby');
@@ -638,9 +656,14 @@ export function useGameSession() {
     errorField,
     connection,
     locations,
+<<<<<<< HEAD
     boundaryStatus,
     outOfBoundsAlerts,
     dismissOutOfBoundsAlert,
+=======
+    storm,
+    inStorm,
+>>>>>>> origin/storm-mode
     createRoom,
     joinRoom,
     saveSettings,

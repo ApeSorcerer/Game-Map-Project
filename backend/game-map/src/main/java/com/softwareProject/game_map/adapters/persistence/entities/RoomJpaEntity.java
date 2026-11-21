@@ -38,6 +38,12 @@ public class RoomJpaEntity {
             foreignKey = @ForeignKey(name = "fk_game_rooms_host"))
     private HostAccountJpaEntity host;
 
+    @Column(name = "storm_seed")
+    private Long stormSeed;
+
+    @Column(name = "storm_started_at")
+    private Long stormStartedAt;
+
     public RoomJpaEntity() {}
     public String getId() { return roomCode; }
     public String getRoomCode() { return roomCode; }
@@ -50,4 +56,8 @@ public class RoomJpaEntity {
     public List<TeamJpaEntity> getTeams() { return teams; }
     public long getHostPlayerId() { return hostPlayerId; }
     public void setHostPlayerId(long hostPlayerId) { this.hostPlayerId = hostPlayerId; }
+    public Long getStormSeed() { return stormSeed; }
+    public void setStormSeed(Long stormSeed) { this.stormSeed = stormSeed; }
+    public Long getStormStartedAt() { return stormStartedAt; }
+    public void setStormStartedAt(Long stormStartedAt) { this.stormStartedAt = stormStartedAt; }
 }

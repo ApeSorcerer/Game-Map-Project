@@ -1,10 +1,12 @@
 package com.softwareProject.game_map.domain.model;
 
+import com.softwareProject.game_map.domain.model.storm.StormPlan;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class Room {
     private GameSettings settings;
@@ -12,6 +14,8 @@ public class Room {
     private Player host;
     private RoomCode roomCode;
     private GameStatus status = GameStatus.LOBBY;
+    private Long stormSeed;
+    private Long stormStartedAt;
 
     private Map<TeamId, Team> teams = new ConcurrentHashMap<>();
 
@@ -216,6 +220,10 @@ public class Room {
             throw new IllegalStateException("The host must save settings before starting the game");
         }
         status = GameStatus.IN_PROGRESS;
+        if (settings.isStormEnabled() && settings.getBoundary() != null) {
+            stormSeed = ThreadLocalRandom.current().nextLong();
+            stormStartedAt = System.currentTimeMillis();
+        }
     }
     public synchronized void endGame(PlayerId playerId) {
         if (!host.getId().equals(playerId)) {
@@ -228,6 +236,19 @@ public class Room {
     }
     public GameStatus getStatus() {
         return status;
+    }
+    // no "get" prefix so these aren't sent to clients
+    public Long stormSeed() { return stormSeed; }
+    public Long stormStartedAt() { return stormStartedAt; }
+    public void restoreStorm(Long seed, Long startedAt) {
+        this.stormSeed = seed;
+        this.stormStartedAt = startedAt;
+    }
+    public StormPlan stormPlan() {
+        if (status != GameStatus.IN_PROGRESS || stormSeed == null || stormStartedAt == null
+                || settings == null || settings.getBoundary() == null) return null;
+        return StormPlan.create(settings.getBoundary(), settings.getStormPhases(), settings.getStormFinalRadiusMeters(),
+                settings.getStormPace(), stormSeed, stormStartedAt);
     }
     public synchronized void addPlayer(Player player){
         if (status == GameStatus.FINISHED) {
