@@ -25,10 +25,11 @@ public class LocationVisibilityService {
                 if (uavStates.isActive(roomCode, viewer.getId()) && !viewer.getId().equals(target.getId())){
                     return true;
                 }
-                if (viewer.getTeamId().equals(target.getTeamId()) && viewer.getTeamId().isAssigned()){
-                    return true;
-                }
-                return false;
+                if (!viewer.getTeamId().isAssigned() || !target.getTeamId().isAssigned()) return false;
+                return viewer.getTeamId().equals(target.getTeamId())
+                        || (settings.isTeamVisibilityCustomized() && settings.getTeamVisibility()
+                                .getOrDefault(viewer.getTeamId().value(), java.util.Set.of())
+                                .contains(target.getTeamId().value()));
             case NONE:
                 if (uavStates.isActive(roomCode, viewer.getId()) && !viewer.getId().equals(target.getId())){
                     return true;

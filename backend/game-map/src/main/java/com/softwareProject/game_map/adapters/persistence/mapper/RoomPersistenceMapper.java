@@ -76,6 +76,8 @@ public class RoomPersistenceMapper {
         e.setLocationVisibility(s.getLocationVisibility()); e.setLocationAccuracy(s.getLocationAccuracy().meters());
         e.setPlayerLimit(s.getPlayerLimit()); e.setPlayersChooseTeams(s.isPlayersChooseTeams());
         e.setTeamSize(s.getTeamSize()); e.setLetPlayersJoinMidgame(s.isLetPlayersJoinMidgame());
+        e.setTeamVisibilityCustomized(s.isTeamVisibilityCustomized());
+        e.setTeamVisibilityJson(teamVisibilityToJson(s.getTeamVisibility()));
         e.setAllowPowerups(s.isAllowPowerups()); e.setPowerupsAllowed(s.getAllowedPowerups());
         e.setUavCooldownSeconds(s.getUAV_cooldown_seconds()); e.setUavDurationSeconds(s.getUAV_duration_seconds());
         e.setUavRadiusMeters(s.getUAV_radius_meters());
@@ -89,6 +91,8 @@ public class RoomPersistenceMapper {
         s.setLocationVisibility(e.getLocationVisibility()); s.setLocationAccuracy(new LocationAccuracy(e.getLocationAccuracy()));
         s.setPlayerLimit(e.getPlayerLimit()); s.setPlayersChooseTeams(e.isPlayersChooseTeams());
         s.setTeamSize(e.getTeamSize()); s.setLetPlayersJoinMidgame(e.isLetPlayersJoinMidgame());
+        s.setTeamVisibilityCustomized(e.isTeamVisibilityCustomized());
+        s.setTeamVisibility(teamVisibilityFromJson(e.getTeamVisibilityJson()));
         s.setAllowPowerups(e.isAllowPowerups()); s.setAllowedPowerups(e.getPowerupsAllowed());
         s.setUAV_cooldown_seconds(e.getUavCooldownSeconds()); s.setUAV_duration_seconds(e.getUavDurationSeconds());
         s.setUAV_radius_meters(e.getUavRadiusMeters());
@@ -112,6 +116,26 @@ public class RoomPersistenceMapper {
             return objectMapper.readValue(json, GameBoundary.class);
         }catch (JacksonException ex) {
             throw new IllegalStateException("Could not load game boundary", ex);
+        }
+    }
+
+    private String teamVisibilityToJson(Map<Long, Set<Long>> visibility) {
+        try {
+            return objectMapper.writeValueAsString(visibility);
+        } catch (JacksonException ex) {
+            throw new IllegalStateException("Couldn't save team visibility", ex);
+        }
+    }
+
+    private Map<Long, Set<Long>> teamVisibilityFromJson(String json) {
+        if (json == null || json.isBlank()) return Map.of();
+        try {
+            return objectMapper.readValue(json,
+                    objectMapper.getTypeFactory().constructMapType(Map.class,
+                            objectMapper.getTypeFactory().constructType(Long.class),
+                            objectMapper.getTypeFactory().constructCollectionType(Set.class, Long.class)));
+        } catch (JacksonException ex) {
+            throw new IllegalStateException("Could not load team visibility", ex);
         }
     }
 }

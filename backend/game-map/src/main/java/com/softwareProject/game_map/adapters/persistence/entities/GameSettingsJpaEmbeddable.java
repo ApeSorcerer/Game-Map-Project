@@ -13,6 +13,9 @@ public class GameSettingsJpaEmbeddable {
     private int playerLimit;
     private boolean playersChooseTeams;
     private int teamSize;
+    private boolean teamVisibilityCustomized;
+    @Column(name = "team_visibility_json", columnDefinition = "TEXT")
+    private String teamVisibilityJson;
     private boolean letPlayersJoinMidgame;
     private boolean allowPowerups;
     // Boundary stored as JSON
@@ -40,6 +43,10 @@ public class GameSettingsJpaEmbeddable {
     public void setPlayersChooseTeams(boolean v) { playersChooseTeams = v; }
     public int getTeamSize() { return teamSize; }
     public void setTeamSize(int v) { teamSize = v; }
+    public boolean isTeamVisibilityCustomized() { return teamVisibilityCustomized; }
+    public void setTeamVisibilityCustomized(boolean v) { teamVisibilityCustomized = v; }
+    public String getTeamVisibilityJson() { return teamVisibilityJson; }
+    public void setTeamVisibilityJson(String v) { teamVisibilityJson = v; }
     public boolean isLetPlayersJoinMidgame() { return letPlayersJoinMidgame; }
     public void setLetPlayersJoinMidgame(boolean v) { letPlayersJoinMidgame = v; }
     public boolean isAllowPowerups() { return allowPowerups; }

@@ -11,7 +11,7 @@ export type LocationVisibility = 'EXACT' | 'VICINITY' | 'TEAM_ONLY' | 'NONE';
 export const VISIBILITY_LABELS: Record<LocationVisibility, string> = {
   EXACT: 'Exact position',
   VICINITY: 'Approximate area (about 250 m)',
-  TEAM_ONLY: 'Team only (players see teammates)',
+  TEAM_ONLY: 'Team-Based Visibility',
   NONE: 'Each player can only see their own position'
 };
 
@@ -28,6 +28,9 @@ export type GameSettings = {
   locationAccuracy: number;
   playersChooseTeams: boolean;
   teamSize: number;
+  teamVisibilityCustomized: boolean;
+  /** Additional teams each team can see when location visibility is TEAM_ONLY. */
+  teamVisibility: Record<string, number[]>;
   letPlayersJoinMidgame: boolean;
   allowPowerups: boolean;
   allowedPowerups: Record<Powerup, boolean>;
@@ -59,6 +62,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   locationAccuracy: 100,
   playersChooseTeams: true,
   teamSize: 0,
+  teamVisibilityCustomized: false,
+  teamVisibility: {},
   letPlayersJoinMidgame: false,
   allowPowerups: false,
   allowedPowerups: { UAV: false, SeekAndDestroy: false, StormBomb: false, Lie: false },

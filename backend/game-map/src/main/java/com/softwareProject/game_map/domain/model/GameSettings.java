@@ -2,6 +2,8 @@ package com.softwareProject.game_map.domain.model;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.HashSet;
 
 public class GameSettings {
 
@@ -21,6 +23,9 @@ public class GameSettings {
     private int playerLimit = 10;
     private boolean playersChooseTeams = true;
     private int teamSize;
+    private boolean teamVisibilityCustomized;
+    /** Additional teams each team may see when location visibility is TEAM_ONLY. */
+    private Map<Long, Set<Long>> teamVisibility = new HashMap<>();
     private boolean letPlayersJoinMidgame;
     //------ power ups -------------------
     private boolean allowPowerups = false; // authoratative yes or no for any power ups
@@ -47,6 +52,8 @@ public class GameSettings {
         this.playerLimit = other.playerLimit;
         this.playersChooseTeams = other.playersChooseTeams;
         this.teamSize = other.teamSize;
+        this.teamVisibilityCustomized = other.teamVisibilityCustomized;
+        this.teamVisibility = copyTeamVisibility(other.teamVisibility);
         this.letPlayersJoinMidgame = other.letPlayersJoinMidgame;
         this.allowPowerups = other.allowPowerups;
         this.powerupsAllowed = new HashMap<>(other.powerupsAllowed);
@@ -102,6 +109,20 @@ public class GameSettings {
     public void setTeamSize(int teamSize){
         this.teamSize = teamSize;
     }
+    public boolean isTeamVisibilityCustomized() { return teamVisibilityCustomized; }
+    public void setTeamVisibilityCustomized(boolean customized) { this.teamVisibilityCustomized = customized; }
+    public Map<Long, Set<Long>> getTeamVisibility() {
+        return copyTeamVisibility(teamVisibility);
+    }
+    public void setTeamVisibility(Map<Long, Set<Long>> teamVisibility) {
+        this.teamVisibility = copyTeamVisibility(teamVisibility);
+    }
+    private static Map<Long, Set<Long>> copyTeamVisibility(Map<Long, Set<Long>> source) {
+        Map<Long, Set<Long>> copy = new HashMap<>();
+        if (source != null) source.forEach((team, visibleTeams) ->
+                copy.put(team, visibleTeams == null ? new HashSet<>() : new HashSet<>(visibleTeams)));
+        return copy;
+    }
     public boolean isLetPlayersJoinMidgame() { return letPlayersJoinMidgame; }
     public void setLetPlayersJoinMidgame(boolean letPlayersJoinMidgame) { this.letPlayersJoinMidgame = letPlayersJoinMidgame; }
     public void setAllowPowerups(boolean allowPowerups){
@@ -128,6 +149,12 @@ public class GameSettings {
         }
         if (teamSize < 0  || teamSize > MAX_PLAYERS){
             throw new IllegalArgumentException("Team size must be from 0 to " + MAX_PLAYERS);
+        }
+        for (Map.Entry<Long, Set<Long>> entry : teamVisibility.entrySet()) {
+            if (entry.getKey() == null || entry.getKey() <= 0 || entry.getValue() == null
+                    || entry.getValue().stream().anyMatch(id -> id == null || id <= 0)) {
+                throw new IllegalArgumentException("Team visibility must use positive team IDs");
+            }
         }
         if (UAV_cooldown_seconds < 0  || UAV_duration_seconds < 1  || UAV_radius_meters < 1) {
             throw new IllegalArgumentException(
