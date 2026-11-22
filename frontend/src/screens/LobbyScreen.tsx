@@ -171,6 +171,17 @@ export default function LobbyScreen(props: Props) {
                 </Setting>
                 <Setting term="Team selection">{settings.playersChooseTeams ? 'Players choose their own teams' : 'Host assigns teams'}</Setting>
                 <Setting term="Team size">{settings.teamSize > 0 ? `${settings.teamSize} players per team` : 'No team size limit'}</Setting>
+                {settings.locationVisibility === 'TEAM_ONLY' && <Setting term="Team visibility">
+                  {!settings.teamVisibilityCustomized
+                    ? 'Each team sees its own team only.'
+                    : Object.values(room.teams ?? {}).map(team => {
+                      const visibleIds = settings.teamVisibility?.[String(team.id)] ?? [];
+                      const visibleNames = Object.values(room.teams ?? {})
+                        .filter(target => visibleIds.includes(target.id))
+                        .map(target => target.name);
+                      return `${team.name}: own team${visibleNames.length ? ` and ${visibleNames.join(', ')}` : ''}`;
+                    }).join('; ') || 'Create teams to configure visibility.'}
+                </Setting>}
                 <Setting term="Midgame joining">{settings.letPlayersJoinMidgame ? 'Allowed' : 'Closed'}</Setting>
                 <Setting term="Powerups">{settings.allowPowerups ? 'Enabled' : 'Disabled'}</Setting>
                 {settings.allowPowerups && <Setting term="Powerups enabled for team setup">{(Object.keys(POWERUP_LABELS) as Powerup[]).filter(powerup => settings.allowedPowerups[powerup]).map(powerup => POWERUP_LABELS[powerup]).join(', ') || 'None'}</Setting>}
@@ -447,6 +458,8 @@ function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, erro
   const [locationAccuracy, setLocationAccuracy] = useState(String(initial.locationAccuracy));
   const [playersChooseTeams, setPlayersChooseTeams] = useState(initial.playersChooseTeams);
   const [teamSize, setTeamSize] = useState(String(initial.teamSize));
+  const [teamVisibilityCustomized, setTeamVisibilityCustomized] = useState(initial.teamVisibilityCustomized ?? false);
+  const [teamVisibility, setTeamVisibility] = useState<Record<string, number[]>>(initial.teamVisibility ?? {});
   const [letPlayersJoinMidgame, setLetPlayersJoinMidgame] = useState(initial.letPlayersJoinMidgame);
   const [allowPowerups, setAllowPowerups] = useState(initial.allowPowerups);
   const [allowedPowerups, setAllowedPowerups] = useState({
@@ -477,6 +490,8 @@ function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, erro
     setLocationAccuracy(String(next.locationAccuracy));
     setPlayersChooseTeams(next.playersChooseTeams);
     setTeamSize(String(next.teamSize));
+    setTeamVisibilityCustomized(false);
+    setTeamVisibility({});
     setLetPlayersJoinMidgame(next.letPlayersJoinMidgame);
     setAllowPowerups(next.allowPowerups);
     setAllowedPowerups({
@@ -515,6 +530,8 @@ function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, erro
     || Number(locationAccuracy) !== initial.locationAccuracy
     || playersChooseTeams !== initial.playersChooseTeams
     || Number(teamSize) !== initial.teamSize
+    || teamVisibilityCustomized !== (initial.teamVisibilityCustomized ?? false)
+    || JSON.stringify(teamVisibility) !== JSON.stringify(initial.teamVisibility ?? {})
     || letPlayersJoinMidgame !== initial.letPlayersJoinMidgame
     || allowPowerups !== initial.allowPowerups
     || Object.keys(allowedPowerups).some(key => allowedPowerups[key as Powerup] !== initial.allowedPowerups[key as Powerup])
@@ -533,6 +550,8 @@ function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, erro
     locationAccuracy: Number(locationAccuracy),
     playersChooseTeams,
     teamSize: Number(teamSize),
+    teamVisibilityCustomized,
+    teamVisibility,
     letPlayersJoinMidgame,
     allowPowerups,
     allowedPowerups,
@@ -553,7 +572,12 @@ function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, erro
     setPresetError(null);
     try {
       // per-team overrides are keyed by this room's team IDs, so they stay out of the preset
-      const created = await onSavePreset(trimmedPresetName, { ...currentSettings, teamPowerupSettings: {} });
+      const created = await onSavePreset(trimmedPresetName, {
+        ...currentSettings,
+        teamPowerupSettings: {},
+        teamVisibilityCustomized: false,
+        teamVisibility: {},
+      });
       setPresetId(String(created.id));
       setPresetName(null);
     } catch (saveError) {
@@ -607,6 +631,42 @@ function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, erro
           onValueChange={value => setVisibility(value as LocationVisibility)}
           options={Object.entries(VISIBILITY_LABELS).map(([value, label]) => ({ value, label }))}
         />
+        {visibility === 'TEAM_ONLY' && <SelectField
+          label="Team visibility rules"
+          hint="By default, each team sees only itself. Choose custom to set cross-team visibility."
+          value={teamVisibilityCustomized ? 'custom' : 'own-team'}
+          disabled={busy}
+          onValueChange={value => setTeamVisibilityCustomized(value === 'custom')}
+          options={[
+            { value: 'own-team', label: 'Each team sees only its own team' },
+            { value: 'custom', label: 'Customize team visibility' },
+          ]}
+        />}
+        {visibility === 'TEAM_ONLY' && teamVisibilityCustomized && <fieldset className="flex flex-col gap-3 rounded-control border border-rule p-3">
+          <legend className="px-1 font-bold text-ink">Custom team visibility</legend>
+          {teams.length === 0
+            ? <p className="text-sm text-ink-3">Create teams before configuring cross-team visibility.</p>
+            : <p className="text-sm text-ink-3">Choose which other teams each team can see. Players always see their own team.</p>}
+          {teams.map(viewerTeam => <div key={viewerTeam.id} className="flex flex-col gap-1.5">
+            <span className="font-bold text-ink-2">{viewerTeam.name} can see</span>
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              {teams.filter(targetTeam => targetTeam.id !== viewerTeam.id).map(targetTeam => {
+                const visible = teamVisibility[String(viewerTeam.id)] ?? [];
+                return <label key={targetTeam.id} className="flex min-h-9 items-center gap-2 text-ink-2">
+                  <input type="checkbox" disabled={busy} checked={visible.includes(targetTeam.id)}
+                    onChange={event => setTeamVisibility(previous => {
+                      const current = previous[String(viewerTeam.id)] ?? [];
+                      const next = event.target.checked
+                        ? [...current, targetTeam.id]
+                        : current.filter(id => id !== targetTeam.id);
+                      return { ...previous, [String(viewerTeam.id)]: next.sort((a, b) => a - b) };
+                    })} />
+                  {targetTeam.name}
+                </label>;
+              })}
+            </div>
+          </div>)}
+        </fieldset>}
         {visibility === 'VICINITY' && (
           <NumberStepper
             label="Approximate location radius"

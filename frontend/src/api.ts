@@ -110,7 +110,7 @@ async function endSignIn(token: string): Promise<void> {
   }
 }
 
-export async function createRoom(hostId: number | null, hostName: string, playerId: number): Promise<Room> {
+export async function createRoom(hostId: number | null, hostName: string, playerId?: number): Promise<Room> {
   const room = await request<Room>('/rooms', {
     method: 'POST',
     headers: hostId === null ? {} : hostAuth(hostId),

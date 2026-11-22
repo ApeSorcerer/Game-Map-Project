@@ -2,6 +2,7 @@ package com.softwareProject.game_map.adapters.persistence.mapper;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.stereotype.Component;
 
@@ -35,6 +36,8 @@ public class GameSettingsPersistenceMapper {
         embeddable.setPlayerLimit(settings.getPlayerLimit());
         embeddable.setPlayersChooseTeams(settings.isPlayersChooseTeams());
         embeddable.setTeamSize(settings.getTeamSize());
+        embeddable.setTeamVisibilityCustomized(settings.isTeamVisibilityCustomized());
+        embeddable.setTeamVisibilityJson(teamVisibilityToJson(settings.getTeamVisibility()));
         embeddable.setLetPlayersJoinMidgame(settings.isLetPlayersJoinMidgame());
         embeddable.setAllowPowerups(settings.isAllowPowerups());
         embeddable.setPowerupsAllowed(settings.getAllowedPowerups());
@@ -55,6 +58,8 @@ public class GameSettingsPersistenceMapper {
         settings.setPlayerLimit(embeddable.getPlayerLimit());
         settings.setPlayersChooseTeams(embeddable.isPlayersChooseTeams());
         settings.setTeamSize(embeddable.getTeamSize());
+        settings.setTeamVisibilityCustomized(embeddable.isTeamVisibilityCustomized());
+        settings.setTeamVisibility(teamVisibilityFromJson(embeddable.getTeamVisibilityJson()));
         settings.setLetPlayersJoinMidgame(embeddable.isLetPlayersJoinMidgame());
         settings.setAllowPowerups(embeddable.isAllowPowerups());
         settings.setAllowedPowerups(embeddable.getPowerupsAllowed());
@@ -86,6 +91,26 @@ public class GameSettingsPersistenceMapper {
             return objectMapper.readValue(json, type);
         } catch (JacksonException ex) {
             throw new IllegalStateException("Couldn't read team powerup settings", ex);
+        }
+    }
+
+    private String teamVisibilityToJson(Map<Long, Set<Long>> visibility) {
+        try {
+            return objectMapper.writeValueAsString(visibility);
+        } catch (JacksonException ex) {
+            throw new IllegalStateException("Couldn't save team visibility", ex);
+        }
+    }
+
+    private Map<Long, Set<Long>> teamVisibilityFromJson(String json) {
+        if (json == null || json.isBlank()) return Map.of();
+        try {
+            var types = objectMapper.getTypeFactory();
+            var setType = types.constructCollectionType(Set.class, Long.class);
+            var mapType = types.constructMapType(HashMap.class, types.constructType(Long.class), setType);
+            return objectMapper.readValue(json, mapType);
+        } catch (JacksonException ex) {
+            throw new IllegalStateException("Couldn't read team visibility", ex);
         }
     }
 

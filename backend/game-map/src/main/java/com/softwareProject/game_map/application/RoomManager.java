@@ -48,6 +48,12 @@ public class RoomManager {
         return thisRoom;
     }
 
+    /** Creates an anonymous host identity when the client does not provide one. */
+    public Room createRoom(String hostName) {
+        long playerId = secureRandom.nextLong(1L, 9_007_199_254_740_992L);
+        return createRoom(new PlayerId(playerId), hostName);
+    }
+
     @Transactional(readOnly = true)
     public Room getRoom(String roomCode){
         try {
