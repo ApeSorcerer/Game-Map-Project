@@ -478,7 +478,7 @@ function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, erro
   const [savingPreset, setSavingPreset] = useState(false);
   const [presetError, setPresetError] = useState<string | null>(null);
 
-  // fills every field from the preset; presets have no boundary, so the drawn one is kept
+  // Presets omit the boundary, so keep the drawn boundary when applying one.
   const applyPreset = (id: string) => {
     const preset = presets.find(candidate => String(candidate.id) === id);
     if (!preset) return;
@@ -490,8 +490,8 @@ function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, erro
     setLocationAccuracy(String(next.locationAccuracy));
     setPlayersChooseTeams(next.playersChooseTeams);
     setTeamSize(String(next.teamSize));
-    setTeamVisibilityCustomized(false);
-    setTeamVisibility({});
+    setTeamVisibilityCustomized(next.teamVisibilityCustomized ?? false);
+    setTeamVisibility(next.teamVisibility ?? {});
     setLetPlayersJoinMidgame(next.letPlayersJoinMidgame);
     setAllowPowerups(next.allowPowerups);
     setAllowedPowerups({
@@ -502,8 +502,7 @@ function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, erro
     setUavDuration(String(next.UAV_duration_seconds));
     setSeekAndDestroyCooldown(String(next.SeekAndDestroy_cooldown_seconds));
     setSeekAndDestroyDuration(String(next.SeekAndDestroy_duration_seconds));
-    // per-team overrides are keyed by this room's team IDs, so a preset can't carry them
-    setTeamPowerupSettings({});
+    setTeamPowerupSettings(next.teamPowerupSettings ?? {});
   };
   const currentTeamDefaults: TeamPowerupSettings = {
     allowedPowerups,
@@ -571,12 +570,8 @@ function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, erro
     setSavingPreset(true);
     setPresetError(null);
     try {
-      // per-team overrides are keyed by this room's team IDs, so they stay out of the preset
       const created = await onSavePreset(trimmedPresetName, {
         ...currentSettings,
-        teamPowerupSettings: {},
-        teamVisibilityCustomized: false,
-        teamVisibility: {},
       });
       setPresetId(String(created.id));
       setPresetName(null);
@@ -622,6 +617,7 @@ function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, erro
             options={presets.map(preset => ({ value: String(preset.id), label: preset.name }))}
           />
         )}
+        {presets.length > 0 && <p className="-mt-4 text-sm text-ink-3">Presets save shared settings, custom team visibility, and per-team powerup settings. This room’s boundary stays unchanged.</p>}
         <SelectField
           label="Location visibility"
           hint="Controls how everyone in the room shares their location."
