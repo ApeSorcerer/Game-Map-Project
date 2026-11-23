@@ -2,12 +2,25 @@ package com.softwareProject.game_map.domain.model;
 
 import java.util.List;
 
-// Validation called in constructor.
-// DDD: can never exist in an invalid state.
+/**
+ * A play area with edges, defined by corner points in order in a list.
+ * <p>
+ * Used by square and triangle presets and for custom shapes drawn by the host.
+ * The last corner in list joins back to the first to close the shape.  Validated when created,
+ * by {@link BoundaryValidator}: 3 to 30 points, 20 metres across to 10 kilometres across,
+ * no crossing edges and at least 100 square metres area.
+ */
 
 public final class PolygonBoundary implements GameBoundary {
     private final List<GeoPoint> points;
 
+    /**
+     * Creates a polygon boundary.
+     * 
+     * @param points the corners in the order they were placed by the host.
+     * @throws IllegalArgumentExecption if the list or any point is {@code null}, or the shape breaks
+     * a rule in {@link BoundaryValidator}.
+     */
     public PolygonBoundary(List<GeoPoint> points) {
         if (points == null) throw new IllegalArgumentException("Polygon points are required");
         if (points.stream().anyMatch(java.util.Objects::isNull)) {
@@ -58,7 +71,7 @@ public final class PolygonBoundary implements GameBoundary {
         }
     }
 
-    public double distanceToEdgeMeters(GeoPoint p, GeoPoint a, GeoPoint b){
+    private double distanceToEdgeMeters(GeoPoint p, GeoPoint a, GeoPoint b){
         
         final double METERS_PER_DEGREE = 111320;
         double cosLat = Math.cos(Math.toRadians(p.getLat()));
@@ -70,8 +83,8 @@ public final class PolygonBoundary implements GameBoundary {
         double by = (b.getLat() - p.getLat()) * METERS_PER_DEGREE;
 
         // edges direction, from a to b
-        double dx = bx - ax; // magnitude length
-        double dy = by - ay; // magnitude length 
+        double dx = bx - ax; // metres east from a to b
+        double dy = by - ay; // metres north from a to b
         double lengthSquared = dx * dx + dy * dy;
 
         // how far along the edge the closest point is
@@ -86,6 +99,10 @@ public final class PolygonBoundary implements GameBoundary {
         return Math.sqrt(cx * cx + cy * cy);
     }
 
+    /**
+     * Returns the corner points.
+     * @return the corners in order, as an immutable copy.
+     */
     public List<GeoPoint> getPoints() {
         return List.copyOf(points);
     }
