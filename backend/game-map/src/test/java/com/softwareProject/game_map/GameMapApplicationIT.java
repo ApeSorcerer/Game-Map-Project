@@ -1,10 +1,10 @@
 package com.softwareProject.game_map;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
+import com.softwareProject.game_map.support.IntegrationTest;
 
-@SpringBootTest
-class GameMapApplicationTests {
+@IntegrationTest
+class GameMapApplicationIT {
 
 	@Test
 	void contextLoads() {
