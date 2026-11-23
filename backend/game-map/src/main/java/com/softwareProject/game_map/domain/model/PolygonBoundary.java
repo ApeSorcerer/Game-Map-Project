@@ -18,7 +18,7 @@ public final class PolygonBoundary implements GameBoundary {
      * Creates a polygon boundary.
      * 
      * @param points the corners in the order they were placed by the host.
-     * @throws IllegalArgumentExecption if the list or any point is {@code null}, or the shape breaks
+     * @throws IllegalArgumentException if the list or any point is {@code null}, or the shape breaks
      * a rule in {@link BoundaryValidator}.
      */
     public PolygonBoundary(List<GeoPoint> points) {
