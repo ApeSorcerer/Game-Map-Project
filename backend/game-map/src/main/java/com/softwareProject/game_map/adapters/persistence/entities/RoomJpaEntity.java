@@ -38,9 +38,11 @@ public class RoomJpaEntity {
             foreignKey = @ForeignKey(name = "fk_game_rooms_host"))
     private HostAccountJpaEntity host;
 
+    /** Seed of the room's storm, null if the game has no storm. */
     @Column(name = "storm_seed")
     private Long stormSeed;
 
+    /** When the room's storm started in epoch milliseconds, null if the game has no storm. */
     @Column(name = "storm_started_at")
     private Long stormStartedAt;
 

@@ -317,7 +317,14 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         webSocketMessageService.broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(event)));
     }
 
-    // playerId null sends to the whole room
+    /**
+     * Sends STORM_PLAN with the room's storm and the server time, so clients can draw the storm
+     * on their own clock. Does nothing if the room has no running storm.
+     *
+     * @param roomCode the room
+     * @param room     the room, or null
+     * @param playerId the player to send to, or null to send to the whole room
+     */
     private void sendStormPlan(String roomCode, Room room, PlayerId playerId) throws Exception {
         StormPlan plan = room == null ? null : room.stormPlan();
         if (plan == null) return;
