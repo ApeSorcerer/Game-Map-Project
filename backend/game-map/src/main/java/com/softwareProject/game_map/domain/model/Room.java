@@ -192,6 +192,7 @@ public class Room {
         }
         this.settings = new GameSettings(settings);
     }
+    /** Checks that a power-up is enabled globally and for the selected team. */
     public void validatePowerupAllowed(TeamId teamId, Powerup powerup) {
 
         if (!settings.arePowerupsAllowed()) {
@@ -246,6 +247,7 @@ public class Room {
         if (players.size() >= limit) throw new IllegalStateException("That room is full.");
         players.add(player);
     }
+    /** Checks that a player can use the selected power-up in the current game. */
     public void validatePowerupUse(PlayerId playerId, Powerup powerup) {
         if (status != GameStatus.IN_PROGRESS) {
             throw new IllegalStateException("Powerups can only be used during an in-progress game");

@@ -6,9 +6,11 @@ import com.softwareProject.game_map.adapters.persistence.entities.HostSessionJpa
 import com.softwareProject.game_map.domain.model.HostSession;
 import com.softwareProject.game_map.domain.model.PlayerId;
 
+/** Converts host sessions between domain objects and persistence entities. */
 @Component
 public class HostSessionPersistenceMapper {
 
+    /** Converts a host session to its persistence entity. */
     public HostSessionJpaEntity toEntity(HostSession session) {
         HostSessionJpaEntity entity = new HostSessionJpaEntity();
         entity.setTokenHash(session.getTokenHash());
@@ -17,6 +19,7 @@ public class HostSessionPersistenceMapper {
         return entity;
     }
 
+    /** Rebuilds a host session from its persistence entity. */
     public HostSession toDomain(HostSessionJpaEntity entity) {
         return new HostSession(entity.getTokenHash(), new PlayerId(entity.getHostId()), entity.getExpiresAt());
     }

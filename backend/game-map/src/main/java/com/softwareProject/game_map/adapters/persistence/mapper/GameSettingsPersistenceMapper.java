@@ -28,6 +28,7 @@ public class GameSettingsPersistenceMapper {
         this.objectMapper = objectMapper;
     }
 
+    /** Converts game settings to the embeddable persistence representation. */
     public GameSettingsJpaEmbeddable toEmbeddable(GameSettings settings) {
         if (settings == null) return null;
         GameSettingsJpaEmbeddable embeddable = new GameSettingsJpaEmbeddable();
@@ -50,6 +51,7 @@ public class GameSettingsPersistenceMapper {
         return embeddable;
     }
 
+    /** Rebuilds game settings from their embeddable persistence representation. */
     public GameSettings toDomain(GameSettingsJpaEmbeddable embeddable) {
         if (embeddable == null) return null;
         GameSettings settings = new GameSettings();
@@ -76,6 +78,7 @@ public class GameSettingsPersistenceMapper {
         return settings;
     }
 
+    /** Serializes team-specific power-up settings for storage. */
     private String teamPowerupSettingsToJson(Map<Long, TeamPowerupSettings> teamSettings) {
         try {
             return objectMapper.writeValueAsString(teamSettings);
@@ -84,6 +87,7 @@ public class GameSettingsPersistenceMapper {
         }
     }
 
+    /** Reads team-specific power-up settings from storage. */
     private Map<Long, TeamPowerupSettings> teamPowerupSettingsFromJson(String json) {
         if (json == null || json.isBlank()) return Map.of();
         try {
@@ -94,6 +98,7 @@ public class GameSettingsPersistenceMapper {
         }
     }
 
+    /** Serializes customized team visibility for storage. */
     private String teamVisibilityToJson(Map<Long, Set<Long>> visibility) {
         try {
             return objectMapper.writeValueAsString(visibility);
@@ -102,6 +107,7 @@ public class GameSettingsPersistenceMapper {
         }
     }
 
+    /** Reads customized team visibility from storage. */
     private Map<Long, Set<Long>> teamVisibilityFromJson(String json) {
         if (json == null || json.isBlank()) return Map.of();
         try {
@@ -114,7 +120,7 @@ public class GameSettingsPersistenceMapper {
         }
     }
 
-    // Serialised via the GameBoundary type so the polymorphic subtype is kept for rebuilding.
+    /** Serializes a game boundary for storage. */
     private String boundaryToJson(GameBoundary boundary) {
         if (boundary == null) return null;
         try {
@@ -124,6 +130,7 @@ public class GameSettingsPersistenceMapper {
         }
     }
 
+    /** Reads a game boundary from storage. */
     private GameBoundary boundaryFromJson(String json) {
         if (json == null || json.isBlank()) return null;
         try {

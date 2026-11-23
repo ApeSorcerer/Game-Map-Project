@@ -8,15 +8,18 @@ import org.springframework.stereotype.Component;
 import java.util.*;
 
 
+/** Converts rooms and their players, teams, and settings to and from persistence entities. */
 @Component
 public class RoomPersistenceMapper {
 
     private final GameSettingsPersistenceMapper settingsMapper;
 
+    /** Creates the mapper with the settings mapper used for room settings. */
     public RoomPersistenceMapper(GameSettingsPersistenceMapper settingsMapper) {
         this.settingsMapper = settingsMapper;
     }
 
+    /** Converts a room and its members to persistence entities. */
     public RoomJpaEntity toEntity(Room room) {
         RoomJpaEntity entity = new RoomJpaEntity();
         entity.setRoomCode(room.getRoomCode());
@@ -36,6 +39,7 @@ public class RoomPersistenceMapper {
         return entity;
     }
 
+    /** Rebuilds a room and its members from persistence entities. */
     public Room toDomain(RoomJpaEntity entity) {
         List<Player> players = entity.getPlayers().stream()
                 .map(p -> Player.reconstitute(

@@ -1,9 +1,18 @@
 # Game Map Project
 
-A real-time, location-based multiplayer game hosting application built using **React, TypeScript, Spring Boot, WebSockets and PostgreSQL**.
+A real-time, location-based multiplayer game hosting application built using React, TypeScript, Spring Boot, WebSockets and PostgreSQL.
 
-The application allows users to create and join multiplayer game rooms, organise into teams, configure game settings and interact through a shared live map. Players' locations are updated in real time, with visibility controlled by the game's settings and team rules.
+The application is intended to be used by friend groups or event coordinators for hosting and playing games such as tag, hide & seek,<br>
+airsoft, paintball, manhunt, etc. A 'host', that is, the person who creates the game and sets the rules, can create multiple game types <br>
+by changing the game's settings. This was the objective for the application; you are not limited to playing one type of game.<br>
+It is not *just* a 'tag app' or 'hide & seek app'.<br>
 
+The application allows users to create and join multiplayer game rooms, organise into teams, configure game settings<br>
+and 
+interact through a shared live map. Players' locations are updated in real time, with visibility controlled by the 
+game's<br> settings and team rules.
+It serves as a central hub for viewing and interacting with the allowed play area, your teammates, <br>opponents,
+your position with regard to the boundary while a game is active.
 ## Features
 
 - **Game Rooms:** Create and join multiplayer rooms using unique room codes.
@@ -14,6 +23,8 @@ The application allows users to create and join multiplayer game rooms, organise
 - **Power-ups:** In-game power-ups that provide additional gameplay functionality.
 - **Persistent Storage:** PostgreSQL database integration using Spring Data JPA.
 - **Host Controls:** Hosts can configure game settings and manage the game.
+- **Game Presets:** Hosts can save a game configuration and reuse it later using a sign in.
+- **Shrinking Playable Zone**: Hosts can configure a shrinking boundary to force players closer together.
 
 ## Technologies Used
 
@@ -219,9 +230,9 @@ Run the following command:
 ```powershell
 .\cloudflared.exe tunnel --protocol http2 --url http://127.0.0.1:8081
 ```
-A note:
+**A Note:**
 If you are on a network such as Eduroam, you will likely need a VPN to be able to establish the tunnel. 
-We can confirm that Proton VPN, which is completely free works for hosting on Eduroam.
+We can confirm that Proton VPN, which is completely free, works for hosting on Eduroam.
 
 Cloudflared will establish a tunnel and display a public URL similar to:
 

@@ -1,5 +1,6 @@
 package com.softwareProject.game_map.domain.model;
 
+/** Power-up types that can be configured or used in a game. */
 public enum Powerup {
     UAV, //See everyone
     SeekAndDestroy, //target a specific player, reveal their location

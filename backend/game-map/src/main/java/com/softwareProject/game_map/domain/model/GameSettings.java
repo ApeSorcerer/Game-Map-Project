@@ -127,24 +127,31 @@ public class GameSettings {
     }
     public boolean isLetPlayersJoinMidgame() { return letPlayersJoinMidgame; }
     public void setLetPlayersJoinMidgame(boolean letPlayersJoinMidgame) { this.letPlayersJoinMidgame = letPlayersJoinMidgame; }
+    /** Sets whether power-ups are enabled for the game. */
     public void setAllowPowerups(boolean allowPowerups){
         this.allowPowerups = allowPowerups;
     }
+    /** Returns whether power-ups are enabled for the game. */
     public boolean isAllowPowerups() { return allowPowerups; }
+    /** Returns whether power-ups are enabled for the game. */
     public boolean arePowerupsAllowed() {
         return allowPowerups;
     }
+    /** Returns which power-up types are enabled for the game. */
     public Map<Powerup, Boolean> getAllowedPowerups() {
         return Map.copyOf(powerupsAllowed);
     }
+    /** Sets which power-up types are enabled for the game. */
     public void setAllowedPowerups(Map<Powerup, Boolean> powerupsAllowed) {
         this.powerupsAllowed = powerupsAllowed == null ? new HashMap<>() : new HashMap<>(powerupsAllowed);
     }
+    /** Returns a copy of the per-team power-up settings. */
     public Map<Long, TeamPowerupSettings> getTeamPowerupSettings() {
         Map<Long, TeamPowerupSettings> copy = new HashMap<>();
         teamPowerupSettings.forEach((teamId, config) -> copy.put(teamId, new TeamPowerupSettings(config)));
         return Map.copyOf(copy);
     }
+    /** Replaces the per-team power-up settings. */
     public void setTeamPowerupSettings(Map<Long, TeamPowerupSettings> settings) {
         this.teamPowerupSettings = new HashMap<>();
         if (settings != null) settings.forEach((teamId, config) -> {
@@ -154,6 +161,7 @@ public class GameSettings {
             this.teamPowerupSettings.put(teamId, new TeamPowerupSettings(config));
         });
     }
+    /** Returns whether the given power-up is enabled for a team. */
     public boolean isPowerupAllowedForTeam(TeamId teamId, Powerup powerup) {
         if (!allowPowerups || !Boolean.TRUE.equals(powerupsAllowed.get(powerup))) return false;
         if (teamId == null || !teamId.isAssigned()) return true;
@@ -162,18 +170,22 @@ public class GameSettings {
         Boolean teamOverride = teamSettings.getAllowedPowerups().get(powerup);
         return teamOverride == null || teamOverride;
     }
+    /** Returns the UAV duration configured for a team, or the game default. */
     public int getUavDurationForTeam(TeamId teamId) {
         TeamPowerupSettings config = teamId == null ? null : teamPowerupSettings.get(teamId.value());
         return config == null ? UAV_duration_seconds : config.getUAV_duration_seconds();
     }
+    /** Returns the UAV cooldown configured for a team, or the game default. */
     public int getUavCooldownForTeam(TeamId teamId) {
         TeamPowerupSettings config = teamId == null ? null : teamPowerupSettings.get(teamId.value());
         return config == null ? UAV_cooldown_seconds : config.getUAV_cooldown_seconds();
     }
+    /** Returns the Seek and Destroy duration configured for a team, or the game default. */
     public int getSeekAndDestroyDurationForTeam(TeamId teamId) {
         TeamPowerupSettings config = teamId == null ? null : teamPowerupSettings.get(teamId.value());
         return config == null ? SeekAndDestroy_duration_seconds : config.getSeekAndDestroy_duration_seconds();
     }
+    /** Returns the Seek and Destroy cooldown configured for a team, or the game default. */
     public int getSeekAndDestroyCooldownForTeam(TeamId teamId) {
         TeamPowerupSettings config = teamId == null ? null : teamPowerupSettings.get(teamId.value());
         return config == null ? SeekAndDestroy_cooldown_seconds : config.getSeekAndDestroy_cooldown_seconds();

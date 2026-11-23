@@ -9,9 +9,10 @@ import java.time.Duration;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
-// In-memory powerup activation and cooldown state, keyed by room, player, and powerup.
+/** Stores power-up activation and cooldown state in memory, keyed by room, player, and power-up. */
 @Service
 public class PowerupStateRegistry implements PowerupStateRepository {
+    /** Identifies a power-up state entry. */
     public record Key(String roomCode, long playerId, Powerup powerup) {}
 
     private static final class State {
@@ -26,6 +27,7 @@ public class PowerupStateRegistry implements PowerupStateRepository {
     private final AtomicLong sequence = new AtomicLong();
 
     @Override
+    /** Activates a power-up if it is not active or cooling down, and returns its activation ID. */
     public synchronized long activate(String roomCode, PlayerId playerId, Powerup powerup, int duration, int cooldown) {
         Key key = new Key(roomCode, playerId.value(), powerup);
         State state = states.computeIfAbsent(key, ignored -> new State());
@@ -43,6 +45,7 @@ public class PowerupStateRegistry implements PowerupStateRepository {
     }
 
     @Override
+    /** Reports whether a power-up is active or waiting for its effect duration to begin. */
     public synchronized boolean isActive(String roomCode, PlayerId playerId, Powerup powerup) {
         State state = states.get(new Key(roomCode, playerId.value(), powerup));
         if (state == null) return false;
@@ -51,6 +54,7 @@ public class PowerupStateRegistry implements PowerupStateRepository {
     }
 
     @Override
+    /** Returns activation and remaining-time information for a player's power-up. */
     public synchronized Status status(String roomCode, PlayerId playerId, Powerup powerup) {
         State state = states.get(new Key(roomCode, playerId.value(), powerup));
         if (state == null) return new Status(false, false, 0, 0);
@@ -63,6 +67,7 @@ public class PowerupStateRegistry implements PowerupStateRepository {
     }
 
     @Override
+    /** Starts the duration and cooldown clocks for a pending activation. */
     public synchronized long startDuration(String roomCode, PlayerId playerId, Powerup powerup) {
         State state = states.get(new Key(roomCode, playerId.value(), powerup));
         if (state == null || state.expiresAt != null || state.cooldownExpiresAt != null) return -1;
@@ -77,6 +82,7 @@ public class PowerupStateRegistry implements PowerupStateRepository {
     }
 
     @Override
+    /** Ends the matching active power-up without clearing its cooldown. */
     public synchronized boolean end(String roomCode, PlayerId playerId, Powerup powerup, long activation) {
         State state = states.get(new Key(roomCode, playerId.value(), powerup));
         if (state == null || state.activation != activation || state.expiresAt == null) return false;
@@ -85,11 +91,13 @@ public class PowerupStateRegistry implements PowerupStateRepository {
     }
 
     @Override
+    /** Removes all power-up state for a player in a room. */
     public void removePlayer(String roomCode, PlayerId playerId) {
         states.keySet().removeIf(k -> k.roomCode().equals(roomCode) && k.playerId() == playerId.value());
     }
 
     @Override
+    /** Removes all power-up state for a room. */
     public void removeRoom(String roomCode) {
         states.keySet().removeIf(k -> k.roomCode().equals(roomCode));
     }

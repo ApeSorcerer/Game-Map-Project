@@ -12,12 +12,14 @@ import org.springframework.web.socket.TextMessage;
 import java.util.HashMap;
 import java.util.Map;
 
+/** Sends power-up state and lifecycle notifications to players over WebSocket. */
 @Component
 public class PowerupWebSocketAdapter implements PowerupNotificationPort {
 
     private final WebSocketMessageService webSocketMessageService;
     private final ObjectMapper objectMapper;
 
+    /** Creates the adapter with WebSocket delivery and JSON serialization services. */
     public PowerupWebSocketAdapter(
             WebSocketMessageService webSocketMessageService,
             ObjectMapper objectMapper
@@ -27,6 +29,7 @@ public class PowerupWebSocketAdapter implements PowerupNotificationPort {
     }
 
     @Override
+    /** Notifies a player that a power-up request was accepted and is awaiting visibility. */
     public void powerupActivated(
             String roomCode,
             PlayerId playerId,
@@ -46,6 +49,7 @@ public class PowerupWebSocketAdapter implements PowerupNotificationPort {
     }
 
     @Override
+    /** Notifies a player that a power-up effect ended. */
     public void powerupEnded(
             String roomCode,
             PlayerId playerId,
@@ -65,6 +69,7 @@ public class PowerupWebSocketAdapter implements PowerupNotificationPort {
     }
 
     @Override
+    /** Sends the current activation, target, and remaining-time state to a player. */
     public void powerupState(String roomCode, PlayerId playerId, Powerup powerup, boolean active, boolean waitingForVisibility,
                              PlayerId targetPlayerId,
                              long activeSecondsRemaining, long cooldownSecondsRemaining) {
@@ -80,6 +85,7 @@ public class PowerupWebSocketAdapter implements PowerupNotificationPort {
     }
 
     @Override
+    /** Requests fresh player locations from the room. */
     public void requestLocationRefresh(String roomCode, PlayerId requesterId) {
         Map<String, Object> response = new HashMap<>();
         response.put("type", "LOCATION_REFRESH_REQUEST");
@@ -93,6 +99,7 @@ public class PowerupWebSocketAdapter implements PowerupNotificationPort {
     }
 
     @Override
+    /** Notifies a player that the power-up effect has started. */
     public void powerupStarted(String roomCode, PlayerId playerId, Powerup powerup, int durationSeconds, int cooldownSeconds) {
         Map<String, Object> response = new HashMap<>();
         response.put("type", "POWERUP_ACTIVE");
@@ -102,6 +109,7 @@ public class PowerupWebSocketAdapter implements PowerupNotificationPort {
         send(roomCode, playerId, response);
     }
 
+    /** Sends a serialized power-up message to one player. */
     private void send(
             String roomCode,
             PlayerId playerId,

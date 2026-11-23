@@ -12,7 +12,7 @@ import com.softwareProject.game_map.domain.model.PlayerId;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.stereotype.Service;
-
+/** Applies game visibility rules when deciding which player locations can be shared. */
 @Service
 public class LocationVisibilityService {
     private final PowerupStateRepository powerupStates;
@@ -26,6 +26,7 @@ public class LocationVisibilityService {
         this.boundaryAlerts = boundaryAlerts;
     }
 
+    /** Returns whether the viewer is allowed to see the target under the room's settings and active effects. */
     public boolean canSeePlayer(String roomCode, Player viewer, Player target, GameSettings settings) {
 
         if (isSeekAndDestroyTarget(roomCode, viewer, target)) return true;
@@ -63,17 +64,20 @@ public class LocationVisibilityService {
         }
     }
 
+    /** Returns whether the target is the viewer's active Seek and Destroy target. */
     public boolean isSeekAndDestroyTarget(String roomCode, Player viewer, Player target) {
         if (!powerupStates.isActive(roomCode, viewer.getId(), Powerup.SeekAndDestroy)) return false;
         SeekAndDestroyTargetRepository.Target designated = seekAndDestroyTargets.getTarget(roomCode, viewer.getId());
         return designated != null && designated.playerId().equals(target.getId());
     }
+    /** Returns whether the target's exact location must be revealed to the viewer. */
     public boolean shouldRevealExactLocation(String roomCode, Player viewer, Player target) {
         return isSeekAndDestroyTarget(roomCode, viewer, target)
                 || boundaryAlerts.isRevealed(roomCode, target.getId())
                 || (!viewer.getId().equals(target.getId())
                 && powerupStates.isActive(roomCode, viewer.getId(), Powerup.UAV));
     }
+    /** Checks that latitude, longitude, and accuracy are finite and coordinates are in range. */
     public boolean isValidLocation(double lat, double lng, double accuracy){
         return Double.isFinite(lat)
                 && Double.isFinite(lng)
@@ -82,7 +86,7 @@ public class LocationVisibilityService {
                 && lng >= -180 && lng <= 180;
     }
     private static final double METERS_PER_DEGREE_LAT = 111320.0;
-
+    /** Returns a stable approximate location within the configured radius of the player's location. */
     public PlayerLocationData approximateLocation(String roomCode, PlayerLocationData original, LocationAccuracy radius) {
         double radiusMeters = radius.meters();
         ApproximationKey key = new ApproximationKey(roomCode, original.getPlayerId());
@@ -127,9 +131,11 @@ public class LocationVisibilityService {
         double east = (targetLng - lng) * METERS_PER_DEGREE_LAT * Math.max(0.01, Math.cos(Math.toRadians(lat)));
         return new double[]{north, east};
     }
+    /** Removes the stored approximate location for one player. */
     public void clearApproximation(String roomCode, PlayerId playerId) {
         approximationStates.remove(new ApproximationKey(roomCode, playerId));
     }
+    /** Removes all stored approximate locations for a room. */
     public void clearApproximationRoom(String roomCode) {
         approximationStates.keySet().removeIf(key -> key.roomCode.equals(roomCode));
     }
@@ -140,6 +146,7 @@ public class LocationVisibilityService {
             this.lat = center[0]; this.lng = center[1]; this.lastLat = lastLat; this.lastLng = lastLng;
         }
     }
+    /** Returns the location that should be shared, applying vicinity accuracy unless exact visibility is forced. */
     public PlayerLocationData getVisibleLocation(String roomCode, PlayerLocationData data, GameSettings settings, boolean forceExact){
         if (forceExact) return data;
         if (settings.getLocationVisibility() == LocationVisibility.VICINITY){

@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 
+/** Coordinates power-up use, activation timing, state updates, and player notifications. */
 @Service
 public class PowerupsService {
 
@@ -24,6 +25,7 @@ public class PowerupsService {
     private final PowerupNotificationPort notificationPort;
     private final TaskScheduler taskScheduler;
 
+    /** Creates the service with room access, state storage, scheduling, and notification dependencies. */
     public PowerupsService(
             RoomManager roomManager,
             PowerupStateRepository powerupStates,
@@ -38,6 +40,7 @@ public class PowerupsService {
         this.taskScheduler = taskScheduler;
     }
 
+    /** Validates a requested power-up and starts its effect for the requesting player. */
     public void usePowerup(UsePowerupCommand command) {
 
         String roomCode = command.roomCode();
@@ -63,6 +66,7 @@ public class PowerupsService {
         }
     }
 
+    /** Sends the current supported power-up status to a player after they connect. */
     public void sendCurrentState(String roomCode, PlayerId playerId) {
         for (Powerup powerup : new Powerup[] { Powerup.UAV, Powerup.SeekAndDestroy }) {
             PowerupStateRepository.Status status = powerupStates.status(roomCode, playerId, powerup);
@@ -77,6 +81,7 @@ public class PowerupsService {
         }
     }
 
+    /** Starts a pending UAV duration once the required fresh location visibility is ready. */
     public void visibilityReady(String roomCode, PlayerId playerId) {
         PowerupStateRepository.Status status = powerupStates.status(roomCode, playerId, Powerup.UAV);
         if (!status.waitingForVisibility()) return;

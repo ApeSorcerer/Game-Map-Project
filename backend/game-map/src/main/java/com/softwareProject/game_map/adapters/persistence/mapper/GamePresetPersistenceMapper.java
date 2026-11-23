@@ -7,15 +7,18 @@ import com.softwareProject.game_map.adapters.persistence.entities.GamePresetJpaE
 import com.softwareProject.game_map.domain.model.GamePreset;
 import com.softwareProject.game_map.domain.model.PlayerId;
 
+/** Converts game presets between domain objects and persistence entities. */
 @Component
 public class GamePresetPersistenceMapper {
 
     private final GameSettingsPersistenceMapper settingsMapper;
 
+    /** Creates the mapper with the settings mapper used for preset settings. */
     public GamePresetPersistenceMapper(GameSettingsPersistenceMapper settingsMapper) {
         this.settingsMapper = settingsMapper;
     }
 
+    /** Converts a domain preset to its persistence entity. */
     public GamePresetJpaEntity toEntity(GamePreset preset) {
         GamePresetJpaEntity entity = new GamePresetJpaEntity();
         entity.setId(preset.getId());
@@ -25,6 +28,7 @@ public class GamePresetPersistenceMapper {
         return entity;
     }
 
+    /** Rebuilds a domain preset from its persistence entity. */
     public GamePreset toDomain(GamePresetJpaEntity entity) {
         return new GamePreset(
                 entity.getId(),
