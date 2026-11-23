@@ -318,12 +318,12 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     }
 
     /**
-     * Sends STORM_PLAN with the room's storm and the server time, so clients can draw the storm
-     * on their own clock. Does nothing if the room has no running storm.
+     * Sends STORM_PLAN with the room's storm. The server time is included so clients can allow
+     * for their clock being off. Does nothing if the room has no running storm.
      *
-     * @param roomCode the room
-     * @param room     the room, or null
-     * @param playerId the player to send to, or null to send to the whole room
+     * @param roomCode code of the room to send to
+     * @param room     the room to read the storm from, or null
+     * @param playerId the player to send to, or null to send to everyone in the room
      */
     private void sendStormPlan(String roomCode, Room room, PlayerId playerId) throws Exception {
         StormPlan plan = room == null ? null : room.stormPlan();

@@ -238,12 +238,12 @@ public class Room {
         return status;
     }
     // no "get" prefix so these aren't sent to clients
-    /** Seed of this game's storm, or null if the game has no storm. Set when the game starts. */
+    /** Seed of the game's storm, set when the game starts. Null if the game has no storm. */
     public Long stormSeed() { return stormSeed; }
-    /** When this game's storm started in epoch milliseconds, or null if the game has no storm. */
+    /** When the game's storm started, in epoch milliseconds. Null if the game has no storm. */
     public Long stormStartedAt() { return stormStartedAt; }
     /**
-     * Sets the storm seed and start time when the room is loaded from the database.
+     * Puts back the storm seed and start time when the room is loaded from the database.
      *
      * @param seed      the saved seed, or null
      * @param startedAt the saved start time, or null
@@ -253,7 +253,7 @@ public class Room {
         this.stormStartedAt = startedAt;
     }
     /**
-     * The storm of the running game, rebuilt from the seed and the current settings.
+     * The storm of the running game, rebuilt from the seed and the storm settings.
      *
      * @return the plan, or null if the game isn't in progress, has no storm, or the play area
      *         isn't a circle
