@@ -129,9 +129,10 @@ export async function createRoom(hostId: number | null, hostName: string, player
 }
 
 // Resolves to the room and the player we are in it, which differs from `player` when rejoining.
-export async function joinRoom(roomCode: string, player: Player): Promise<{ room: Room; player: Player }> {
+export async function joinRoom(roomCode: string, player: Player, token?: string): Promise<{ room: Room; player: Player }> {
   const room = await request<Room>(`/rooms/${encodeURIComponent(roomCode)}/join`, {
     method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
     body: JSON.stringify(player),
   });
   if (!room) throw new ApiError('The server did not return the room.');

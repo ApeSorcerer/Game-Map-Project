@@ -7,6 +7,7 @@ import {
   loadSession,
   ROOM_CODE_PATTERN,
   newPlayerId,
+  rotateDeviceId,
   roomCodeFromUrl,
   saveSession,
   setUrlRoom,
@@ -126,21 +127,43 @@ export function useGameSession() {
       return;
     }
     let ignore = false;
+    const requireFreshJoin = () => {
+      if (deviceId() === stored.player.id) rotateDeviceId();
+      clearSession();
+      setNameValue(stored.player.name);
+      setCodeValue(stored.roomCode);
+      setFailure({ message: 'Your previous player session expired. Rejoin the room to continue.', field: null });
+      setView('join');
+    };
+
+    if (!stored.token) {
+      requireFreshJoin();
+      return;
+    }
+
     api
-      .getRoom(stored.roomCode)
-      .then(found => {
+      .joinRoom(stored.roomCode, stored.player, stored.token)
+      .then(({ room: found, player }) => {
         if (ignore) return;
         if (!found || !found.players.some(p => p.id === stored.player.id)) {
           resetToHome('Your previous room no longer exists.');
           return;
         }
         setRoom(found);
-        setMe(stored.player);
-        setPlayerToken(stored.token ?? null);
+        setMe(player);
+        setPlayerToken(api.takePlayerToken());
         setView(found.status === 'FINISHED' ? 'finished' : found.status === 'IN_PROGRESS' ? 'game' : 'lobby');
       })
       .catch(err => {
         if (ignore) return;
+        if (err instanceof api.ApiError && (err.status === 401 || err.status === 403)) {
+          requireFreshJoin();
+          return;
+        }
+        if (err instanceof api.ApiError && err.status === 404) {
+          resetToHome('Your previous room no longer exists.');
+          return;
+        }
         // keep the stored session: the room may well still exist, and reloading tries again
         setFailure({ message: `${api.errorMessage(err)} Reload the page to rejoin your room.`, field: null });
         setView('home');
@@ -524,7 +547,15 @@ export function useGameSession() {
     run(async () => {
       const roomCodeInput = code.trim();
       if (!ROOM_CODE_PATTERN.test(roomCodeInput)) throw new api.ApiError('Room codes are 6 digits.', 'code');
-      const joined = await api.joinRoom(roomCodeInput, { id: deviceId(), name: validateName(name) });
+      const playerName = validateName(name);
+      let joined: { room: Room; player: Player };
+      try {
+        joined = await api.joinRoom(roomCodeInput, { id: deviceId(), name: playerName });
+      } catch (error) {
+        // A stored device ID may already be a member, but without its token it cannot be resumed.
+        if (!(error instanceof api.ApiError) || error.status !== 401) throw error;
+        joined = await api.joinRoom(roomCodeInput, { id: rotateDeviceId(), name: playerName });
+      }
       enterRoom(joined.room, joined.player);
       setPlayerToken(api.takePlayerToken());
     });
