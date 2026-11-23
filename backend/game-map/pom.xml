@@ -9,7 +9,7 @@
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>com.softwareProject</groupId>
-	<artifactId>game_map</artifactId>
+	<artifactId>vantage</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name/>
 	<description/>

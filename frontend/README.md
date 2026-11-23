@@ -1,4 +1,4 @@
-# Game Map: frontend
+# Vantage: frontend
 
 React 19 + TypeScript + Vite 8, Leaflet for the map, Tailwind CSS v4 for styling, and
 [shadcn/ui](https://ui.shadcn.com) (Radix primitives) for the components. Package manager: pnpm.
@@ -99,7 +99,7 @@ to it, so the label sits beside it and is linked by `htmlFor` only.
 | `RoomCode` | The code as a big card with a "Room 123456" heading, Copy code, Copy link and (where supported) Share; `status` slot; `size="sm"` for the map HUD |
 | `StatusDot`, `ConnectionStatus` | Coloured dot; websocket status (connecting / connected / reconnecting / disconnected) |
 | `PlayerAvatar` | Player initial on the player's map colour (`playerColors(room.players)` in `src/lib` gives everyone a distinct colour, the same on every device) |
-| `ControlFlag`, `Wordmark` | The brand mark and the "Game Map" wordmark |
+| `ControlFlag`, `Wordmark` | The brand mark and the "Vantage" wordmark |
 | `icons.tsx` | Inline SVG icons (copy, share, crosshair, exit, users, ...) |
 | `AppShell`, `CourseMap` | Header with the wordmark `<h1>` and a content column; the home page's how-it-works drawing (an orienteering course on a topo map) |
 

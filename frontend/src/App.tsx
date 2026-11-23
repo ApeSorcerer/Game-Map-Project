@@ -30,7 +30,7 @@ function App() {
       finished: roomCode ? `Game over · Room ${roomCode}` : null,
     };
     const title = titles[view];
-    document.title = title ? `${title} · Game Map` : 'Game Map';
+    document.title = title ? `${title} · Vantage` : 'Vantage';
   }, [view, roomCode]);
 
   // fetch the map chunk while people wait in the lobby, so starting the game doesn't stall;

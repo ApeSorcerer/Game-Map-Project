@@ -307,7 +307,7 @@ function ActiveGame({ room, me, settings, isHost, connection, error, locations, 
 
   return (
     <div className="relative h-dvh w-full overflow-hidden bg-sunken">
-      <h1 className="sr-only">Game Map</h1>
+      <h1 className="sr-only">Vantage</h1>
       <div ref={containerRef} className="game-map absolute inset-0 z-0" />
 
       {/* HUD: hugs the edges and lets map gestures through everywhere except its own controls */}

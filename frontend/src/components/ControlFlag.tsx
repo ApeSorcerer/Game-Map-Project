@@ -32,7 +32,7 @@ export interface WordmarkProps {
   className?: string
 }
 
-/** Flag plus "Game Map" set wide, like a trail sign. */
+/** Flag plus "Vantage" set wide, like a trail sign. */
 export function Wordmark({ size = 'md', className }: WordmarkProps) {
   return (
     <span className={cn('inline-flex items-center', size === 'lg' ? 'gap-3' : 'gap-2.5', className)}>
@@ -43,7 +43,7 @@ export function Wordmark({ size = 'md', className }: WordmarkProps) {
           size === 'lg' ? 'text-3xl' : 'text-xl',
         )}
       >
-        Game Map
+        Vantage
       </span>
     </span>
   )

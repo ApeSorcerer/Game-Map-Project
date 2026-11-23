@@ -68,7 +68,7 @@ export function RoomCode({
   async function share() {
     if (!shareUrl) return
     try {
-      await navigator.share({ title: 'Join my Game Map room', text: `Room code ${code}`, url: shareUrl })
+      await navigator.share({ title: 'Join my Vantage room', text: `Room code ${code}`, url: shareUrl })
       setShared(true)
     } catch {
       // dismissed the share sheet: nothing to report

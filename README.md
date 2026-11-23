@@ -1,4 +1,4 @@
-# Game Map Project
+# Vantage
 
 A real-time, location-based multiplayer game hosting application built using React, TypeScript, Spring Boot, WebSockets and PostgreSQL.
 
