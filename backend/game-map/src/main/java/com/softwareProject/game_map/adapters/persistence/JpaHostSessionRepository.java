@@ -10,12 +10,21 @@ import com.softwareProject.game_map.domain.model.HostSession;
 import com.softwareProject.game_map.domain.model.PlayerId;
 import com.softwareProject.game_map.domain.repository.HostSessionRepository;
 
+/**
+ * {@link HostSessionRepository} backed by JPA. A session's token hash is its primary key.
+ */
 @Repository
 public class JpaHostSessionRepository implements HostSessionRepository {
 
     private final SpringDataHostSessionRepository jpaRepository;
     private final HostSessionPersistenceMapper mapper;
 
+    /**
+     * Creates the repository.
+     *
+     * @param jpaRepository the Spring Data repository for session rows
+     * @param mapper        converts between sessions and their rows
+     */
     public JpaHostSessionRepository(SpringDataHostSessionRepository jpaRepository,
                                     HostSessionPersistenceMapper mapper) {
         this.jpaRepository = jpaRepository;

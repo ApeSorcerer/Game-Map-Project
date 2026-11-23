@@ -22,7 +22,7 @@ import com.softwareProject.game_map.support.TestIds;
 
 @IntegrationTest
 @Transactional
-class JpaHostSessionRepositoryIntegrationTest {
+class JpaHostSessionRepositoryIT {
 
     private static final Instant NOW = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 

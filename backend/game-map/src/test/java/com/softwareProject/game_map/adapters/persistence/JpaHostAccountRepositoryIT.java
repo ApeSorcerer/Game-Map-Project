@@ -16,7 +16,7 @@ import com.softwareProject.game_map.support.TestIds;
 
 @IntegrationTest
 @Transactional
-class JpaHostAccountRepositoryIntegrationTest {
+class JpaHostAccountRepositoryIT {
 
     private static final PasswordHash HASH = new PasswordHash("hash");
 

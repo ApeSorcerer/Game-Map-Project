@@ -30,7 +30,7 @@ import com.softwareProject.game_map.support.TestIds;
 
 /** Host accounts and sign-in, end to end: HTTP, the service, BCrypt, token hashing and the database. */
 @IntegrationTest
-class HostAuthApiIntegrationTest {
+class HostAuthApiIT {
 
     // Mirrors InMemoryLoginAttemptTracker.MAX_FAILURES, which is package-private to the security adapter.
     private static final int MAX_FAILURES = 5;

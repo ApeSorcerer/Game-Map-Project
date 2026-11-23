@@ -13,12 +13,21 @@ public class GamePresetPersistenceMapper {
 
     private final GameSettingsPersistenceMapper settingsMapper;
 
-    /** Creates the mapper with the settings mapper used for preset settings. */
+    /**
+     * Creates the mapper with the settings mapper used for preset settings.
+     *
+     * @param settingsMapper converts the presets' game settings
+     */
     public GamePresetPersistenceMapper(GameSettingsPersistenceMapper settingsMapper) {
         this.settingsMapper = settingsMapper;
     }
 
-    /** Converts a domain preset to its persistence entity. */
+    /**
+     * Converts a domain preset to its persistence entity.
+     *
+     * @param preset the domain preset
+     * @return the entity, with no host id if the preset is a default
+     */
     public GamePresetJpaEntity toEntity(GamePreset preset) {
         GamePresetJpaEntity entity = new GamePresetJpaEntity();
         entity.setId(preset.getId());
@@ -28,7 +37,12 @@ public class GamePresetPersistenceMapper {
         return entity;
     }
 
-    /** Rebuilds a domain preset from its persistence entity. */
+    /**
+     * Rebuilds a domain preset from its persistence entity.
+     *
+     * @param entity the stored preset
+     * @return the domain preset
+     */
     public GamePreset toDomain(GamePresetJpaEntity entity) {
         return new GamePreset(
                 entity.getId(),

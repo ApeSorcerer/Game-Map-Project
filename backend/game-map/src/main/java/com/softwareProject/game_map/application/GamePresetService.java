@@ -17,17 +17,33 @@ import com.softwareProject.game_map.domain.model.GameSettings;
 import com.softwareProject.game_map.domain.model.PlayerId;
 import com.softwareProject.game_map.domain.repository.GamePresetRepository;
 
+/**
+ * Use cases for game presets: keeping the built-in defaults in step with {@link DefaultGamePresets}, and letting a
+ * signed-in host list, create, read, update and delete their own presets.
+ * <p>
+ * Hosts can read the defaults but never change them, and can only reach the custom presets they own.
+ */
 @Service
 @Transactional
 public class GamePresetService {
 
     private final GamePresetRepository presetRepository;
 
+    /**
+     * Creates the service.
+     *
+     * @param presetRepository where presets are stored
+     */
     public GamePresetService(GamePresetRepository presetRepository) {
         this.presetRepository = presetRepository;
     }
 
-    // Sync default presets with the catalogue when application starts
+    /**
+     * Brings the stored default presets in line with {@link DefaultGamePresets} once the application has started.
+     * <p>
+     * Each default in the catalogue is created, or has its settings refreshed while keeping its id, and stored
+     * defaults that are no longer in the catalogue are deleted. Hosts' custom presets are never touched.
+     */
     @EventListener(ApplicationReadyEvent.class)
     public void syncDefaultPresets() {
 
@@ -65,13 +81,28 @@ public class GamePresetService {
                 .forEach(stored -> presetRepository.deleteById(stored.getId()));
     }
 
-    // Get default presets
+    /**
+     * Lists the built-in default presets.
+     *
+     * @return every default preset
+     */
     @Transactional(readOnly = true)
     public List<GamePreset> getDefaultPresets() {
         return presetRepository.findDefaults();
     }
 
-    // Create a custom preset owned by the signed-in host
+    /**
+     * Creates a custom preset owned by the signed-in host.
+     * <p>
+     * The settings are copied, so later changes to the object passed in don't affect the stored preset.
+     *
+     * @param hostId   the id of the signed-in host, who becomes the owner
+     * @param name     the preset's name
+     * @param settings the game settings to save
+     * @return the saved preset, with its new id
+     * @throws IllegalArgumentException if {@code hostId} is missing, the name is blank, or the settings are
+     *                                  missing or invalid
+     */
     public GamePreset createPreset(PlayerId hostId, String name, GameSettings settings) {
 
         requireHost(hostId);
@@ -86,7 +117,13 @@ public class GamePresetService {
         ));
     }
 
-    // Get every preset a host can use: defaults first, then their own
+    /**
+     * Lists every preset a host can use: the defaults first, then the host's own.
+     *
+     * @param hostId the id of the signed-in host
+     * @return the default presets followed by the host's custom presets
+     * @throws IllegalArgumentException if {@code hostId} is missing
+     */
     @Transactional(readOnly = true)
     public List<GamePreset> getAvailablePresets(PlayerId hostId) {
 
@@ -98,7 +135,16 @@ public class GamePresetService {
         ).toList();
     }
 
-    // Get a preset by ID, if it's a default or the host's own
+    /**
+     * Gets a preset by id, if it is a default or one of the host's own.
+     *
+     * @param id     the preset's id
+     * @param hostId the id of the signed-in host
+     * @return the preset
+     * @throws IllegalArgumentException    if {@code hostId} is missing
+     * @throws PresetNotFoundException     if there is no preset with that id
+     * @throws PresetAccessDeniedException if the preset belongs to another host
+     */
     @Transactional(readOnly = true)
     public GamePreset getPreset(Long id, PlayerId hostId) {
 
@@ -112,7 +158,19 @@ public class GamePresetService {
         return preset;
     }
 
-    // Update one of the host's presets
+    /**
+     * Replaces the name and settings of one of the host's presets. Its id and owner stay the same.
+     *
+     * @param id       the preset's id
+     * @param hostId   the id of the signed-in host
+     * @param name     the new name
+     * @param settings the new game settings; they are copied before saving
+     * @return the updated preset
+     * @throws IllegalArgumentException    if {@code hostId} is missing, the name is blank, or the settings are
+     *                                     missing or invalid
+     * @throws PresetNotFoundException     if there is no preset with that id
+     * @throws PresetAccessDeniedException if the preset is a default or belongs to another host
+     */
     public GamePreset updatePreset(Long id, PlayerId hostId, String name, GameSettings settings) {
 
         requireHost(hostId);
@@ -134,7 +192,15 @@ public class GamePresetService {
         ));
     }
 
-    // Delete one of the host's presets
+    /**
+     * Deletes one of the host's presets.
+     *
+     * @param id     the preset's id
+     * @param hostId the id of the signed-in host
+     * @throws IllegalArgumentException    if {@code hostId} is missing
+     * @throws PresetNotFoundException     if there is no preset with that id
+     * @throws PresetAccessDeniedException if the preset is a default or belongs to another host
+     */
     public void deletePreset(Long id, PlayerId hostId) {
 
         requireHost(hostId);
