@@ -48,6 +48,21 @@ public class RoomManager {
         return thisRoom;
     }
 
+    /** Creates an anonymous host identity when the client does not provide one. */
+    public Room createRoom(String hostName) {
+        // Retry persistence conflicts so a random anonymous ID cannot reuse a host ID
+        // already stored by another room. Room saves enforce host ID uniqueness.
+        for (int attempt = 0; attempt < 5; attempt++) {
+            long playerId = secureRandom.nextLong(1L, 9_007_199_254_740_992L);
+            try {
+                return createRoom(new PlayerId(playerId), hostName);
+            } catch (org.springframework.dao.DataIntegrityViolationException collision) {
+                if (attempt == 4) throw collision;
+            }
+        }
+        throw new IllegalStateException("Unable to allocate anonymous host ID.");
+    }
+
     @Transactional(readOnly = true)
     public Room getRoom(String roomCode){
         try {

@@ -45,6 +45,13 @@ public class LocationVisibilityService {
                 if (viewer.getTeamId().equals(target.getTeamId()) && viewer.getTeamId().isAssigned()){
                     return true;
                 }
+                if (settings.isTeamVisibilityCustomized()
+                        && viewer.getTeamId().isAssigned() && target.getTeamId().isAssigned()
+                        && settings.getTeamVisibility()
+                                .getOrDefault(viewer.getTeamId().value(), java.util.Set.of())
+                                .contains(target.getTeamId().value())) {
+                    return true;
+                }
                 return false;
             case NONE:
                 if (powerupStates.isActive(roomCode, viewer.getId(), Powerup.UAV) && !viewer.getId().equals(target.getId())){

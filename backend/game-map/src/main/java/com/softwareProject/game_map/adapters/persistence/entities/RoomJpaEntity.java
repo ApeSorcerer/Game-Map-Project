@@ -32,12 +32,6 @@ public class RoomJpaEntity {
     @Column(name = "host_player_id", nullable = false)
     private long hostPlayerId;
 
-    // Read-only view of host_player_id: the foreign key to the host's account, which their presets share.
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "host_player_id", insertable = false, updatable = false,
-            foreignKey = @ForeignKey(name = "fk_game_rooms_host"))
-    private HostAccountJpaEntity host;
-
     /** Seed of the room's storm, null if the game has no storm. */
     @Column(name = "storm_seed")
     private Long stormSeed;

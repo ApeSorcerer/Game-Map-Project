@@ -22,7 +22,8 @@ public class RoomController {
     @PostMapping
     public Room createRoom(@CurrentHost(required = false) HostAccount host, @RequestBody CreateRoomRequest request) {
         if (host != null) return roomManager.createRoom(host.getId(), request.name());
-        if (request.playerId() == null || request.playerId() <= 0) throw new IllegalArgumentException("A player id is required.");
+        if (request.playerId() == null) return roomManager.createRoom(request.name());
+        if (request.playerId() <= 0) throw new IllegalArgumentException("Player ID must be positive.");
         return roomManager.createRoom(new PlayerId(request.playerId()), request.name());
     }
 

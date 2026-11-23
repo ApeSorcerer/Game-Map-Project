@@ -219,7 +219,6 @@ function ActiveGame({ room, me, settings, isHost, connection, error, locations, 
     return () => clearInterval(interval);
   }, []);
 
-
   // our own position
   useEffect(() => {
     const map = mapRef.current;
