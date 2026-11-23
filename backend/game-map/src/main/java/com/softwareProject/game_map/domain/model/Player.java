@@ -1,12 +1,23 @@
 package com.softwareProject.game_map.domain.model;
 
+/**
+ * Represents a player who participates in the game
+ * <p>Stores the player's identity, role and team assignment
+ * Team and role changes are restricted to the domain package</p>
+ */
 public class Player {
     private final PlayerId id;
     private final String name;
     private PlayerRole role;
     private TeamId teamId;
 
-
+    /**
+     * Creates a new palyer with ID and username
+     * Initially player does not have a role or team assignment
+     * @param id unique player ID
+     * @param name player's username
+     * @throws IllegalArgumentException if the ID or username is not valid
+     */
     public Player(PlayerId id, String name) {
         if (id == null) {
             throw new IllegalArgumentException("Player ID is required");
@@ -39,6 +50,16 @@ public class Player {
         this.role = role;
         this.teamId = teamId;
     }
+
+    /**
+     * Reconstructs player from previously saved state
+     * @param id player's ID
+     * @param name player's username
+     * @param role player's existing role
+     * @param teamId player's team assignment
+     * @return reconstructed player
+     * @throws IllegalArgumentException if the saved player data is not valid
+     */
     public static Player reconstitute(
             PlayerId id,
             String name,
@@ -71,6 +92,11 @@ public class Player {
      * Application services and adapters cannot call them directly.
      */
 
+    /**
+     * Changes player's team assignment
+     * @param teamId the new team ID
+     * @throws IllegalArgumentException if team ID is null
+     */
     void assignToTeam(TeamId teamId) {
         if (teamId == null) {
             throw new IllegalArgumentException("Team ID is required");

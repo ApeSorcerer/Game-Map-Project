@@ -6,6 +6,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+/**
+* Represents a multiplayer game room and manages its operations.
+ * <p>A single room contains players, teams, settings and a host,
+ * enforcing domain rules like host-only operations, limits and team assignments with settings game progression</p>
+ */
 public class Room {
     private GameSettings settings;
     private final List<Player> players;
@@ -15,6 +20,12 @@ public class Room {
 
     private Map<TeamId, Team> teams = new ConcurrentHashMap<>();
 
+    /**
+     * Creates a game room with the passed host and room code as arguments.
+     * Host is added as the first player automatically when room is created
+     * @param host the player hosting the room
+     * @param roomCode the unique identity of a room
+     */
     public Room(Player host, RoomCode roomCode) {
         validatePlayer(host);
 
@@ -49,6 +60,21 @@ public class Room {
         return room;
     }
     */
+
+    /**
+     * Reconstructs a room from a previously persisted state.
+     * <p>
+     *     Validates player identities, team assignments, settings and constraints before restoring room.
+     * </p>
+     * @param host Original room host
+     * @param roomCode Room identifier
+     * @param players Saved players
+     * @param teams Saved teams
+     * @param settings Save game settings
+     * @param started If the game has started already
+     * @return Constructed room
+     * @throws IllegalArgumentException if the persisted state is not valid
+     */
     public static Room restore(Player host, RoomCode roomCode, List<Player> players,
                                Map<TeamId, Team> teams, GameSettings settings, boolean started) {
         if (host == null || roomCode == null || players == null || teams == null) {
@@ -139,6 +165,15 @@ public class Room {
     public Map<TeamId, Team> getTeams(){
         return Map.copyOf(teams);
     }
+
+    /**
+     * Creates a new team in the room
+     * Only the host can create teams
+     * @param playerId Player requesting team creation
+     * @param name of the new team
+     * @return new created team
+     * @throws IllegalArgumentException if player is not the host or the team name is not valid
+     */
     public synchronized Team createTeam(PlayerId playerId,String name) {
         if (!host.getId().equals(playerId)) {
             throw new IllegalArgumentException("Only the host can create teams");
@@ -156,6 +191,16 @@ public class Room {
         teams.put(teamId, team);
         return team;
     }
+
+    /**
+     * Assigns player to a team
+     * <p>Host can assign any player and other players can only assign themselves if team selection is enabled.
+     * Team size limits are enforced.</p>
+     * @param senderId player requesting the assignment
+     * @param playerId player being assigned
+     * @param teamId destination team
+     * @throws IllegalArgumentException if assignment violates room rules
+     */
     public synchronized void assignPlayerToTeam(PlayerId senderId, PlayerId playerId, TeamId teamId){
         boolean isHost = host.getId().equals(senderId);
         if (!isHost && !senderId.equals(playerId)){
@@ -186,6 +231,15 @@ public class Room {
         }
         player.assignToTeam(TeamId.UNASSIGNED);
     }
+
+    /**
+     * Updates room's game settings
+     * <p>Only host can update game settings, changes are not allowed after game has started</p>
+     * @param playerId player requesting update
+     * @param settings proposed settings
+     * @throws  IllegalArgumentException if player is not the host or settings are not valid
+     * @throws IllegalStateException if game has already started
+     */
     public synchronized void updateSettings(PlayerId playerId, GameSettings settings){
         if (!host.getId().equals(playerId)){
             throw new IllegalArgumentException("Only the host can change settings");
@@ -223,6 +277,13 @@ public class Room {
             throw new IllegalArgumentException("This powerup is not allowed for your team");
         }
     }
+
+    /** Starts the game
+     * <p>Only host can start game and room must have configured settings</p>
+     * @param playerId player requesting start of game
+     * @throws  IllegalArgumentException if player is not host
+     * @throws IllegalStateException if game can't be started
+     */
     public synchronized void startGame(PlayerId playerId){
         if (!host.getId().equals(playerId)){
             throw new IllegalArgumentException("Only host can start game");
@@ -238,6 +299,14 @@ public class Room {
     public boolean isStarted() {
         return started;
     }
+
+    /**
+     * Adds player to a room
+     * <p> Enforces player limits, unique names and restrictions on joining a game that is already in progress. A player with an existing ID is not added</p>
+     * @param player player to add
+     * @throws IllegalArgumentException if player name is already used
+     * @throws  IllegalStateException if the room is full or joining is disabled
+     */
     public synchronized void addPlayer(Player player){
         if (players.stream().anyMatch(p -> p.getId().equals(player.getId()))){
             return;
@@ -252,6 +321,14 @@ public class Room {
         if (players.size() >= limit) throw new IllegalStateException("That room is full.");
         players.add(player);
     }
+
+    /**
+     * Validates if a player can use a powerup during a game
+     * @param playerId player using a powerup
+     * @param powerup requested powerup
+     * @throws IllegalStateException if the game has not started
+     * @throws IllegalArgumentException if player or powerup is not valid
+     */
     public void validatePowerupUse(PlayerId playerId, Powerup powerup) {
         if (!started) {
             throw new IllegalStateException("Game has not started");
@@ -263,6 +340,13 @@ public class Room {
 
         validatePowerupAllowed(getPlayer(playerId).getTeamId(), powerup);
     }
+
+    /**
+     * Removes player from room
+     * Host cannot be removed in this operation
+     * @param playerId Identity of player being removed
+     * @throws IllegalArgumentException if player does not exist or is room host
+     */
     public synchronized void removePlayer(PlayerId playerId){
         Player player = getPlayer(playerId);
         if (player == null){

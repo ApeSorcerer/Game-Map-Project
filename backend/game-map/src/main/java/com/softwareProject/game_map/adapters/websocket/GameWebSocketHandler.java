@@ -22,7 +22,11 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.HashMap;
 import java.util.Map;
 
-
+/**
+ * Real time websocket connections handled for game rooms
+ * <p> Authenticates connecting players, processes incoming game events and coordinates updates for player locations, teams,
+ * game state and powerups through application services</p>
+ */
 @Component
 public class GameWebSocketHandler extends TextWebSocketHandler {
     private final RoomManager roomManager;
@@ -47,7 +51,16 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         this.tokenService = tokenService;
     }
 
-
+    /**
+     * Process incoming websocket message from connected player
+     * <p>
+     *     Authenticated connection identity used for process location updates, team operations, game starts and player leaving as well as powerup requests.
+     *     Delegates business logic to application services and sends relevant updates to connected players.
+     * </p>
+     * @param session player's websocket session
+     * @param message incoming text message
+     * @throws Exception if message processing fails
+     */
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message) throws Exception {
 
@@ -204,6 +217,16 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
+    /**
+     * Validates and registers a newly established websocket connection
+     * <p>
+     *     Checks the session token, room code and player identity
+     *     Invalid conenctions are closed with policy violation status
+     *     Valid connections are registered and receive current powerup state
+     * </p>
+     * @param session newly established websocket session
+     * @throws Exception if connection processing fails
+     */
     @Override
     public void afterConnectionEstablished(WebSocketSession session) throws Exception {
         String path = session.getUri().getPath();
@@ -246,6 +269,12 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         powerupsService.sendCurrentState(roomCode, playerId);
     }
 
+    /**
+     * Removes a closed websocket connection from  the connection registry
+     * @param session closed websocket session
+     * @param status connections closing status
+     * @throws Exception if connection cleanup fails
+     */
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) throws Exception {
         connections.remove(session);
