@@ -26,7 +26,9 @@ import {
   DEFAULT_SETTINGS,
   VISIBILITY_LABELS,
   POWERUP_LABELS,
+  STORM_PACES,
   type Powerup,
+  type StormPace,
   type GameSettings,
   type LocationVisibility,
   type GameBoundary,
@@ -37,6 +39,7 @@ import {
 import type { GameSession } from '../useGameSession';
 import { BoundaryEditor } from '../components/BoundaryEditor';
 import {validateBoundary } from '../lib/boundary';
+import { stormLength } from '../lib/storm';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../components/ui/collapsible';
 
 
@@ -188,6 +191,12 @@ export default function LobbyScreen(props: Props) {
                     : '';
                   return <Setting key={team.id} term={`${team.name} powerups`}>{`${enabled.join(', ') || 'None'}${uavTiming}${seekTiming}`}</Setting>;
                 })}
+                <Setting term="Storm">{settings.stormEnabled ? 'Enabled' : 'Disabled'}</Setting>
+                {settings.stormEnabled && <>
+                  <Setting term="Zone shrinking time">{STORM_PACES[settings.stormPace].label} · {stormLength(settings.stormPace, settings.stormPhases)}</Setting>
+                  <Setting term="Number of shrinks"><span className="font-mono tabular-nums">{settings.stormPhases}</span></Setting>
+                  <Setting term="Final zone radius"><span className="font-mono tabular-nums">{settings.stormFinalRadiusMeters} m</span></Setting>
+                </>}
               </dl>
             </section>
           </Card>
@@ -419,7 +428,11 @@ function sameAsPreset(current: GameSettings, preset: GameSettings): boolean {
     && current.UAV_cooldown_seconds === preset.UAV_cooldown_seconds
     && current.UAV_duration_seconds === preset.UAV_duration_seconds
     && current.SeekAndDestroy_cooldown_seconds === preset.SeekAndDestroy_cooldown_seconds
-    && current.SeekAndDestroy_duration_seconds === preset.SeekAndDestroy_duration_seconds;
+    && current.SeekAndDestroy_duration_seconds === preset.SeekAndDestroy_duration_seconds
+    && current.stormEnabled === preset.stormEnabled
+    && current.stormPace === preset.stormPace
+    && current.stormPhases === preset.stormPhases
+    && current.stormFinalRadiusMeters === preset.stormFinalRadiusMeters;
 }
 
 const PRESET_NAME_MAX_LENGTH = 40;
@@ -459,6 +472,10 @@ function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, erro
   const [seekAndDestroyDuration, setSeekAndDestroyDuration] = useState(String(initial.SeekAndDestroy_duration_seconds));
   const [teamPowerupSettings, setTeamPowerupSettings] = useState(initial.teamPowerupSettings ?? {});
   const [teamPowerupsOpen, setTeamPowerupsOpen] = useState(false);
+  const [stormEnabled, setStormEnabled] = useState(initial.stormEnabled);
+  const [stormPace, setStormPace] = useState<StormPace>(initial.stormPace);
+  const [stormPhases, setStormPhases] = useState(String(initial.stormPhases));
+  const [stormFinalRadius, setStormFinalRadius] = useState(String(initial.stormFinalRadiusMeters));
   const [presetId, setPresetId] = useState('');
   // null while the preset name field is closed
   const [presetName, setPresetName] = useState<string | null>(null);
@@ -487,6 +504,10 @@ function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, erro
     setUavDuration(String(next.UAV_duration_seconds));
     setSeekAndDestroyCooldown(String(next.SeekAndDestroy_cooldown_seconds));
     setSeekAndDestroyDuration(String(next.SeekAndDestroy_duration_seconds));
+    setStormEnabled(next.stormEnabled);
+    setStormPace(next.stormPace);
+    setStormPhases(String(next.stormPhases));
+    setStormFinalRadius(String(next.stormFinalRadiusMeters));
     // per-team overrides are keyed by this room's team IDs, so a preset can't carry them
     setTeamPowerupSettings({});
   };
@@ -523,6 +544,10 @@ function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, erro
     || Number(seekAndDestroyCooldown) !== initial.SeekAndDestroy_cooldown_seconds
     || Number(seekAndDestroyDuration) !== initial.SeekAndDestroy_duration_seconds
     || JSON.stringify(currentTeamConfigs) !== JSON.stringify(initialTeamConfigs)
+    || stormEnabled !== initial.stormEnabled
+    || stormPace !== initial.stormPace
+    || Number(stormPhases) !== initial.stormPhases
+    || Number(stormFinalRadius) !== initial.stormFinalRadiusMeters
   // unsaved defaults can be saved too, but they don't hold up starting the game
   const dirty = !saved || changed;
   const boundaryProblem = validateBoundary(boundary);
@@ -541,6 +566,10 @@ function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, erro
     SeekAndDestroy_cooldown_seconds: Number(seekAndDestroyCooldown),
     SeekAndDestroy_duration_seconds: Number(seekAndDestroyDuration),
     teamPowerupSettings: currentTeamConfigs,
+    stormEnabled,
+    stormPace,
+    stormPhases: Number(stormPhases),
+    stormFinalRadiusMeters: Number(stormFinalRadius),
   };
   // only offer to save settings that aren't already the defaults or one of the presets
   const canSaveAsPreset = ![DEFAULT_SETTINGS, ...presets.map(preset => preset.settings)]
@@ -726,6 +755,19 @@ function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, erro
         />
         
         <BoundaryEditor value={boundary} onChange={setBoundary} disabled={busy} />
+
+        <SelectField label="Storm" hint="A zone that shrinks during the game. Players outside it are shown to everyone. Needs a play area."
+          value={stormEnabled ? 'enabled' : 'disabled'} disabled={busy}
+          onValueChange={value => setStormEnabled(value === 'enabled')}
+          options={[{ value: 'disabled', label: 'Disabled' }, { value: 'enabled', label: 'Enabled' }]} />
+        {stormEnabled && <>
+          <SelectField label="Zone shrinking time" hint="Time until the zone reaches its final size."
+            value={stormPace} disabled={busy}
+            onValueChange={value => setStormPace(value as StormPace)}
+            options={(Object.keys(STORM_PACES) as StormPace[]).map(pace => ({ value: pace, label: `${STORM_PACES[pace].label} · ${stormLength(pace, Number(stormPhases) || 1)}` }))} />
+          <NumberStepper label="Number of shrinks" hint="1 to 8." min={1} max={8} step={1} value={stormPhases} onChange={setStormPhases} disabled={busy} required />
+          <NumberStepper label="Final zone radius" hint="30 to 1000 metres." min={30} max={1000} step={10} value={stormFinalRadius} onChange={setStormFinalRadius} disabled={busy} required />
+        </>}
 
         {!saved && <p className="-mt-1 text-sm text-ink-3">These are the default settings.</p>}
         {error && (

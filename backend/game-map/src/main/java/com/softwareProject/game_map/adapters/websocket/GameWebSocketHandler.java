@@ -18,6 +18,7 @@ import com.softwareProject.game_map.application.BoundaryAlertService;
 import com.softwareProject.game_map.domain.model.GameBoundary;
 import com.softwareProject.game_map.domain.model.GeoPoint;
 import com.softwareProject.game_map.domain.model.PlayerBoundaryState;
+import com.softwareProject.game_map.domain.model.storm.StormPlan;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -25,6 +26,7 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 import org.springframework.web.socket.CloseStatus;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -107,6 +109,11 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                         System.currentTimeMillis());
                     sendBoundaryMessages(roomCode, room, sender, change);
                 }
+                StormPlan plan = room.stormPlan();
+                long now = System.currentTimeMillis();
+                boolean inStorm = plan != null && plan.isInStorm(room.getSettings().getBoundary(),
+                        new GeoPoint(data.getLat(), data.getLng()), data.getAccuracy(), now);
+                data.setInStorm(inStorm);
 
                 PlayerLocationData approximateLocation = room.getSettings().getLocationVisibility()
                         == LocationVisibility.VICINITY
@@ -118,14 +125,20 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     if (viewer == null) continue;
                     //if the visibility service determines that this player is allowed to see the player we
                     // recieved location update from, send the data to that player's session
-                    if (visibilityService.canSeePlayer(roomCode, viewer, sender, room.getSettings() )){
-                        boolean forceExact = visibilityService.shouldRevealExactLocation(roomCode, viewer, sender);
+                    if (inStorm || visibilityService.canSeePlayer(roomCode, viewer, sender, room.getSettings() )){
+                        boolean forceExact = inStorm || visibilityService.shouldRevealExactLocation(roomCode, viewer, sender);
                         PlayerLocationData visibleLocation = forceExact || approximateLocation == null ? data : approximateLocation;
                             Map<String, Object> response = new HashMap<>();
                             response.put("type", "PLAYER_LOCATION");
                             response.put("data", visibleLocation);
                             webSocketMessageService.sendToPlayer(roomCode, viewer.getId().value(), new TextMessage(objectMapper.writeValueAsString(response)));
                     }
+                }
+                if (plan != null) {
+                    Map<String, Object> stormStatus = new HashMap<>();
+                    stormStatus.put("type", "STORM_STATUS");
+                    stormStatus.put("data", Map.of("inStorm", inStorm));
+                    webSocketMessageService.sendToPlayer(roomCode, senderId.value(), new TextMessage(objectMapper.writeValueAsString(stormStatus)));
                 }
                 break;
             case "CREATE_TEAM": {
@@ -158,6 +171,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 started.put("from", senderId.value());
                 started.put("settings", room.getSettings());
                 webSocketMessageService.broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(started)));
+                // reload so the storm seed set by startGame is there
+                sendStormPlan(roomCode, roomManager.getRoom(roomCode), null);
                 break;
             }
             case "END_GAME": {
@@ -240,6 +255,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
                 break;
             }
+            case "STORM_PLAN", "STORM_STATUS":
+                break; // server-only messages
             default:
                 sendFailure(roomCode, senderId, "ERROR", "Unknown message type");
                 break;
@@ -271,6 +288,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         boolean reconnected = connections.register(roomCode, playerId.value(), session);
         if (reconnected) broadcastPlayerEvent(roomCode, "PLAYER_RECONNECTED", playerId.value());
         powerupsService.sendCurrentState(roomCode, playerId);
+        sendStormPlan(roomCode, room, playerId);
     }
 
     @Override
@@ -308,6 +326,23 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private void broadcastPlayerEvent(String roomCode, String type, long playerId) throws Exception {
         Map<String, Object> event = new HashMap<>(); event.put("type", type); event.put("playerId", playerId);
         webSocketMessageService.broadcastToRoom(roomCode, new TextMessage(objectMapper.writeValueAsString(event)));
+    }
+
+    // playerId null sends to the whole room
+    private void sendStormPlan(String roomCode, Room room, PlayerId playerId) throws Exception {
+        StormPlan plan = room == null ? null : room.stormPlan();
+        if (plan == null) return;
+        ObjectNode data = objectMapper.valueToTree(plan);
+        data.put("serverTime", System.currentTimeMillis());
+        Map<String, Object> response = new HashMap<>();
+        response.put("type", "STORM_PLAN");
+        response.put("data", data);
+        TextMessage text = new TextMessage(objectMapper.writeValueAsString(response));
+        if (playerId == null) {
+            webSocketMessageService.broadcastToRoom(roomCode, text);
+        } else {
+            webSocketMessageService.sendToPlayer(roomCode, playerId.value(), text);
+        }
     }
 
     private void sendFailure(String roomCode, PlayerId playerId, String type, String detail) throws Exception {
@@ -350,6 +385,29 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             webSocketMessageService.sendToPlayer(roomCode, host.getId().value(),
                 new TextMessage(objectMapper.writeValueAsString(alert)));
         }
+        // Player out of bounds is back inside, so some players shouldn't recieve this players,
+        // location anymore. Their maps have a stale marker so tell them to remove it.
+        // Players who have a UAV or seek and destory can still see.
+        boolean justHidden = change.revealChanged() && !after.revealed();
+        if (justHidden) {
+            // Tells viewers frontend to delete players marker.
+            Map<String, Object> hidden = new HashMap<>();
+            hidden.put("type", "PLAYER_HIDDEN");
+            hidden.put("playerId", player.getId().value());
+            TextMessage hiddenMessage = new TextMessage(objectMapper.writeValueAsString(hidden));
+
+            // Check every other player as viewer.
+            for (RoomConnectionRegistry.Connection viewConnection : connections.getRoomConnections(roomCode)) {
+                Player viewer = room.getPlayer(new PlayerId(viewConnection.playerId()));
+                // skip returning player
+                if (viewer == null || viewer.getId().equals(player.getId())) continue;
+                // canSeePlayer no longer counts the reveal, so this is the normal visibility rule
+                if (!visibilityService.canSeePlayer(roomCode, viewer, player, room.getSettings())) {
+                    webSocketMessageService.sendToPlayer(roomCode, viewer.getId().value(), hiddenMessage);
+                }
+            }
+        }
     }
+
 }
 

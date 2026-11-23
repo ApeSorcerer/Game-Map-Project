@@ -17,6 +17,7 @@ import { Spinner } from './components/ui/spinner';
 import { cn } from './lib/utils';
 import { playerColors } from './lib/playerColor';
 import { isPowerupAllowedForTeam, VISIBILITY_LABELS, type GameSettings, type Player, type PlayerLocation, type BoundaryStatus} from './types';
+import { formatClock, stormAt, zoneRing } from './lib/storm';
 import { useGeolocation, type GeolocationState } from './useGeolocation';
 import type { GameSession } from './useGameSession';
 
@@ -28,7 +29,8 @@ import seekAnDestroyIcon from '../assets/seek_and_destroy.png';
 type Props = Pick<GameSession, 'isHost' | 'connection' | 'error' | 'locations' | 'leave' | 'reconnect' | 'reportPosition' |
   'useUav' | 'useSeekAndDestroy' | 'uavCooldownUntil' | 'uavCooldownStartedAt' | 'uavActiveUntil' | 'uavPending' |
   'uavAwaitingVisibility' | 'seekAndDestroyCooldownUntil' | 'seekAndDestroyCooldownStartedAt' | 'seekAndDestroyActiveUntil' |
-  'seekAndDestroyPending' | 'endGame' | 'transferHost' | 'boundaryStatus' | 'outOfBoundsAlerts' | 'dismissOutOfBoundsAlert'> & {
+  'seekAndDestroyPending' | 'endGame' | 'transferHost' | 'boundaryStatus' | 'outOfBoundsAlerts' | 'dismissOutOfBoundsAlert' |
+  'storm' | 'inStorm'> & {
 
   room: NonNullable<GameSession['room']>;
   me: NonNullable<GameSession['me']>;
@@ -70,6 +72,9 @@ const STALE_AFTER_MS = 45_000;
 const MARKER_EDGE = '#fff';
 // below this zoom other players' permanent labels pile into an unreadable heap, so they hide
 const LABELS_MIN_ZOOM = 12;
+const STORM_COLOR = '#6a3fc8';
+const STORM_PANE = 'storm';
+const WORLD: L.LatLngTuple[] = [[-85, -180], [-85, 180], [85, 180], [85, -180]];
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -116,7 +121,7 @@ function hudPadding(
 function ActiveGame({ room, me, settings, isHost, connection, error, locations, leave, reconnect, reportPosition, useUav,
     useSeekAndDestroy, uavCooldownUntil, uavCooldownStartedAt, uavActiveUntil, uavPending,
     uavAwaitingVisibility, seekAndDestroyCooldownUntil, seekAndDestroyCooldownStartedAt, seekAndDestroyActiveUntil,
-    seekAndDestroyPending, endGame, transferHost, boundaryStatus, outOfBoundsAlerts, dismissOutOfBoundsAlert }: Props) {
+    seekAndDestroyPending, endGame, transferHost, boundaryStatus, outOfBoundsAlerts, dismissOutOfBoundsAlert, storm, inStorm }: Props) {
   const currentPlayer = room.players.find(player => player.id === me.id) ?? me;
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -128,6 +133,7 @@ function ActiveGame({ room, me, settings, isHost, connection, error, locations, 
   const sheetRef = useRef<HTMLDivElement>(null);
   const centeredRef = useRef(false);
   const boundaryLayerRef = useRef<L.LayerGroup | null>(null);
+  const stormLayerRef = useRef<L.LayerGroup | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [cooldownNow, setCooldownNow] = useState(() => Date.now());
   const [targetPickerOpen, setTargetPickerOpen] = useState(false);
@@ -166,6 +172,9 @@ function ActiveGame({ room, me, settings, isHost, connection, error, locations, 
       attribution: '&copy; OpenStreetMap contributors',
     }).addTo(map);
     mapRef.current = map;
+    // above the tiles, below the boundary and markers
+    map.createPane(STORM_PANE).style.zIndex = '350';
+    stormLayerRef.current = L.layerGroup().addTo(map);
     boundaryLayerRef.current = L.layerGroup().addTo(map);
     selfLayerRef.current = L.layerGroup().addTo(map);
     othersLayerRef.current = L.layerGroup().addTo(map);
@@ -190,6 +199,30 @@ function ActiveGame({ room, me, settings, isHost, connection, error, locations, 
     const interval = setInterval(() => setCooldownNow(Date.now()), 250);
     return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    const layer = stormLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    if (!storm) return;
+    const mask = L.polygon([], { pane: STORM_PANE, stroke: false, fillColor: STORM_COLOR, fillOpacity: 0.25, interactive: false }).addTo(layer);
+    const nextZone = L.circle([0, 0], { pane: STORM_PANE, radius: 1, color: STORM_COLOR, weight: 2, dashArray: '8 8', fill: false, interactive: false });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const draw = () => {
+      const serverNow = Date.now() + storm.clockOffset;
+      const state = stormAt(storm.plan, serverNow);
+      mask.setLatLngs([WORLD, zoneRing(state.zone)]);
+      if (state.next && !state.shrinking) {
+        nextZone.setLatLng([state.next.center.lat, state.next.center.lng]).setRadius(state.next.radiusMeters);
+        layer.addLayer(nextZone);
+      } else {
+        layer.removeLayer(nextZone);
+      }
+      if (state.endsAt !== null) timer = setTimeout(draw, state.shrinking ? 250 : state.endsAt - serverNow);
+    };
+    draw();
+    return () => clearTimeout(timer);
+  }, [storm]);
 
   // our own position
   useEffect(() => {
@@ -241,6 +274,7 @@ function ActiveGame({ room, me, settings, isHost, connection, error, locations, 
           })
           .addTo(layer);
       } else {
+        if (loc.inStorm) L.circleMarker(at, { radius: 13, color: STORM_COLOR, weight: 3, fill: false, opacity, interactive: false }).addTo(layer);
         L.circleMarker(at, { radius: 8, color: MARKER_EDGE, weight: 3, fillColor: color, fillOpacity: opacity, opacity })
           .bindTooltip(textLabel(player.name, color), {
             permanent: true,
@@ -326,6 +360,12 @@ function ActiveGame({ room, me, settings, isHost, connection, error, locations, 
             {isHost && <Button variant="float" size="sm" onClick={endGame} className="pointer-events-auto h-12 px-3.5">End game</Button>}
           </div>
 
+          {storm && <StormPill storm={storm} now={cooldownNow} />}
+          {inStorm && (
+            <Notice tone="alarm" role="alert" icon={<AlertIcon className="size-5 text-alarm-strong" />}>
+              You're in the storm. Everyone can see you.
+            </Notice>
+          )}
           {connection === 'connecting' && (
             <Notice tone="info" icon={<Spinner size="sm" />} className="animate-fade-in-late">
               Connecting to the room…
@@ -531,6 +571,23 @@ function UavButton({ onClick, cooldownUntil, cooldownStartedAt, activeUntil, pen
         </>
       )}
     </Button>
+  );
+}
+
+function StormPill({ storm, now }: { storm: NonNullable<Props['storm']>; now: number }) {
+  const serverNow = now + storm.clockOffset;
+  const state = stormAt(storm.plan, serverNow);
+  const left = state.endsAt === null ? '' : formatClock((state.endsAt - serverNow) / 1000);
+  const graceEnds = storm.plan.startedAt + storm.plan.graceMillis;
+  let text = 'Final zone';
+  if (state.shrinking) text = `Zone shrinking ${left}`;
+  else if (serverNow < graceEnds) text = `Storm in ${left}`;
+  else if (state.endsAt !== null) text = `Next shrink in ${left}`;
+  return (
+    <p role="timer" className="pointer-events-auto flex h-9 items-center gap-2 rounded-full bg-raised pr-3.5 pl-3 text-sm font-bold text-ink tabular-nums shadow-float">
+      <span aria-hidden="true" className="size-2.5 rounded-full" style={{ backgroundColor: STORM_COLOR }} />
+      {text}
+    </p>
   );
 }
 

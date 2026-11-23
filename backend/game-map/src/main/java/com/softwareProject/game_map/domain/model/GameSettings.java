@@ -1,6 +1,7 @@
 package com.softwareProject.game_map.domain.model;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.softwareProject.game_map.domain.model.storm.StormPace;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -37,6 +38,11 @@ public class GameSettings {
     private int SeekAndDestroy_cooldown_seconds = 300;
     private int SeekAndDestroy_duration_seconds = 30;
     private Map<Long, TeamPowerupSettings> teamPowerupSettings = new HashMap<>();
+    //------ storm -------------------
+    private boolean stormEnabled = false;
+    private StormPace stormPace = StormPace.NORMAL;
+    private int stormPhases = 4;
+    private double stormFinalRadiusMeters = 50;
 
     public GameSettings(){}
     public GameSettings(GameSettings other){
@@ -60,6 +66,10 @@ public class GameSettings {
         this.teamPowerupSettings = new HashMap<>();
         other.teamPowerupSettings.forEach((teamId, config) ->
                 this.teamPowerupSettings.put(teamId, new TeamPowerupSettings(config)));
+        this.stormEnabled = other.stormEnabled;
+        this.stormPace = other.stormPace;
+        this.stormPhases = other.stormPhases;
+        this.stormFinalRadiusMeters = other.stormFinalRadiusMeters;
     }
 
     public LocationVisibility getLocationVisibility() {
@@ -190,6 +200,14 @@ public class GameSettings {
                             + " to " + MAX_LOCATION_ACCURACY + " metres"
             );
         }
+        if (stormEnabled) {
+            if (boundary == null) throw new IllegalArgumentException("Set a play area before turning on the storm.");
+            if (stormPace == null) throw new IllegalArgumentException("Pick how fast the storm shrinks.");
+            if (stormPhases < 1 || stormPhases > 8) throw new IllegalArgumentException("The storm must shrink 1 to 8 times.");
+            if (!(stormFinalRadiusMeters >= 30 && stormFinalRadiusMeters <= 1000)) {
+                throw new IllegalArgumentException("The final zone must be 30 to 1000 metres.");
+            }
+        }
     }
 
 
@@ -210,4 +228,14 @@ public class GameSettings {
     public int getSeekAndDestroy_duration_seconds() { return SeekAndDestroy_duration_seconds; }
     @JsonProperty("SeekAndDestroy_duration_seconds")
     public void setSeekAndDestroy_duration_seconds(int seconds) { this.SeekAndDestroy_duration_seconds = seconds; }
+
+    // ---- storm
+    public boolean isStormEnabled() { return stormEnabled; }
+    public void setStormEnabled(boolean stormEnabled) { this.stormEnabled = stormEnabled; }
+    public StormPace getStormPace() { return stormPace; }
+    public void setStormPace(StormPace stormPace) { this.stormPace = stormPace; }
+    public int getStormPhases() { return stormPhases; }
+    public void setStormPhases(int stormPhases) { this.stormPhases = stormPhases; }
+    public double getStormFinalRadiusMeters() { return stormFinalRadiusMeters; }
+    public void setStormFinalRadiusMeters(double stormFinalRadiusMeters) { this.stormFinalRadiusMeters = stormFinalRadiusMeters; }
 }
