@@ -476,6 +476,8 @@ function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, erro
   const [stormPace, setStormPace] = useState<StormPace>(initial.stormPace);
   const [stormPhases, setStormPhases] = useState(String(initial.stormPhases));
   const [stormFinalRadius, setStormFinalRadius] = useState(String(initial.stormFinalRadiusMeters));
+  const stormAllowed = boundary?.type === 'CIRCLE';
+  const stormOn = stormAllowed && stormEnabled;
   const [presetId, setPresetId] = useState('');
   // null while the preset name field is closed
   const [presetName, setPresetName] = useState<string | null>(null);
@@ -544,7 +546,7 @@ function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, erro
     || Number(seekAndDestroyCooldown) !== initial.SeekAndDestroy_cooldown_seconds
     || Number(seekAndDestroyDuration) !== initial.SeekAndDestroy_duration_seconds
     || JSON.stringify(currentTeamConfigs) !== JSON.stringify(initialTeamConfigs)
-    || stormEnabled !== initial.stormEnabled
+    || stormOn !== initial.stormEnabled
     || stormPace !== initial.stormPace
     || Number(stormPhases) !== initial.stormPhases
     || Number(stormFinalRadius) !== initial.stormFinalRadiusMeters
@@ -566,7 +568,7 @@ function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, erro
     SeekAndDestroy_cooldown_seconds: Number(seekAndDestroyCooldown),
     SeekAndDestroy_duration_seconds: Number(seekAndDestroyDuration),
     teamPowerupSettings: currentTeamConfigs,
-    stormEnabled,
+    stormEnabled: stormOn,
     stormPace,
     stormPhases: Number(stormPhases),
     stormFinalRadiusMeters: Number(stormFinalRadius),
@@ -756,17 +758,18 @@ function SettingsForm({ initial, presets, onSavePreset, teams, saved, busy, erro
         
         <BoundaryEditor value={boundary} onChange={setBoundary} disabled={busy} />
 
-        <SelectField label="Storm" hint="A zone that shrinks during the game. Players outside it are shown to everyone. Needs a play area."
-          value={stormEnabled ? 'enabled' : 'disabled'} disabled={busy}
+        <SelectField label="Storm"
+          hint={stormAllowed ? 'A circle that shrinks during the game and becomes the play area border.' : 'The storm needs a circle play area.'}
+          value={stormOn ? 'enabled' : 'disabled'} disabled={busy || !stormAllowed}
           onValueChange={value => setStormEnabled(value === 'enabled')}
           options={[{ value: 'disabled', label: 'Disabled' }, { value: 'enabled', label: 'Enabled' }]} />
-        {stormEnabled && <>
+        {stormOn && <>
           <SelectField label="Zone shrinking time" hint="Time until the zone reaches its final size."
             value={stormPace} disabled={busy}
             onValueChange={value => setStormPace(value as StormPace)}
             options={(Object.keys(STORM_PACES) as StormPace[]).map(pace => ({ value: pace, label: `${STORM_PACES[pace].label} · ${stormLength(pace, Number(stormPhases) || 1)}` }))} />
           <NumberStepper label="Number of shrinks" hint="1 to 8." min={1} max={8} step={1} value={stormPhases} onChange={setStormPhases} disabled={busy} required />
-          <NumberStepper label="Final zone radius" hint="30 to 1000 metres." min={30} max={1000} step={10} value={stormFinalRadius} onChange={setStormFinalRadius} disabled={busy} required />
+          <NumberStepper label="Final zone radius" hint="50 to 1000 metres." min={50} max={1000} step={10} value={stormFinalRadius} onChange={setStormFinalRadius} disabled={busy} required />
         </>}
 
         {!saved && <p className="-mt-1 text-sm text-ink-3">These are the default settings.</p>}

@@ -220,7 +220,7 @@ public class Room {
             throw new IllegalStateException("The host must save settings before starting the game");
         }
         status = GameStatus.IN_PROGRESS;
-        if (settings.isStormEnabled() && settings.getBoundary() != null) {
+        if (settings.isStormEnabled() && settings.getBoundary() instanceof CircleBoundary) {
             stormSeed = ThreadLocalRandom.current().nextLong();
             stormStartedAt = System.currentTimeMillis();
         }
@@ -246,8 +246,8 @@ public class Room {
     }
     public StormPlan stormPlan() {
         if (status != GameStatus.IN_PROGRESS || stormSeed == null || stormStartedAt == null
-                || settings == null || settings.getBoundary() == null) return null;
-        return StormPlan.create(settings.getBoundary(), settings.getStormPhases(), settings.getStormFinalRadiusMeters(),
+                || settings == null || !(settings.getBoundary() instanceof CircleBoundary circle)) return null;
+        return StormPlan.create(circle, settings.getStormPhases(), settings.getStormFinalRadiusMeters(),
                 settings.getStormPace(), stormSeed, stormStartedAt);
     }
     public synchronized void addPlayer(Player player){

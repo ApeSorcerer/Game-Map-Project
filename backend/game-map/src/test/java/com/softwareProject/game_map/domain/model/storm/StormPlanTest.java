@@ -1,8 +1,9 @@
 package com.softwareProject.game_map.domain.model.storm;
 
 import com.softwareProject.game_map.domain.model.CircleBoundary;
-import com.softwareProject.game_map.domain.model.GameBoundary;
+import com.softwareProject.game_map.domain.model.GameSettings;
 import com.softwareProject.game_map.domain.model.GeoPoint;
+import com.softwareProject.game_map.domain.model.LocationVisibility;
 import com.softwareProject.game_map.domain.model.PolygonBoundary;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -20,35 +21,24 @@ class StormPlanTest {
 
     private static final CircleBoundary CIRCLE = new CircleBoundary(p(0, 0), 1000);
     private static final CircleBoundary SMALL_CIRCLE = new CircleBoundary(p(0, 0), 80);
-    // L shape, the middle of its bounding box is outside it
-    private static final PolygonBoundary L_SHAPE = new PolygonBoundary(List.of(
-            p(0, 0), p(0, 2000), p(600, 2000),
-            p(600, 600), p(2000, 600), p(2000, 0)
-    ));
 
     @Test
     void plansShrinkInsideEachOther() {
         checkPlans(CIRCLE, 8, 50);
-        checkPlans(SMALL_CIRCLE, 3, 1000); // final radius clamped to 40
-        checkPlans(L_SHAPE, 2, 30);
-        checkPlans(L_SHAPE, 4, 30);
+        checkPlans(SMALL_CIRCLE, 3, 1000); // final radius clamped to 50
+        checkPlans(CIRCLE, 2, 600); // final radius clamped to half the play area
         assertEquals(1000, StormPlan.create(CIRCLE, 8, 50, StormPace.NORMAL, 0, 0).zones().get(0).radiusMeters());
     }
 
-    private void checkPlans(GameBoundary boundary, int phases, double finalRadius) {
+    private void checkPlans(CircleBoundary boundary, int phases, double finalRadius) {
         StormPace pace = StormPace.NORMAL;
         for (long seed = 0; seed < 200; seed++) {
             StormPlan plan = StormPlan.create(boundary, phases, finalRadius, pace, seed, 1000);
             List<Zone> zones = plan.zones();
             assertEquals(phases + 1, zones.size());
             double r0 = zones.get(0).radiusMeters();
-            double last = Math.min(finalRadius, r0 / 2);
-            assertTrue(boundary.containsCoordinates(zones.get(0).center()));
-            if (boundary instanceof PolygonBoundary polygon) {
-                for (GeoPoint corner : polygon.getPoints()) {
-                    assertTrue(StormPlan.distanceMeters(zones.get(0).center(), corner) <= r0 + 1e-6);
-                }
-            }
+            double last = Math.max(50, Math.min(finalRadius, r0 / 2));
+            assertSameZone(new Zone(boundary.getCenter(), boundary.getRadiusMeters()), zones.get(0));
 
             for (int k = 1; k <= phases; k++) {
                 Zone prev = zones.get(k - 1);
@@ -85,18 +75,28 @@ class StormPlanTest {
         Zone last = plan.zoneAt(end);
         double r = last.radiusMeters();
         GeoPoint c = last.center();
-        // step towards the middle of the play area so we stay inside it
         double dir = c.getLat() > ORIGIN_LAT ? -1 : 1;
         GeoPoint edgePlus = new GeoPoint(c.getLat() + dir * (r + 20) / 111320, c.getLng());
         GeoPoint edgePlus80 = new GeoPoint(c.getLat() + dir * (r + 80) / 111320, c.getLng());
 
-        assertTrue(plan.isInStorm(CIRCLE, p(1500, 0), 0, 0));
-        assertFalse(plan.isInStorm(CIRCLE, p(900, 0), 0, 0));
-        assertTrue(plan.isInStorm(CIRCLE, edgePlus, 0, end));
-        assertTrue(plan.isInStorm(CIRCLE, edgePlus, 10, end));
-        assertFalse(plan.isInStorm(CIRCLE, edgePlus, 30, end));
+        assertTrue(plan.isInStorm(p(1500, 0), 0, 0));
+        assertFalse(plan.isInStorm(p(900, 0), 0, 0));
+        assertTrue(plan.isInStorm(edgePlus, 0, end));
+        assertTrue(plan.isInStorm(edgePlus, 10, end));
+        assertFalse(plan.isInStorm(edgePlus, 30, end));
         // tolerance stops at 50 m
-        assertTrue(plan.isInStorm(CIRCLE, edgePlus80, 500, end));
-        assertFalse(plan.isInStorm(CIRCLE, c, 0, end));
+        assertTrue(plan.isInStorm(edgePlus80, 500, end));
+        assertFalse(plan.isInStorm(c, 0, end));
+    }
+
+    @Test
+    void stormNeedsACirclePlayArea() {
+        GameSettings settings = new GameSettings();
+        settings.setLocationVisibility(LocationVisibility.EXACT);
+        settings.setStormEnabled(true);
+        settings.setBoundary(new PolygonBoundary(List.of(p(0, 0), p(0, 500), p(500, 500), p(500, 0))));
+        assertThrows(IllegalArgumentException.class, settings::validate);
+        settings.setBoundary(CIRCLE);
+        settings.validate();
     }
 }

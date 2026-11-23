@@ -2,6 +2,7 @@ package com.softwareProject.game_map.domain.model;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.softwareProject.game_map.domain.model.storm.StormPace;
+import com.softwareProject.game_map.domain.model.storm.StormPlan;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -201,11 +202,11 @@ public class GameSettings {
             );
         }
         if (stormEnabled) {
-            if (boundary == null) throw new IllegalArgumentException("Set a play area before turning on the storm.");
+            if (!(boundary instanceof CircleBoundary)) throw new IllegalArgumentException("The storm needs a circle play area.");
             if (stormPace == null) throw new IllegalArgumentException("Pick how fast the storm shrinks.");
             if (stormPhases < 1 || stormPhases > 8) throw new IllegalArgumentException("The storm must shrink 1 to 8 times.");
-            if (!(stormFinalRadiusMeters >= 30 && stormFinalRadiusMeters <= 1000)) {
-                throw new IllegalArgumentException("The final zone must be 30 to 1000 metres.");
+            if (!(stormFinalRadiusMeters >= StormPlan.MIN_RADIUS_METERS && stormFinalRadiusMeters <= 1000)) {
+                throw new IllegalArgumentException("The final zone must be 50 to 1000 metres.");
             }
         }
     }

@@ -111,7 +111,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 }
                 StormPlan plan = room.stormPlan();
                 long now = System.currentTimeMillis();
-                boolean inStorm = plan != null && plan.isInStorm(room.getSettings().getBoundary(),
+                boolean inStorm = plan != null && plan.isInStorm(
                         new GeoPoint(data.getLat(), data.getLng()), data.getAccuracy(), now);
                 data.setInStorm(inStorm);
 
