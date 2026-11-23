@@ -32,11 +32,11 @@ public class RoomJpaEntity {
     @Column(name = "host_player_id", nullable = false)
     private long hostPlayerId;
 
-    /** Seed of the room's storm. Null if the game has no storm. */
+    /** Storm seed, null if there is no storm. */
     @Column(name = "storm_seed")
     private Long stormSeed;
 
-    /** When the room's storm started, in epoch milliseconds. Null if the game has no storm. */
+    /** Storm start time (epoch ms), null if there is no storm. */
     @Column(name = "storm_started_at")
     private Long stormStartedAt;
 

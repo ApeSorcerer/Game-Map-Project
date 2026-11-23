@@ -85,12 +85,7 @@ public class GameSettingsPersistenceMapper {
         return settings;
     }
 
-    /**
-     * Reads a saved storm pace.
-     *
-     * @param name the saved pace name, may be null
-     * @return the matching pace, or {@link StormPace#NORMAL} if it is missing or unknown
-     */
+    /** Returns the saved pace, or NORMAL if it is missing or unknown. */
     private static StormPace stormPaceOf(String name) {
         for (StormPace pace : StormPace.values()) {
             if (pace.name().equals(name)) return pace;

@@ -7,41 +7,33 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * The zones one storm shrinks through and when each shrink happens.
- * <p>
- * The first zone is the circle play area. Each later zone is smaller and lies inside the one
- * before it, so every zone stays inside the play area. After the grace period the storm shrinks
- * to the next zone, holds, and repeats until it reaches the final zone, where it stays.
- * <p>
- * Only the seed and start time are saved with the room. The same seed always gives the same
- * zones, so the plan is rebuilt from them when needed.
+ * Zones the storm shrinks through and the timings between them.
+ * The first zone is the play area and every next zone fits inside the previous one.
+ * Only the seed and start time are saved, the plan is rebuilt from them.
  *
- * @param startedAt    when the game started, in epoch milliseconds
- * @param graceMillis  time before the first shrink, in milliseconds
- * @param holdMillis   time the zone holds still between shrinks, in milliseconds
- * @param shrinkMillis time one shrink takes, in milliseconds
- * @param zones        the zones in order, from the play area to the final zone
+ * @param startedAt    game start time (epoch ms)
+ * @param graceMillis  time before the first shrink (ms)
+ * @param holdMillis   time between shrinks (ms)
+ * @param shrinkMillis length of one shrink (ms)
+ * @param zones        zones from the play area to the final zone
  */
 public record StormPlan(long startedAt, long graceMillis, long holdMillis, long shrinkMillis, List<Zone> zones) {
 
-    /** Smallest final zone radius in metres, the same as the smallest circle play area. */
+    /** Smallest zone radius in metres, same as the smallest circle boundary. */
     public static final double MIN_RADIUS_METERS = 50;
     private static final double METERS_PER_DEGREE = 111320;
 
     /**
-     * Builds the storm for a circle play area.
-     * <p>
-     * The radius goes down in equal steps to the final radius. The final radius is capped at
-     * half the play area radius, and never goes below {@link #MIN_RADIUS_METERS}. Each centre
-     * is picked at random so that the new zone fits inside the previous one.
+     * Creates the storm for a circle play area. The final radius is at most half
+     * the play area radius and at least {@link #MIN_RADIUS_METERS}.
      *
-     * @param boundary    the play area, which is also the first zone
-     * @param phases      how many times the storm shrinks
-     * @param finalRadius radius of the last zone in metres
-     * @param pace        the grace, hold and shrink times
-     * @param seed        random seed for the zone centres
-     * @param startedAt   when the game started, in epoch milliseconds
-     * @return the plan with {@code phases + 1} zones
+     * @param boundary    play area, also the first zone
+     * @param phases      number of shrinks
+     * @param finalRadius final zone radius in metres
+     * @param pace        grace, hold and shrink times
+     * @param seed        seed for the zone centres
+     * @param startedAt   game start time (epoch ms)
+     * @return the plan, with phases + 1 zones
      */
     public static StormPlan create(CircleBoundary boundary, int phases, double finalRadius,
                                    StormPace pace, long seed, long startedAt) {
@@ -63,12 +55,11 @@ public record StormPlan(long startedAt, long graceMillis, long holdMillis, long 
     }
 
     /**
-     * The zone at a given time. During a shrink the centre and radius move linearly from one
-     * zone to the next.
+     * Returns the zone at the given time. During a shrink the zone is
+     * interpolated between the two zones.
      *
-     * @param time the time in epoch milliseconds
-     * @return the zone at that time: the first zone until the grace period ends, and the final
-     *         zone after the last shrink
+     * @param time epoch ms
+     * @return the current zone
      */
     public Zone zoneAt(long time) {
         long t = time - startedAt - graceMillis;
@@ -91,11 +82,10 @@ public record StormPlan(long startedAt, long graceMillis, long holdMillis, long 
     }
 
     /**
-     * The zone at a given time as a boundary. While the storm runs, border alerts use it in
-     * place of the saved play area.
+     * Returns the zone at the given time as a boundary, used for border alerts.
      *
-     * @param time the time in epoch milliseconds
-     * @return the current zone as a circle boundary
+     * @param time epoch ms
+     * @return the current zone as a CircleBoundary
      */
     public CircleBoundary boundaryAt(long time) {
         Zone zone = zoneAt(time);

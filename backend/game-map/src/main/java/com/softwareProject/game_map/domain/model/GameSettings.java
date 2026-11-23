@@ -44,13 +44,13 @@ public class GameSettings {
     private int SeekAndDestroy_duration_seconds = 30;
     private Map<Long, TeamPowerupSettings> teamPowerupSettings = new HashMap<>();
     //------ storm -------------------
-    /** Whether the game has a storm. Needs a circle play area. */
+    /** Whether the storm is on. Needs a circle boundary. */
     private boolean stormEnabled = false;
     /** How fast the storm shrinks. */
     private StormPace stormPace = StormPace.NORMAL;
-    /** How many times the storm shrinks, 1 to 8. */
+    /** Number of shrinks (1-8). */
     private int stormPhases = 4;
-    /** Radius of the final zone in metres, 50 to 1000. */
+    /** Final zone radius in metres (50-1000). */
     private double stormFinalRadiusMeters = 50;
 
     public GameSettings(){}
