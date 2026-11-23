@@ -4,6 +4,25 @@ import java.util.List;
 
 // IF A RULE IS CHANGED HERE, KEEP FRONTEND lib\boundary.ts
 // IN SYNC.
+
+/**
+ * Checks wether a boundary is acceptable to save.
+ * <p>
+ * Rules for a {@link CircleBoundary}: the centre must be a valid point, and the radius
+ * must be between 50 m and 5 km.
+ * <p>
+ * Rules for a {@link PolygonBoundary}: 
+ * <ul>
+ *  <li> between 3 and 30 valid points</li>
+ *  <li> 20 m across to 10 km across, measured between the two furthest points</li>
+ *  <li> no crossing edges, (figure of 8)</li>
+ *  <li> area of at least 200 square metres (catches very thin play areas).</li>
+ * </ul>
+ * <p> 
+ * The boundary constructors call {@link #validate(GameBoundary)} and throw if it fails,
+ * so and invalid boundary can not be created. The frontend repeats these rules in {@code lib/boundary.ts}
+ * so the two must be kept in sync.
+ */
 public class BoundaryValidator {
     
     //distances in metres.
@@ -19,6 +38,12 @@ public class BoundaryValidator {
 
     static final double MIN_AREA = 200; // metres squared
 
+    /**
+     * Checks a boundary against the ruls for its shape.
+     * 
+     * @param boundary the boundary to check. {@code null} means no boundary.
+     * @return {@code null} if the boundary is valid, otherwise a message to host explaining why its wrong.
+     */
     public static String validate(GameBoundary boundary) {
         if(boundary == null){
             return null;

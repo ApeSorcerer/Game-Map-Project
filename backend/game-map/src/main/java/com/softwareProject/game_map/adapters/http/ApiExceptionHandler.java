@@ -41,8 +41,17 @@ public class ApiExceptionHandler {
         return org.springframework.http.ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", exception.getMessage()));
     }
 
-    // Covers bad boundary / GeoPoint
-    // Catches HttpMessageNotReadableException (spring throws when cant turn JSON into object)
+    /**
+     * Handles request bodies that couldn't be turned into objects returning 400 Bad request.
+     * <p>
+     * An invalid boundary fails inside its constructor while Jackson reads the request,
+     * so it arrive here wrapped in this exception.  If the innermost cause is an
+     * {@link IllegalArgumentException} from domain validation, its message is returned
+     * so the frontend can use it.  otherwise a general message is used.
+     * 
+     * @param exception the exception Spring threw while reading the request body.
+     * @return a 400 response with a {@code message} field.
+     */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public org.springframework.http.ResponseEntity<Map<String, String>> unreadable(HttpMessageNotReadableException exception) {
         // Finds innermost exception (IllegalArgumentException), skips spring and Jackson wrappers.
