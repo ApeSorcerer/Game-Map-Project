@@ -177,6 +177,7 @@ function forgetRejectedSignIn(error: unknown, hostId: number): boolean {
   if (!(error instanceof ApiError) || error.status !== 401) return false;
   forgetHostToken(hostId);
   return true;
+}
 
 export async function transferHost(roomCode: string, senderId: number, targetId: number): Promise<Room> {
   const room = await request<Room>(`/rooms/${encodeURIComponent(roomCode)}/host`, {

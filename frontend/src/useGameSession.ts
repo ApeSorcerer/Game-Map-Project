@@ -501,13 +501,10 @@ export function useGameSession() {
     setRoom(joined);
     setMe(player);
     setLocations({});
-<<<<<<< HEAD
     setBoundaryStatus({ zone: 'SAFE', revealed: false });
     setOutOfBoundsAlerts([]);
-=======
     setStorm(null);
     setInStorm(false);
->>>>>>> origin/storm-mode
     latestCoords.current = null;
     lastSentAt.current = 0;
     setView(joined.status === 'FINISHED' ? 'finished' : joined.status === 'IN_PROGRESS' ? 'game' : 'lobby');
@@ -656,14 +653,11 @@ export function useGameSession() {
     errorField,
     connection,
     locations,
-<<<<<<< HEAD
     boundaryStatus,
     outOfBoundsAlerts,
     dismissOutOfBoundsAlert,
-=======
     storm,
     inStorm,
->>>>>>> origin/storm-mode
     createRoom,
     joinRoom,
     saveSettings,

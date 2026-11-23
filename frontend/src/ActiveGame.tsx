@@ -16,12 +16,8 @@ import { Separator } from './components/ui/separator';
 import { Spinner } from './components/ui/spinner';
 import { cn } from './lib/utils';
 import { playerColors } from './lib/playerColor';
-<<<<<<< HEAD
 import { isPowerupAllowedForTeam, VISIBILITY_LABELS, type GameSettings, type Player, type PlayerLocation, type BoundaryStatus} from './types';
-=======
 import { formatClock, stormAt, zoneRing } from './lib/storm';
-import { isPowerupAllowedForTeam, VISIBILITY_LABELS, type GameSettings, type Player, type PlayerLocation } from './types';
->>>>>>> origin/storm-mode
 import { useGeolocation, type GeolocationState } from './useGeolocation';
 import type { GameSession } from './useGameSession';
 
@@ -33,11 +29,8 @@ import seekAnDestroyIcon from '../assets/seek_and_destroy.png';
 type Props = Pick<GameSession, 'isHost' | 'connection' | 'error' | 'locations' | 'leave' | 'reconnect' | 'reportPosition' |
   'useUav' | 'useSeekAndDestroy' | 'uavCooldownUntil' | 'uavCooldownStartedAt' | 'uavActiveUntil' | 'uavPending' |
   'uavAwaitingVisibility' | 'seekAndDestroyCooldownUntil' | 'seekAndDestroyCooldownStartedAt' | 'seekAndDestroyActiveUntil' |
-<<<<<<< HEAD
-  'seekAndDestroyPending' | 'endGame' | 'transferHost' | 'boundaryStatus' | 'outOfBoundsAlerts' | 'dismissOutOfBoundsAlert'> & {
-=======
-  'seekAndDestroyPending' | 'endGame' | 'storm' | 'inStorm'> & {
->>>>>>> origin/storm-mode
+  'seekAndDestroyPending' | 'endGame' | 'transferHost' | 'boundaryStatus' | 'outOfBoundsAlerts' | 'dismissOutOfBoundsAlert' |
+  'storm' | 'inStorm'> & {
 
   room: NonNullable<GameSession['room']>;
   me: NonNullable<GameSession['me']>;
@@ -128,11 +121,7 @@ function hudPadding(
 function ActiveGame({ room, me, settings, isHost, connection, error, locations, leave, reconnect, reportPosition, useUav,
     useSeekAndDestroy, uavCooldownUntil, uavCooldownStartedAt, uavActiveUntil, uavPending,
     uavAwaitingVisibility, seekAndDestroyCooldownUntil, seekAndDestroyCooldownStartedAt, seekAndDestroyActiveUntil,
-<<<<<<< HEAD
-    seekAndDestroyPending, endGame, transferHost, boundaryStatus, outOfBoundsAlerts, dismissOutOfBoundsAlert }: Props) {
-=======
-    seekAndDestroyPending, endGame, storm, inStorm }: Props) {
->>>>>>> origin/storm-mode
+    seekAndDestroyPending, endGame, transferHost, boundaryStatus, outOfBoundsAlerts, dismissOutOfBoundsAlert, storm, inStorm }: Props) {
   const currentPlayer = room.players.find(player => player.id === me.id) ?? me;
 
   const containerRef = useRef<HTMLDivElement>(null);
