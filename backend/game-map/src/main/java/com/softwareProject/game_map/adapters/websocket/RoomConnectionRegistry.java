@@ -24,6 +24,7 @@ public class RoomConnectionRegistry implements ConnectionRegistry {
         if (replaced != null) {
             bySession.remove(replaced.originalSession());
             bySession.remove(replaced.session());
+            closeConnection(replaced);
         }
         bySession.put(session, connection);
         bySession.put(safeSession, connection);
@@ -58,7 +59,7 @@ public class RoomConnectionRegistry implements ConnectionRegistry {
         if (room == null) return;
         Connection c = room.remove(numericPlayerId);
         disconnected.remove(key(roomCode, numericPlayerId));
-        if (c != null) { bySession.remove(c.originalSession()); bySession.remove(c.session()); }
+        if (c != null) { bySession.remove(c.originalSession()); bySession.remove(c.session()); closeConnection(c); }
         if (room.isEmpty()) byRoom.remove(roomCode, room);
     }
     public void removeRoom(String roomCode) {
@@ -67,7 +68,16 @@ public class RoomConnectionRegistry implements ConnectionRegistry {
         if (room != null) room.values().forEach(c -> {
             bySession.remove(c.originalSession());
             bySession.remove(c.session());
+            closeConnection(c);
         });
+    }
+    private void closeConnection(Connection connection) {
+        if (connection == null) return;
+        try {
+            if (connection.originalSession().isOpen()) connection.originalSession().close();
+        } catch (java.io.IOException ignored) {
+            // A closed or unreachable socket needs no further cleanup.
+        }
     }
     private static String key(String roomCode, long playerId) { return roomCode + ":" + playerId; }
 }

@@ -6,6 +6,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * Represents a multiplayer game room and manages its operations.
+ * <p>A room contains players, teams, settings and a host while enforcing domain rules.</p>
+ */
 public class Room {
     private GameSettings settings;
     private final List<Player> players;
@@ -15,6 +19,7 @@ public class Room {
 
     private Map<TeamId, Team> teams = new ConcurrentHashMap<>();
 
+    /** Creates a room and adds its host as the first player. */
     public Room(Player host, RoomCode roomCode) {
         validatePlayer(host);
 
@@ -31,6 +36,7 @@ public class Room {
 
         players.add(host);
     }
+    /** Reconstructs a room from persisted state after validating its members and settings. */
     public static Room restore(Player host, RoomCode roomCode, List<Player> players,
                                Map<TeamId, Team> teams, GameSettings settings, GameStatus status) {
         if (host == null || roomCode == null || players == null || teams == null) {
@@ -121,6 +127,7 @@ public class Room {
     public Map<TeamId, Team> getTeams(){
         return Map.copyOf(teams);
     }
+    /** Creates a team; only the host may perform this operation. */
     public synchronized Team createTeam(PlayerId playerId,String name) {
         if (!host.getId().equals(playerId)) {
             throw new IllegalArgumentException("Only the host can create teams");
@@ -138,6 +145,7 @@ public class Room {
         teams.put(teamId, team);
         return team;
     }
+    /** Assigns a player to a team under the room's host and team selection rules. */
     public synchronized void assignPlayerToTeam(PlayerId senderId, PlayerId playerId, TeamId teamId){
         boolean isHost = host.getId().equals(senderId);
         if (!isHost && !senderId.equals(playerId)){
@@ -168,6 +176,7 @@ public class Room {
         }
         player.assignToTeam(TeamId.UNASSIGNED);
     }
+    /** Updates game settings while the room remains in the lobby. */
     public synchronized void updateSettings(PlayerId playerId, GameSettings settings){
         if (!host.getId().equals(playerId)){
             throw new IllegalArgumentException("Only the host can change settings");
@@ -206,6 +215,7 @@ public class Room {
             throw new IllegalArgumentException("This powerup is not allowed for your team");
         }
     }
+    /** Starts the game after checking the host and lobby state. */
     public synchronized void startGame(PlayerId playerId){
         if (!host.getId().equals(playerId)){
             throw new IllegalArgumentException("Only host can start game");
@@ -230,6 +240,7 @@ public class Room {
     public GameStatus getStatus() {
         return status;
     }
+    /** Adds a player while enforcing room status, uniqueness and capacity rules. */
     public synchronized void addPlayer(Player player){
         if (status == GameStatus.FINISHED) {
             throw new IllegalStateException("Players cannot join a finished game");
@@ -259,6 +270,7 @@ public class Room {
 
         validatePowerupAllowed(getPlayer(playerId).getTeamId(), powerup);
     }
+    /** Removes a non-host player from the room. */
     public synchronized void removePlayer(PlayerId playerId){
         Player player = getPlayer(playerId);
         if (player == null){

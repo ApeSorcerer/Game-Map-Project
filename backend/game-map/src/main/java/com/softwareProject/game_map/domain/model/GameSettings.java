@@ -6,6 +6,13 @@ import java.util.Map;
 import java.util.HashSet;
 import java.util.Set;
 
+/**
+ * Stores configurable rules for game
+ * <p>
+ *     Includes player limits, team settings, location visibility, game boundaries and powerup configuration
+ *     Provides validation to ensure settings meet the game's constraints
+ * </p>
+ */
 public class GameSettings {
 
     // ------ constant config limits --------
@@ -41,8 +48,13 @@ public class GameSettings {
     private int SeekAndDestroy_cooldown_seconds = 300;
     private int SeekAndDestroy_duration_seconds = 30;
     private Map<Long, TeamPowerupSettings> teamPowerupSettings = new HashMap<>();
-
     public GameSettings(){}
+
+    /**
+     * Creates a copy of an existing game configuration
+     * @param other settings to copy
+     * @throws IllegalArgumentException if other is null
+     */
     public GameSettings(GameSettings other){
         if (other == null){
             throw new IllegalArgumentException("Settings cannot be null");
@@ -190,6 +202,13 @@ public class GameSettings {
         TeamPowerupSettings config = teamId == null ? null : teamPowerupSettings.get(teamId.value());
         return config == null ? SeekAndDestroy_cooldown_seconds : config.getSeekAndDestroy_cooldown_seconds();
     }
+
+    /**
+     * Validates current game configuration
+     * <p>
+     *     Checks game boundaries, player and team limits, location visibility and team-specific settings
+     * </p>
+     */
     public void validate(){
         String boundaryError = BoundaryValidator.validate(boundary);
         if (boundaryError != null) throw new IllegalArgumentException(boundaryError);

@@ -56,6 +56,7 @@ export function useGameSession() {
   const [view, setView] = useState<View>(initialView);
   const [room, setRoom] = useState<Room | null>(null);
   const [me, setMe] = useState<Player | null>(null);
+  const [playerToken, setPlayerToken] = useState<string | null>(() => loadSession()?.token ?? null);
   const [name, setNameValue] = useState(() => loadSession()?.player.name ?? '');
   const [code, setCodeValue] = useState(() => roomCodeFromUrl() ?? '');
   const [busy, setBusy] = useState(false);
@@ -103,6 +104,7 @@ export function useGameSession() {
   const resetToHome = useCallback((message: string | null = null) => {
     setRoom(null);
     setMe(null);
+    setPlayerToken(null);
     setLocations({});
     setBoundaryStatus({ zone: 'SAFE', revealed: false});
     setOutOfBoundsAlerts([]);
@@ -134,6 +136,7 @@ export function useGameSession() {
         }
         setRoom(found);
         setMe(stored.player);
+        setPlayerToken(stored.token ?? null);
         setView(found.status === 'FINISHED' ? 'finished' : found.status === 'IN_PROGRESS' ? 'game' : 'lobby');
       })
       .catch(err => {
@@ -158,9 +161,9 @@ export function useGameSession() {
 
   useEffect(() => {
     if (roomCode && me && (view === 'lobby' || view === 'game' || view === 'finished')) {
-      saveSession({ roomCode, player: me, inGame: view === 'game' });
+      saveSession({ roomCode, player: me, inGame: view === 'game', token: playerToken ?? undefined });
     }
-  }, [roomCode, me, view]);
+  }, [roomCode, me, playerToken, view]);
 
   // ---- websocket ----------------------------------------------------------------------------
 
@@ -395,13 +398,13 @@ export function useGameSession() {
   });
 
   useEffect(() => {
-    if (!roomCode || myId === null) return;
+    if (!roomCode || myId === null || !playerToken) return;
     let socket: WebSocket | null = null;
     let retries = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let disposed = false;
     const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
-    const url = `${protocol}://${location.host}/game/${roomCode}/${myId}`;
+    const url = `${protocol}://${location.host}/game/${roomCode}/${myId}?token=${encodeURIComponent(playerToken)}`;
 
     const connect = () => {
       setConnection(retries === 0 ? 'connecting' : 'reconnecting');
@@ -440,7 +443,7 @@ export function useGameSession() {
       socket?.close();
       socketRef.current = null;
     };
-  }, [roomCode, myId, connectAttempt]);
+  }, [roomCode, myId, playerToken, connectAttempt]);
 
   // ---- location sharing ---------------------------------------------------------------------
 
@@ -514,6 +517,7 @@ export function useGameSession() {
       const host = useAccount ? await api.signInHost(username, password, newAccount) : null;
       const newRoom: Room = await api.createRoom(host?.id ?? null, username, deviceId() || newPlayerId());
       enterRoom(newRoom, newRoom.host);
+      setPlayerToken(api.takePlayerToken());
     });
 
   const joinRoom = () =>
@@ -522,18 +526,21 @@ export function useGameSession() {
       if (!ROOM_CODE_PATTERN.test(roomCodeInput)) throw new api.ApiError('Room codes are 6 digits.', 'code');
       const joined = await api.joinRoom(roomCodeInput, { id: deviceId(), name: validateName(name) });
       enterRoom(joined.room, joined.player);
+      setPlayerToken(api.takePlayerToken());
     });
 
   const saveSettings = (settings: GameSettings) =>
     run(async () => {
       if (!room || !me || !isHost) throw new api.ApiError('Only the host can change settings.');
-      const updated = await api.updateSettings(room.roomCode, me.id, settings);
+      if (!playerToken) throw new api.ApiError('Player session expired. Please rejoin the room.');
+      const updated = await api.updateSettings(room.roomCode, me.id, settings, playerToken);
       setRoom(prev => (prev?.roomCode === updated.roomCode ? updated : prev));
     }, 'settings');
 
   const transferHost = (targetPlayerId: number) => run(async () => {
     if (!room || !me || !isHost) throw new api.ApiError('Only the host can transfer host permissions.');
-    const updated = await api.transferHost(room.roomCode, me.id, targetPlayerId);
+    if (!playerToken) throw new api.ApiError('Player session expired. Please rejoin the room.');
+    const updated = await api.transferHost(room.roomCode, me.id, targetPlayerId, playerToken);
     setRoom(prev => prev?.roomCode === updated.roomCode ? updated : prev);
   });
 

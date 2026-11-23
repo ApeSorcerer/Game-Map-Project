@@ -6,6 +6,7 @@ import com.softwareProject.game_map.domain.model.Player;
 import com.softwareProject.game_map.domain.model.Room;
 import com.softwareProject.game_map.domain.model.PlayerId;
 import com.softwareProject.game_map.application.RoomManager;
+import com.softwareProject.game_map.application.PlayerSessionTokenService;
 
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.ResponseEntity;
@@ -15,16 +16,18 @@ import org.springframework.http.ResponseEntity;
 @RequestMapping("/rooms")
 public class RoomController {
     private final RoomManager roomManager;
-    public RoomController(RoomManager roomManager) {
+    private final PlayerSessionTokenService tokenService;
+    public RoomController(RoomManager roomManager, PlayerSessionTokenService tokenService) {
         this.roomManager = roomManager;
+        this.tokenService = tokenService;
     }
 
     @PostMapping
-    public Room createRoom(@CurrentHost(required = false) HostAccount host, @RequestBody CreateRoomRequest request) {
-        if (host != null) return roomManager.createRoom(host.getId(), request.name());
-        if (request.playerId() == null) return roomManager.createRoom(request.name());
+    public ResponseEntity<Room> createRoom(@CurrentHost(required = false) HostAccount host, @RequestBody CreateRoomRequest request) {
+        if (host != null) return issueToken(roomManager.createRoom(host.getId(), request.name()));
+        if (request.playerId() == null) return issueToken(roomManager.createRoom(request.name()));
         if (request.playerId() <= 0) throw new IllegalArgumentException("Player ID must be positive.");
-        return roomManager.createRoom(new PlayerId(request.playerId()), request.name());
+        return issueToken(roomManager.createRoom(new PlayerId(request.playerId()), request.name()));
     }
 
     @GetMapping("/{roomCode}")
@@ -35,12 +38,17 @@ public class RoomController {
     }
 
     @PostMapping("/{roomCode}/join")
-    public Room joinRoom(
+    public ResponseEntity<Room> joinRoom(
             @PathVariable String roomCode,
             @RequestBody PlayerRequest request) {
 
         Player player = new Player(new PlayerId(request.id()), request.name());
-        return roomManager.joinRoom(roomCode, player);
+        Room room = roomManager.joinRoom(roomCode, player);
+        return ResponseEntity.ok().header("X-Player-Token", tokenService.createToken(roomCode, player.getId().value())).body(room);
+    }
+
+    private ResponseEntity<Room> issueToken(Room room) {
+        return ResponseEntity.ok().header("X-Player-Token", tokenService.createToken(room.getRoomCode(), room.getHost().getId().value())).body(room);
     }
 
 
@@ -48,7 +56,10 @@ public class RoomController {
     @PutMapping("/{roomCode}/settings")
     public ResponseEntity<?> updateSettings(
             @PathVariable String roomCode,
+            @RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestBody UpdateSettingsRequest request) {
+
+        validatePlayerToken(authorization, roomCode, request.getPlayerId());
 
         if (request.getSettings() == null) {
             return ResponseEntity.badRequest().body("No settings were sent");
@@ -62,7 +73,8 @@ public class RoomController {
     }
 
     @PutMapping("/{roomCode}/host")
-    public Room transferHost(@PathVariable String roomCode, @RequestBody TransferHostRequest request) {
+    public Room transferHost(@PathVariable String roomCode, @RequestHeader(value = "Authorization", required = false) String authorization, @RequestBody TransferHostRequest request) {
+        validatePlayerToken(authorization, roomCode, request.senderId());
         return roomManager.transferHost(roomCode, new PlayerId(request.senderId()), new PlayerId(request.targetId()));
     }
 
@@ -70,8 +82,23 @@ public class RoomController {
     @PostMapping("/{roomCode}/leave/{playerId}")
     public void leaveRoom(
             @PathVariable String roomCode,
-            @PathVariable long playerId) {
+            @PathVariable long playerId,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+
+        validatePlayerToken(authorization, roomCode, playerId);
 
         roomManager.leaveRoom(roomCode, new PlayerId(playerId));
+    }
+
+    private void validatePlayerToken(String authorization, String roomCode, long playerId) {
+        if (authorization == null || !authorization.startsWith("Bearer "))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED, "Player session required");
+        try {
+            var identity = tokenService.validateToken(authorization.substring(7));
+            if (!identity.roomCode().equals(roomCode) || identity.playerId() != playerId)
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "Player token does not match this player and room");
+        } catch (IllegalArgumentException invalid) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED, "Invalid player session");
+        }
     }
 }

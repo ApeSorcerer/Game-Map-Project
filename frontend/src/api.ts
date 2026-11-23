@@ -26,6 +26,13 @@ export class ApiError extends Error {
   }
 }
 
+let latestPlayerToken: string | null = null;
+export function takePlayerToken(): string | null {
+  const token = latestPlayerToken;
+  latestPlayerToken = null;
+  return token;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T | null> {
   let response: Response;
   try {
@@ -36,6 +43,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T | null> {
   } catch {
     throw new ApiError('Could not reach the server. Check your connection and try again.');
   }
+  if (path === '/rooms' || path.includes('/join')) latestPlayerToken = response.headers.get('X-Player-Token');
   if (!response.ok) {
     const body = await response.text();
 
@@ -131,9 +139,10 @@ export async function joinRoom(roomCode: string, player: Player): Promise<{ room
   return { room: normalized, player: normalized.players.find(existing => existing.id === player.id) ?? player };
 }
 
-export async function updateSettings(roomCode: string, playerId: number, settings: GameSettings): Promise<Room> {
+export async function updateSettings(roomCode: string, playerId: number, settings: GameSettings, token: string): Promise<Room> {
   const room = await request<Room>(`/rooms/${encodeURIComponent(roomCode)}/settings`, {
     method: 'PUT',
+    headers: { Authorization: `Bearer ${token}` },
     body: JSON.stringify({ playerId, settings }),
   });
   if (!room) throw new ApiError('The server did not return the room.');
@@ -179,9 +188,9 @@ function forgetRejectedSignIn(error: unknown, hostId: number): boolean {
   return true;
 }
 
-export async function transferHost(roomCode: string, senderId: number, targetId: number): Promise<Room> {
+export async function transferHost(roomCode: string, senderId: number, targetId: number, token: string): Promise<Room> {
   const room = await request<Room>(`/rooms/${encodeURIComponent(roomCode)}/host`, {
-    method: 'PUT', body: JSON.stringify({ senderId, targetId }),
+    method: 'PUT', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ senderId, targetId }),
   });
   if (!room) throw new ApiError('The server did not return the updated room.');
   return normalizeRoom(room);

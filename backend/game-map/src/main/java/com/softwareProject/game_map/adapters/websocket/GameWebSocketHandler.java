@@ -3,6 +3,7 @@ package com.softwareProject.game_map.adapters.websocket;
 import com.softwareProject.game_map.application.LocationVisibilityService;
 import com.softwareProject.game_map.application.PowerupsService;
 import com.softwareProject.game_map.application.RoomManager;
+import com.softwareProject.game_map.application.PlayerSessionTokenService;
 import com.softwareProject.game_map.application.RoomNotFoundException;
 import com.softwareProject.game_map.application.TeamService;
 import com.softwareProject.game_map.application.commands.UsePowerupCommand;
@@ -30,6 +31,10 @@ import java.util.Map;
 
 
 @Component
+/**
+ * Handles real-time game room connections and events.
+ * Authenticates each player before registering their socket and coordinates room updates through application services.
+ */
 public class GameWebSocketHandler extends TextWebSocketHandler {
     private final RoomManager roomManager;
     private final LocationVisibilityService visibilityService;
@@ -39,11 +44,12 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private final WebSocketMessageService webSocketMessageService;
     private final RoomConnectionRegistry connections;
     private final BoundaryAlertService boundaryAlerts;
+    private final PlayerSessionTokenService tokenService;
 
     public GameWebSocketHandler(RoomManager roomManager,LocationVisibilityService visibilityService, TeamService teamService,
                                 PowerupsService powerupsService, WebSocketMessageService webSocketMessageService,
                                 RoomConnectionRegistry connections, ObjectMapper objectMapper,
-                                BoundaryAlertService boundaryAlerts) {
+                                BoundaryAlertService boundaryAlerts, PlayerSessionTokenService tokenService) {
         this.roomManager = roomManager;
         this.visibilityService = visibilityService;
         this.teamService = teamService;
@@ -52,9 +58,11 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         this.connections = connections;
         this.objectMapper = objectMapper;
         this.boundaryAlerts = boundaryAlerts;
+        this.tokenService = tokenService;
     }
 
 
+    /** Processes a message from the authenticated player's WebSocket session. */
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message) throws Exception {
 
@@ -249,30 +257,40 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
+    /** Validates the room-scoped player token before registering a new socket connection. */
     @Override
     public void afterConnectionEstablished(WebSocketSession session) throws Exception {
         String path = session.getUri().getPath();
         String[] parts = path.split("/");
+        if (parts.length != 4) { session.close(CloseStatus.POLICY_VIOLATION); return; }
         String roomCode = parts[2];
-
-        //TODO Will require actual secure authentication later
-        // Currently a client could technically fake the id
-        PlayerId playerId = new PlayerId(Long.parseLong(parts[3]));
+        String token = org.springframework.web.util.UriComponentsBuilder.fromUri(session.getUri()).build().getQueryParams().getFirst("token");
+        PlayerSessionTokenService.PlayerIdentity identity;
+        long requestedPlayerId;
+        try {
+            identity = tokenService.validateToken(token);
+            requestedPlayerId = Long.parseLong(parts[3]);
+        } catch (IllegalArgumentException invalid) {
+            session.close(CloseStatus.POLICY_VIOLATION); return;
+        }
+        if (!identity.roomCode().equals(roomCode) || identity.playerId() != requestedPlayerId) {
+            session.close(CloseStatus.POLICY_VIOLATION); return;
+        }
+        PlayerId playerId = new PlayerId(identity.playerId());
 
         Room room = roomManager.getRoom(roomCode);
-        if (room == null) { session.close(CloseStatus.NOT_ACCEPTABLE.withReason("Room not found")); return; }
+        if (room == null) { session.close(CloseStatus.POLICY_VIOLATION.withReason("Room not found")); return; }
 
         Player player = room.getPlayer(playerId);
-        if (player == null) { session.close(CloseStatus.NOT_ACCEPTABLE.withReason("Player not found")); return; }
+        if (player == null) { session.close(CloseStatus.POLICY_VIOLATION.withReason("Player not found")); return; }
 
         //Debug statement
-        System.out.println("Room Code :  " + roomCode + "\n Player ID: " + playerId);
-
         boolean reconnected = connections.register(roomCode, playerId.value(), session);
         if (reconnected) broadcastPlayerEvent(roomCode, "PLAYER_RECONNECTED", playerId.value());
         powerupsService.sendCurrentState(roomCode, playerId);
     }
 
+    /** Cleans up a closed connection and notifies room members for reconnection handling. */
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) throws Exception {
         RoomConnectionRegistry.Connection connection = connections.remove(session);

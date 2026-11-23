@@ -16,6 +16,11 @@ import com.softwareProject.game_map.application.ports.RoomUpdateNotifier;
 
 @Service
 @Transactional
+/**
+ * Application service responsible for managing game rooms.
+ * <p>Coordinates room creation, membership and lifecycle operations. It also handles connection cleanup,
+ * player token revocation and room updates.</p>
+ */
 public class RoomManager {
     private static final SecureRandom secureRandom = new SecureRandom();
 
@@ -26,19 +31,23 @@ public class RoomManager {
     private final LocationVisibilityService locationVisibilityService;
 
     private final RoomUpdateNotifier roomUpdateNotifier;
+    private final PlayerSessionTokenService tokenService;
 
     public RoomManager(RoomRepository roomRepository, ConnectionRegistry connections, PowerupStateRepository powerupStates,
                        SeekAndDestroyTargetRepository seekAndDestroyTargets,
-                       RoomUpdateNotifier roomUpdateNotifier, LocationVisibilityService locationVisibilityService) {
+                       RoomUpdateNotifier roomUpdateNotifier, LocationVisibilityService locationVisibilityService,
+                       PlayerSessionTokenService tokenService) {
         this.roomRepository = roomRepository;
         this.connections = connections;
         this.powerupStates = powerupStates;
         this.seekAndDestroyTargets = seekAndDestroyTargets;
         this.locationVisibilityService = locationVisibilityService;
         this.roomUpdateNotifier = roomUpdateNotifier;
+        this.tokenService = tokenService;
     }
 
     // The host plays under their signed-in account's id, so the room and their presets share one owner.
+    /** Creates a room whose host is an existing host account. */
     public Room createRoom(PlayerId hostId, String hostName){
         Player host = new Player(hostId, hostName);
         RoomCode thisCode = generateRoomCode();
@@ -63,6 +72,7 @@ public class RoomManager {
         throw new IllegalStateException("Unable to allocate anonymous host ID.");
     }
 
+    /** Finds a room by its public room code. */
     @Transactional(readOnly = true)
     public Room getRoom(String roomCode){
         try {
@@ -72,6 +82,7 @@ public class RoomManager {
         }
     }
 
+    /** Adds a player to a room and notifies connected clients. */
     public Room joinRoom(String roomCode, Player player){
         Room room = getRoomOrThrow(roomCode);
         room.addPlayer(player);
@@ -82,6 +93,7 @@ public class RoomManager {
 
         return room;
     }
+    /** Applies host settings and notifies connected clients. */
     public Room updateSettings(String roomCode, PlayerId playerId, GameSettings settings){
 
         Room room = getRoomOrThrow(roomCode);
@@ -91,6 +103,7 @@ public class RoomManager {
 
         return room;
     }
+    /** Transfers host permissions to another room member. */
     public Room transferHost(String roomCode, PlayerId senderId, PlayerId targetId) {
         Room room = getRoomOrThrow(roomCode);
         room.transferHost(senderId, targetId);
@@ -130,6 +143,7 @@ public class RoomManager {
 
         roomRepository.save(room);
     }
+    /** Ends a game, clears related state and revokes all room tokens. */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void endGame(String roomCode, PlayerId playerId) {
         Room room = getRoomOrThrow(roomCode);
@@ -141,6 +155,7 @@ public class RoomManager {
         powerupStates.removeRoom(roomCode);
         seekAndDestroyTargets.removeRoom(roomCode);
         roomUpdateNotifier.notifyGameEnded(roomCode, room);
+        tokenService.revokeRoomTokens(roomCode);
         connections.removeRoom(roomCode);
         roomRepository.deleteByRoomCode(new RoomCode(roomCode));
     }
@@ -153,6 +168,7 @@ public class RoomManager {
             connections.removeRoom(roomCode);
             powerupStates.removeRoom(roomCode);
             seekAndDestroyTargets.removeRoom(roomCode);
+            tokenService.revokeRoomTokens(roomCode);
         } else {
             locationVisibilityService.clearApproximation(roomCode, playerId);
             room.removePlayer(playerId);
@@ -160,6 +176,7 @@ public class RoomManager {
             connections.removePlayer(roomCode, playerId);
             powerupStates.removePlayer(roomCode, playerId);
             seekAndDestroyTargets.removePlayer(roomCode, playerId);
+            tokenService.revokePlayerTokens(roomCode, playerId.value());
             roomUpdateNotifier.notifyRoomUpdated(roomCode, room);
         }
     }

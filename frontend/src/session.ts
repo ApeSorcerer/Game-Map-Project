@@ -7,6 +7,7 @@ export type StoredSession = {
   roomCode: string;
   player: Player;
   inGame: boolean;
+  token?: string;
 };
 
 const KEY = 'game-map:session';

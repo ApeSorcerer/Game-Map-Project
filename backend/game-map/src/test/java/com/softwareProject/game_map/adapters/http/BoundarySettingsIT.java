@@ -26,19 +26,20 @@ class BoundarySettingsIT {
     @Autowired 
     private MockMvc mockMvc;
 
-    private record TestRoom(String code, long hostId) {}
+    private record TestRoom(String code, long hostId, String playerToken) {}
 
     private TestRoom createRoom() throws Exception {
         long hostId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
-        String response = mockMvc.perform(post("/rooms")
+        var result = mockMvc.perform(post("/rooms")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
                                      {"name": "BoundaryHost", "playerId": %d}
                                      """.formatted(hostId)))
                             .andExpect(status().isOk())
-                            .andReturn().getResponse().getContentAsString();
+                            .andReturn().getResponse();
+        String response = result.getContentAsString();
         String code = JsonPath.read(response, "$.roomCode");
-        return new TestRoom (code, hostId);
+        return new TestRoom(code, hostId, result.getHeader("X-Player-Token"));
     }
 
     // Json body for a settings update.
@@ -69,6 +70,7 @@ class BoundarySettingsIT {
         //Host tries to save it
         // rejected with bad request.
         mockMvc.perform(put("/rooms/" + room.code() + "/settings")
+                        .header("Authorization", "Bearer " + room.playerToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(settingsWith(room.hostId(), bowTie)))
                         .andExpect(status().isBadRequest())
@@ -83,6 +85,7 @@ class BoundarySettingsIT {
                 """;
 
         mockMvc.perform(put("/rooms/" + room.code() + "/settings")
+                        .header("Authorization", "Bearer " + room.playerToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(settingsWith(room.hostId(), circle)))
                         .andExpect(status().isOk())
