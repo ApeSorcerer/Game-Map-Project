@@ -88,7 +88,6 @@ export function useGameSession() {
   const [boundaryStatus, setBoundaryStatus] = useState<BoundaryStatus>({ zone: 'SAFE', revealed: false });
   const [outOfBoundsAlerts, setOutOfBoundsAlerts] = useState<OutOfBoundsAlert[]>([]);
   const [storm, setStorm] = useState<{ plan: StormPlan; clockOffset: number } | null>(null);
-  const [inStorm, setInStorm] = useState(false);
 
   const socketRef = useRef<WebSocket | null>(null);
   // last fix from this device and when we last shared it
@@ -110,7 +109,6 @@ export function useGameSession() {
     setBoundaryStatus({ zone: 'SAFE', revealed: false});
     setOutOfBoundsAlerts([]);
     setStorm(null);
-    setInStorm(false);
     latestCoords.current = null;
     setConnection('disconnected');
     setFailure(message === null ? null : { message, field: null });
@@ -401,9 +399,6 @@ export function useGameSession() {
         setStorm({ plan, clockOffset: serverTime - Date.now() });
         break;
       }
-      case 'STORM_STATUS':
-        setInStorm(message.data.inStorm);
-        break;
     }
   });
 
@@ -516,7 +511,6 @@ export function useGameSession() {
     setBoundaryStatus({ zone: 'SAFE', revealed: false });
     setOutOfBoundsAlerts([]);
     setStorm(null);
-    setInStorm(false);
     latestCoords.current = null;
     lastSentAt.current = 0;
     setView(joined.status === 'FINISHED' ? 'finished' : joined.status === 'IN_PROGRESS' ? 'game' : 'lobby');
@@ -668,7 +662,6 @@ export function useGameSession() {
     outOfBoundsAlerts,
     dismissOutOfBoundsAlert,
     storm,
-    inStorm,
     createRoom,
     joinRoom,
     saveSettings,

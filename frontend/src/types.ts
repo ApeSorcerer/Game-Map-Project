@@ -143,7 +143,6 @@ export type PlayerLocation = {
   lng: number;
   accuracy: number;
   approximate?: boolean;
-  inStorm?: boolean;
   receivedAt: number;
 };
 
@@ -172,8 +171,7 @@ export type SocketMessage =
   | { type: 'BOUNDARY_STATUS'; zone: BoundaryZone; revealed: boolean }
   | {type : 'PLAYER_OUT_OF_BOUNDS'; playerId: number; playerName: string }
   | { type: 'PLAYER_HIDDEN'; playerId: number }
-  | { type: 'STORM_PLAN'; data: StormPlan & { serverTime: number } }
-  | { type: 'STORM_STATUS'; data: { inStorm: boolean } };
+  | { type: 'STORM_PLAN'; data: StormPlan & { serverTime: number } };
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
 

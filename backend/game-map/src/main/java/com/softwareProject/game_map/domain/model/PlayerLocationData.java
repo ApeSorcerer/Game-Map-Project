@@ -6,7 +6,6 @@ public class PlayerLocationData{
     private double lng;
     private double accuracy;
     private boolean approximate; //whether or not vicinity is selected visibility
-    private boolean inStorm;
 
     public PlayerId getPlayerId() {
         return playerId;
@@ -37,11 +36,5 @@ public class PlayerLocationData{
     }
     public void setApproximate(boolean approximate) {
         this.approximate = approximate;
-    }
-    public boolean isInStorm() {
-        return inStorm;
-    }
-    public void setInStorm(boolean inStorm) {
-        this.inStorm = inStorm;
     }
 }

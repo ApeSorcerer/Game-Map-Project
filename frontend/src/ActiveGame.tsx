@@ -17,7 +17,7 @@ import { Spinner } from './components/ui/spinner';
 import { cn } from './lib/utils';
 import { playerColors } from './lib/playerColor';
 import { isPowerupAllowedForTeam, VISIBILITY_LABELS, type GameSettings, type Player, type PlayerLocation, type BoundaryStatus} from './types';
-import { formatClock, stormAt, zoneRing } from './lib/storm';
+import { formatClock, stormAt } from './lib/storm';
 import { useGeolocation, type GeolocationState } from './useGeolocation';
 import type { GameSession } from './useGameSession';
 
@@ -30,7 +30,7 @@ type Props = Pick<GameSession, 'isHost' | 'connection' | 'error' | 'locations' |
   'useUav' | 'useSeekAndDestroy' | 'uavCooldownUntil' | 'uavCooldownStartedAt' | 'uavActiveUntil' | 'uavPending' |
   'uavAwaitingVisibility' | 'seekAndDestroyCooldownUntil' | 'seekAndDestroyCooldownStartedAt' | 'seekAndDestroyActiveUntil' |
   'seekAndDestroyPending' | 'endGame' | 'transferHost' | 'boundaryStatus' | 'outOfBoundsAlerts' | 'dismissOutOfBoundsAlert' |
-  'storm' | 'inStorm'> & {
+  'storm'> & {
 
   room: NonNullable<GameSession['room']>;
   me: NonNullable<GameSession['me']>;
@@ -73,8 +73,6 @@ const MARKER_EDGE = '#fff';
 // below this zoom other players' permanent labels pile into an unreadable heap, so they hide
 const LABELS_MIN_ZOOM = 12;
 const STORM_COLOR = '#6a3fc8';
-const STORM_PANE = 'storm';
-const WORLD: L.LatLngTuple[] = [[-85, -180], [-85, 180], [85, 180], [85, -180]];
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -121,7 +119,7 @@ function hudPadding(
 function ActiveGame({ room, me, settings, isHost, connection, error, locations, leave, reconnect, reportPosition, useUav,
     useSeekAndDestroy, uavCooldownUntil, uavCooldownStartedAt, uavActiveUntil, uavPending,
     uavAwaitingVisibility, seekAndDestroyCooldownUntil, seekAndDestroyCooldownStartedAt, seekAndDestroyActiveUntil,
-    seekAndDestroyPending, endGame, transferHost, boundaryStatus, outOfBoundsAlerts, dismissOutOfBoundsAlert, storm, inStorm }: Props) {
+    seekAndDestroyPending, endGame, transferHost, boundaryStatus, outOfBoundsAlerts, dismissOutOfBoundsAlert, storm }: Props) {
   const currentPlayer = room.players.find(player => player.id === me.id) ?? me;
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -172,8 +170,6 @@ function ActiveGame({ room, me, settings, isHost, connection, error, locations, 
       attribution: '&copy; OpenStreetMap contributors',
     }).addTo(map);
     mapRef.current = map;
-    // above the tiles, below the boundary and markers
-    map.createPane(STORM_PANE).style.zIndex = '350';
     stormLayerRef.current = L.layerGroup().addTo(map);
     boundaryLayerRef.current = L.layerGroup().addTo(map);
     selfLayerRef.current = L.layerGroup().addTo(map);
@@ -185,10 +181,33 @@ function ActiveGame({ room, me, settings, isHost, connection, error, locations, 
     };
   }, []);
 
-  // draw the map boundary area, redraw if settings change
+  // draw the map boundary area; while a storm runs, its current circle is the boundary
   useEffect(() => {
-    if (boundaryLayerRef.current) drawBoundary(boundaryLayerRef.current, settings.boundary);
-  }, [settings.boundary]);
+    const border = boundaryLayerRef.current;
+    const layer = stormLayerRef.current;
+    if (!border || !layer) return;
+    layer.clearLayers();
+    if (!storm) {
+      drawBoundary(border, settings.boundary);
+      return;
+    }
+    const nextZone = L.circle([0, 0], { radius: 1, color: STORM_COLOR, weight: 2, dashArray: '8 8', fill: false, interactive: false });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const draw = () => {
+      const serverNow = Date.now() + storm.clockOffset;
+      const state = stormAt(storm.plan, serverNow);
+      drawBoundary(border, { type: 'CIRCLE', ...state.zone });
+      if (state.next && !state.shrinking) {
+        nextZone.setLatLng([state.next.center.lat, state.next.center.lng]).setRadius(state.next.radiusMeters);
+        layer.addLayer(nextZone);
+      } else {
+        layer.removeLayer(nextZone);
+      }
+      if (state.endsAt !== null) timer = setTimeout(draw, state.shrinking ? 250 : state.endsAt - serverNow);
+    };
+    draw();
+    return () => clearTimeout(timer);
+  }, [settings.boundary, storm]);
 
   // re-render periodically so stale markers fade even when no messages arrive
   useEffect(() => {
@@ -200,29 +219,6 @@ function ActiveGame({ room, me, settings, isHost, connection, error, locations, 
     return () => clearInterval(interval);
   }, []);
 
-  useEffect(() => {
-    const layer = stormLayerRef.current;
-    if (!layer) return;
-    layer.clearLayers();
-    if (!storm) return;
-    const mask = L.polygon([], { pane: STORM_PANE, stroke: false, fillColor: STORM_COLOR, fillOpacity: 0.25, interactive: false }).addTo(layer);
-    const nextZone = L.circle([0, 0], { pane: STORM_PANE, radius: 1, color: STORM_COLOR, weight: 2, dashArray: '8 8', fill: false, interactive: false });
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const draw = () => {
-      const serverNow = Date.now() + storm.clockOffset;
-      const state = stormAt(storm.plan, serverNow);
-      mask.setLatLngs([WORLD, zoneRing(state.zone)]);
-      if (state.next && !state.shrinking) {
-        nextZone.setLatLng([state.next.center.lat, state.next.center.lng]).setRadius(state.next.radiusMeters);
-        layer.addLayer(nextZone);
-      } else {
-        layer.removeLayer(nextZone);
-      }
-      if (state.endsAt !== null) timer = setTimeout(draw, state.shrinking ? 250 : state.endsAt - serverNow);
-    };
-    draw();
-    return () => clearTimeout(timer);
-  }, [storm]);
 
   // our own position
   useEffect(() => {
@@ -274,7 +270,6 @@ function ActiveGame({ room, me, settings, isHost, connection, error, locations, 
           })
           .addTo(layer);
       } else {
-        if (loc.inStorm) L.circleMarker(at, { radius: 13, color: STORM_COLOR, weight: 3, fill: false, opacity, interactive: false }).addTo(layer);
         L.circleMarker(at, { radius: 8, color: MARKER_EDGE, weight: 3, fillColor: color, fillOpacity: opacity, opacity })
           .bindTooltip(textLabel(player.name, color), {
             permanent: true,
@@ -361,11 +356,6 @@ function ActiveGame({ room, me, settings, isHost, connection, error, locations, 
           </div>
 
           {storm && <StormPill storm={storm} now={cooldownNow} />}
-          {inStorm && (
-            <Notice tone="alarm" role="alert" icon={<AlertIcon className="size-5 text-alarm-strong" />}>
-              You're in the storm. Everyone can see you.
-            </Notice>
-          )}
           {connection === 'connecting' && (
             <Notice tone="info" icon={<Spinner size="sm" />} className="animate-fade-in-late">
               Connecting to the room…

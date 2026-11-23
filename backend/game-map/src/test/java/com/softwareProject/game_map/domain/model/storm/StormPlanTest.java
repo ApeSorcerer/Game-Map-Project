@@ -1,5 +1,6 @@
 package com.softwareProject.game_map.domain.model.storm;
 
+import com.softwareProject.game_map.domain.model.BoundaryZone;
 import com.softwareProject.game_map.domain.model.CircleBoundary;
 import com.softwareProject.game_map.domain.model.GameSettings;
 import com.softwareProject.game_map.domain.model.GeoPoint;
@@ -44,8 +45,8 @@ class StormPlanTest {
                 Zone prev = zones.get(k - 1);
                 Zone zone = zones.get(k);
                 assertEquals(r0 - (r0 - last) * k / phases, zone.radiusMeters(), 1e-6);
-                double moved = StormPlan.distanceMeters(prev.center(), zone.center());
-                assertTrue(moved + zone.radiusMeters() <= prev.radiusMeters() + 0.5);
+                double outside = new CircleBoundary(prev.center(), prev.radiusMeters()).signedDistanceMeters(zone.center());
+                assertTrue(outside + zone.radiusMeters() <= 0.5);
                 assertTrue(boundary.containsCoordinates(zone.center()));
             }
             assertEquals(last, zones.get(phases).radiusMeters(), 1e-6);
@@ -69,24 +70,17 @@ class StormPlanTest {
     }
 
     @Test
-    void isInStorm() {
+    void stormIsTheBorder() {
         StormPlan plan = StormPlan.create(CIRCLE, 4, 50, StormPace.NORMAL, 7, 0);
-        long end = 24 * 3600 * 1000L;
-        Zone last = plan.zoneAt(end);
-        double r = last.radiusMeters();
-        GeoPoint c = last.center();
-        double dir = c.getLat() > ORIGIN_LAT ? -1 : 1;
-        GeoPoint edgePlus = new GeoPoint(c.getLat() + dir * (r + 20) / 111320, c.getLng());
-        GeoPoint edgePlus80 = new GeoPoint(c.getLat() + dir * (r + 80) / 111320, c.getLng());
+        assertEquals(BoundaryZone.SAFE, BoundaryZone.of(plan.boundaryAt(0), p(900, 0)));
 
-        assertTrue(plan.isInStorm(p(1500, 0), 0, 0));
-        assertFalse(plan.isInStorm(p(900, 0), 0, 0));
-        assertTrue(plan.isInStorm(edgePlus, 0, end));
-        assertTrue(plan.isInStorm(edgePlus, 10, end));
-        assertFalse(plan.isInStorm(edgePlus, 30, end));
-        // tolerance stops at 50 m
-        assertTrue(plan.isInStorm(edgePlus80, 500, end));
-        assertFalse(plan.isInStorm(c, 0, end));
+        long end = 24 * 3600 * 1000L;
+        CircleBoundary last = plan.boundaryAt(end);
+        assertEquals(50, last.getRadiusMeters(), 1e-6);
+        assertEquals(BoundaryZone.SAFE, BoundaryZone.of(last, last.getCenter()));
+        GeoPoint c = last.getCenter();
+        GeoPoint beyond = new GeoPoint(c.getLat() + 100.0 / 111320, c.getLng());
+        assertEquals(BoundaryZone.OUT, BoundaryZone.of(last, beyond));
     }
 
     @Test

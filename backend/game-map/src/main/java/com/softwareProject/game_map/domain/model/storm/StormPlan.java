@@ -50,16 +50,9 @@ public record StormPlan(long startedAt, long graceMillis, long holdMillis, long 
         return new Zone(center, lerp(from.radiusMeters(), to.radiusMeters(), f));
     }
 
-    public boolean isInStorm(GeoPoint p, double accuracy, long time) {
+    public CircleBoundary boundaryAt(long time) {
         Zone zone = zoneAt(time);
-        double tolerance = accuracy > 0 ? Math.min(accuracy, 50) : 0;
-        return distanceMeters(zone.center(), p) > zone.radiusMeters() + tolerance;
-    }
-
-    static double distanceMeters(GeoPoint a, GeoPoint b) {
-        double north = (b.getLat() - a.getLat()) * METERS_PER_DEGREE;
-        double east = (b.getLng() - a.getLng()) * METERS_PER_DEGREE * Math.cos(Math.toRadians(a.getLat()));
-        return Math.hypot(north, east);
+        return new CircleBoundary(zone.center(), zone.radiusMeters());
     }
 
     private static GeoPoint offset(GeoPoint from, double north, double east) {

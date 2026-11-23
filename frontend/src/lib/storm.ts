@@ -1,4 +1,3 @@
-import { offsetPoint } from './boundary';
 import { STORM_PACES, type StormPace, type StormPlan, type StormZone } from '../types';
 
 export type StormNow = {
@@ -33,16 +32,6 @@ export function stormAt(plan: StormPlan, now: number): StormNow {
     if (now < start) return { zone: zones[k], next: zones[k + 1], shrinking: false, endsAt: start };
   }
   return { zone: zones[last], next: null, shrinking: false, endsAt: null };
-}
-
-export function zoneRing(zone: StormZone, steps = 96): [number, number][] {
-  const ring: [number, number][] = [];
-  for (let i = 0; i < steps; i++) {
-    const a = (2 * Math.PI * i) / steps;
-    const p = offsetPoint(zone.center, zone.radiusMeters * Math.cos(a), zone.radiusMeters * Math.sin(a));
-    ring.push([p.lat, p.lng]);
-  }
-  return ring;
 }
 
 export function stormLength(pace: StormPace, phases: number): string {
