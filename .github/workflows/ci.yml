@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend - build, unit tests, package, integration tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend/game-map
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+        
+      - name: Make the Maven wrapper runnable
+        run: chmod +x mvnw
+
+      # verify = compile, run unit tests, package the JAR, run integration tests
+      # Integration tests use in memory H2 database, so no Postgres.
+      - name: Build, unit test, package, and integration test
+        run: ./mvnw -B clean verify
+
+  frontend:
+    name: Frontend - install and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install packages
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
