@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.http.ResponseEntity;
 
 @RestController
-@CrossOrigin(exposedHeaders = "X-Player-Token") //Trusts the frontend and exposes the player session response header.
+@CrossOrigin //Trusts react build
 @RequestMapping("/rooms")
 public class RoomController {
     private final RoomManager roomManager;
@@ -38,33 +38,13 @@ public class RoomController {
     }
 
     @PostMapping("/{roomCode}/join")
-    public synchronized ResponseEntity<Room> joinRoom(
+    public ResponseEntity<Room> joinRoom(
             @PathVariable String roomCode,
-            @RequestBody PlayerRequest request,
-            @RequestHeader(value = "Authorization", required = false) String authorization) {
+            @RequestBody PlayerRequest request) {
 
-        Room room = roomManager.getRoom(roomCode);
-        if (room == null) throw new com.softwareProject.game_map.application.RoomNotFoundException(roomCode);
-        PlayerId requestedId = new PlayerId(request.id());
-        Player existingPlayer = room.getPlayer(requestedId);
-
-        if (existingPlayer != null) {
-            String existingToken = validatePlayerToken(authorization, roomCode, requestedId.value());
-            return ResponseEntity.ok().header("X-Player-Token", existingToken).body(room);
-        }
-
-        if (authorization != null) {
-            var identity = validatePresentedToken(authorization);
-            if (!identity.roomCode().equals(roomCode) || identity.playerId() != requestedId.value()) {
-                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "Player token does not match this player and room");
-            }
-            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "Player session is no longer a member of this room");
-        }
-
-        Player player = new Player(requestedId, request.name());
-        Room joinedRoom = roomManager.joinRoom(roomCode, player);
-        String token = tokenService.createToken(roomCode, player.getId().value());
-        return ResponseEntity.ok().header("X-Player-Token", token).body(joinedRoom);
+        Player player = new Player(new PlayerId(request.id()), request.name());
+        Room room = roomManager.joinRoom(roomCode, player);
+        return ResponseEntity.ok().header("X-Player-Token", tokenService.createToken(roomCode, player.getId().value())).body(room);
     }
 
     private ResponseEntity<Room> issueToken(Room room) {
@@ -110,18 +90,13 @@ public class RoomController {
         roomManager.leaveRoom(roomCode, new PlayerId(playerId));
     }
 
-    private String validatePlayerToken(String authorization, String roomCode, long playerId) {
-        var identity = validatePresentedToken(authorization);
-        if (!identity.roomCode().equals(roomCode) || identity.playerId() != playerId)
-            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "Player token does not match this player and room");
-        return authorization.substring(7);
-    }
-
-    private PlayerSessionTokenService.PlayerIdentity validatePresentedToken(String authorization) {
+    private void validatePlayerToken(String authorization, String roomCode, long playerId) {
         if (authorization == null || !authorization.startsWith("Bearer "))
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED, "Player session required");
         try {
-            return tokenService.validateToken(authorization.substring(7));
+            var identity = tokenService.validateToken(authorization.substring(7));
+            if (!identity.roomCode().equals(roomCode) || identity.playerId() != playerId)
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "Player token does not match this player and room");
         } catch (IllegalArgumentException invalid) {
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED, "Invalid player session");
         }

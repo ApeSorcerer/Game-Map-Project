@@ -58,18 +58,6 @@ export function deviceId(): number {
   }
 }
 
-/** Replaces a device ID when a legacy session cannot prove ownership of its old room identity. */
-export function rotateDeviceId(): number {
-  const id = newPlayerId();
-  fallbackDeviceId = id;
-  try {
-    localStorage.setItem(DEVICE_KEY, String(id));
-  } catch {
-    // Keep the new ID in memory when storage is unavailable.
-  }
-  return id;
-}
-
 // Random 53-bit id: Date.now() collides when two people create or join in the same millisecond,
 // and the id must stay within Number.MAX_SAFE_INTEGER to survive the round trip through Java's long.
 export function newPlayerId(): number {
