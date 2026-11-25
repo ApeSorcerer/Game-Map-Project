@@ -13,6 +13,12 @@ import com.softwareProject.vantage.domain.model.HostAccount;
 import com.softwareProject.vantage.domain.model.PlayerId;
 import com.softwareProject.vantage.domain.repository.HostAccountRepository;
 
+/**
+ * {@link HostAccountRepository} backed by JPA.
+ * <p>
+ * The database's unique constraint on usernames is the final guard against two hosts registering the same name at
+ * once; {@link #save(HostAccount)} turns a violation of it into a {@link UsernameTakenException}.
+ */
 @Repository
 public class JpaHostAccountRepository implements HostAccountRepository {
 
@@ -21,12 +27,25 @@ public class JpaHostAccountRepository implements HostAccountRepository {
     private final SpringDataHostAccountRepository jpaRepository;
     private final HostAccountPersistenceMapper mapper;
 
+    /**
+     * Creates the repository.
+     *
+     * @param jpaRepository the Spring Data repository for account rows
+     * @param mapper        converts between accounts and their rows
+     */
     public JpaHostAccountRepository(SpringDataHostAccountRepository jpaRepository,
                                     HostAccountPersistenceMapper mapper) {
         this.jpaRepository = jpaRepository;
         this.mapper = mapper;
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The account is flushed straight away, so a duplicate username is caught here rather than at commit.
+     *
+     * @throws UsernameTakenException if another account already has the username
+     */
     @Override
     public HostAccount save(HostAccount account) {
         try {

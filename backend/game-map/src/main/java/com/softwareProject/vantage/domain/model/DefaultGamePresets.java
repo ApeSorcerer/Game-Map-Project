@@ -12,14 +12,26 @@ import java.util.Map;
  */
 public final class DefaultGamePresets {
 
+    /** Name of the Team Deathmatch default preset. */
     public static final String TEAM_DEATHMATCH = "Team Deathmatch";
+    /** Name of the Search and Destroy default preset. */
     public static final String SEARCH_AND_DESTROY = "Search and Destroy";
+    /** Name of the Free-for-All default preset. */
     public static final String FREE_FOR_ALL = "Free-for-All";
+    /** Name of the Hardcore default preset. */
     public static final String HARDCORE = "Hardcore";
 
     private DefaultGamePresets() {
     }
 
+    /**
+     * Builds every built-in preset, each with its settings already validated.
+     * <p>
+     * New preset and settings objects are made on every call, so callers can change what they get back
+     * without affecting the catalogue. The presets have no id and no host until they are stored.
+     *
+     * @return an unmodifiable list of the default presets, in the order they are offered to hosts
+     */
     public static List<GamePreset> all() {
         return List.of(
                 preset(TEAM_DEATHMATCH, teamDeathmatch()),

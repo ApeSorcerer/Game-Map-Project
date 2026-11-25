@@ -16,7 +16,7 @@ import com.softwareProject.vantage.support.TestIds;
 
 @IntegrationTest
 @Transactional
-class JpaHostAccountRepositoryIntegrationTest {
+class JpaHostAccountRepositoryIT {
 
     private static final PasswordHash HASH = new PasswordHash("hash");
 

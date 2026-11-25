@@ -17,16 +17,38 @@ public class CurrentHostArgumentResolver implements HandlerMethodArgumentResolve
 
     private final HostAccountService hostAccounts;
 
+    /**
+     * Creates the resolver.
+     *
+     * @param hostAccounts used to find the host a token belongs to
+     */
     public CurrentHostArgumentResolver(HostAccountService hostAccounts) {
         this.hostAccounts = hostAccounts;
     }
 
+    /**
+     * Supports parameters annotated with {@link CurrentHost} whose type is {@link HostAccount}.
+     *
+     * @param parameter the controller method parameter
+     * @return {@code true} if this resolver fills the parameter
+     */
     @Override
     public boolean supportsParameter(MethodParameter parameter) {
         return parameter.hasParameterAnnotation(CurrentHost.class)
                 && HostAccount.class.isAssignableFrom(parameter.getParameterType());
     }
 
+    /**
+     * Finds the signed-in host from the request's {@code Authorization} header.
+     *
+     * @param parameter     the controller method parameter
+     * @param mavContainer  not used
+     * @param webRequest    the current request
+     * @param binderFactory not used
+     * @return the signed-in host, or {@code null} if the parameter is optional and no token was sent
+     * @throws com.softwareProject.vantage.application.HostAuthenticationException if a needed token is missing,
+     *         or the token sent is unknown or expired
+     */
     @Override
     public HostAccount resolveArgument(MethodParameter parameter, ModelAndViewContainer mavContainer,
                                        NativeWebRequest webRequest, WebDataBinderFactory binderFactory) {

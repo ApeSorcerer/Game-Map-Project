@@ -38,7 +38,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Game presets, end to end: HTTP, host sign-in, the service rules and the database round trip. */
 @IntegrationTest
-class GamePresetApiIntegrationTest {
+class GamePresetApiIT {
 
     private static final List<String> DEFAULT_NAMES = List.of(
             DefaultGamePresets.TEAM_DEATHMATCH, DefaultGamePresets.SEARCH_AND_DESTROY,

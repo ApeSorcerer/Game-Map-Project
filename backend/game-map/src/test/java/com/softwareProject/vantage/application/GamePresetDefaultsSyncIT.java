@@ -17,7 +17,7 @@ import com.softwareProject.vantage.support.IntegrationTest;
 /** The sync runs on every startup against the same database, so it must not duplicate or re-create the defaults. */
 @IntegrationTest
 @Transactional
-class GamePresetDefaultsSyncIntegrationTest {
+class GamePresetDefaultsSyncIT {
 
     @Autowired private GamePresetService service;
     @Autowired private GamePresetRepository presets;

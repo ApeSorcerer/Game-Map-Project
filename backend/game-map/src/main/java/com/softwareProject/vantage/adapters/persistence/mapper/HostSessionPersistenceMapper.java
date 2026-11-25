@@ -10,7 +10,12 @@ import com.softwareProject.vantage.domain.model.PlayerId;
 @Component
 public class HostSessionPersistenceMapper {
 
-    /** Converts a host session to its persistence entity. */
+    /**
+     * Converts a host session to its persistence entity.
+     *
+     * @param session the host session
+     * @return the entity
+     */
     public HostSessionJpaEntity toEntity(HostSession session) {
         HostSessionJpaEntity entity = new HostSessionJpaEntity();
         entity.setTokenHash(session.getTokenHash());
@@ -19,7 +24,12 @@ public class HostSessionPersistenceMapper {
         return entity;
     }
 
-    /** Rebuilds a host session from its persistence entity. */
+    /**
+     * Rebuilds a host session from its persistence entity.
+     *
+     * @param entity the stored session
+     * @return the host session
+     */
     public HostSession toDomain(HostSessionJpaEntity entity) {
         return new HostSession(entity.getTokenHash(), new PlayerId(entity.getHostId()), entity.getExpiresAt());
     }

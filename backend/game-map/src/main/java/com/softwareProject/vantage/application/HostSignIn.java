@@ -2,7 +2,12 @@ package com.softwareProject.vantage.application;
 
 import com.softwareProject.vantage.domain.model.HostAccount;
 
-/** A successful sign-in: the account and the token the browser sends back to act as it. */
+/**
+ * A successful sign-in: the account and the token the browser sends back to act as it.
+ *
+ * @param account the signed-in host's account
+ * @param token   the sign-in token; only its hash is stored, so this is the one time it is available
+ */
 public record HostSignIn(HostAccount account, String token) {
 
     // Keeps the token out of logs.

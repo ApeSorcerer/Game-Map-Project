@@ -12,6 +12,9 @@ import com.softwareProject.vantage.domain.model.GamePreset;
 import com.softwareProject.vantage.domain.model.PlayerId;
 import com.softwareProject.vantage.domain.repository.GamePresetRepository;
 
+/**
+ * {@link GamePresetRepository} backed by JPA. Default presets are stored with no host id.
+ */
 @Repository
 public class JpaGamePresetRepository
         implements GamePresetRepository {
@@ -19,6 +22,12 @@ public class JpaGamePresetRepository
     private final SpringDataGamePresetRepository jpaRepository;
     private final GamePresetPersistenceMapper mapper;
 
+    /**
+     * Creates the repository.
+     *
+     * @param jpaRepository the Spring Data repository for preset rows
+     * @param mapper        converts between presets and their rows
+     */
     public JpaGamePresetRepository(
             SpringDataGamePresetRepository jpaRepository,
             GamePresetPersistenceMapper mapper) {

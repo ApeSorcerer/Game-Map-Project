@@ -18,6 +18,13 @@ import com.softwareProject.vantage.application.GamePresetService;
 import com.softwareProject.vantage.domain.model.GamePreset;
 import com.softwareProject.vantage.domain.model.HostAccount;
 
+/**
+ * REST endpoints for game presets under {@code /api/presets}.
+ * <p>
+ * Every endpoint except {@code GET /api/presets/defaults} needs a signed-in host, and responds 401 Unauthorized
+ * without one. Hosts can read the defaults but only change their own presets: anything else gives 403 Forbidden.
+ * An unknown id gives 404 Not Found, and an invalid preset gives 400 Bad Request.
+ */
 @RestController
 @CrossOrigin
 @RequestMapping("/api/presets")
@@ -25,24 +32,44 @@ public class GamePresetController {
 
     private final GamePresetService gamePresetService;
 
+    /**
+     * Creates the controller.
+     *
+     * @param gamePresetService the preset use cases
+     */
     public GamePresetController(
             GamePresetService gamePresetService) {
         this.gamePresetService = gamePresetService;
     }
 
-    // GET /api/presets: the defaults followed by the host's own
+    /**
+     * {@code GET /api/presets}: lists the presets the signed-in host can use, the defaults followed by their own.
+     *
+     * @param host the signed-in host
+     * @return the default presets, then the host's custom presets
+     */
     @GetMapping
     public List<GamePreset> getAvailablePresets(@CurrentHost HostAccount host) {
         return gamePresetService.getAvailablePresets(host.getId());
     }
 
-    // GET /api/presets/defaults
+    /**
+     * {@code GET /api/presets/defaults}: lists the built-in default presets. No sign-in is needed.
+     *
+     * @return every default preset
+     */
     @GetMapping("/defaults")
     public List<GamePreset> getDefaultPresets() {
         return gamePresetService.getDefaultPresets();
     }
 
-    // POST /api/presets
+    /**
+     * {@code POST /api/presets}: creates a custom preset owned by the signed-in host. Responds 201 Created.
+     *
+     * @param host    the signed-in host, who becomes the owner
+     * @param request the preset's name and settings
+     * @return the saved preset, with its new id
+     */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public GamePreset createPreset(
@@ -51,7 +78,13 @@ public class GamePresetController {
         return gamePresetService.createPreset(host.getId(), request.name(), request.settings());
     }
 
-    // GET /api/presets/{id}
+    /**
+     * {@code GET /api/presets/{id}}: gets a default preset or one of the signed-in host's own.
+     *
+     * @param host the signed-in host
+     * @param id   the preset's id
+     * @return the preset
+     */
     @GetMapping("/{id}")
     public GamePreset getPreset(
             @CurrentHost HostAccount host,
@@ -59,7 +92,14 @@ public class GamePresetController {
         return gamePresetService.getPreset(id, host.getId());
     }
 
-    // PUT /api/presets/{id}
+    /**
+     * {@code PUT /api/presets/{id}}: replaces the name and settings of one of the signed-in host's presets.
+     *
+     * @param host    the signed-in host
+     * @param id      the preset's id
+     * @param request the new name and settings
+     * @return the updated preset
+     */
     @PutMapping("/{id}")
     public GamePreset updatePreset(
             @CurrentHost HostAccount host,
@@ -68,7 +108,12 @@ public class GamePresetController {
         return gamePresetService.updatePreset(id, host.getId(), request.name(), request.settings());
     }
 
-    // DELETE /api/presets/{id}
+    /**
+     * {@code DELETE /api/presets/{id}}: deletes one of the signed-in host's presets. Responds 204 No Content.
+     *
+     * @param host the signed-in host
+     * @param id   the preset's id
+     */
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deletePreset(

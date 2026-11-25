@@ -22,7 +22,7 @@ import com.softwareProject.vantage.support.TestIds;
 
 @IntegrationTest
 @Transactional
-class JpaHostSessionRepositoryIntegrationTest {
+class JpaHostSessionRepositoryIT {
 
     private static final Instant NOW = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 

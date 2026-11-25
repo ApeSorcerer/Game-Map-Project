@@ -23,11 +23,15 @@ import com.softwareProject.vantage.domain.repository.HostSessionRepository;
 /**
  * Registers hosts and signs them in with a username and password. A sign-in gives the browser a
  * token, and every host-only request must carry it: knowing a host's username or id is not enough.
+ * <p>
+ * Repeated failures are throttled through the {@link LoginAttemptTracker}, and each sign-in lasts seven days
+ * unless the host signs out first.
  */
 @Service
 @Transactional
 public class HostAccountService {
 
+    /** How long a sign-in lasts before the host has to sign in again. */
     static final Duration SESSION_LIFETIME = Duration.ofDays(7);
 
     // Ids go to the browser as JSON numbers, so they must stay within Number.MAX_SAFE_INTEGER.
@@ -44,6 +48,15 @@ public class HostAccountService {
     // and response times don't reveal which usernames are registered.
     private final PasswordHash unknownUserHash;
 
+    /**
+     * Creates the service using the system clock.
+     *
+     * @param hostAccounts   where host accounts are stored
+     * @param sessions       where sign-in sessions are stored
+     * @param passwordHasher hashes and checks passwords
+     * @param tokens         makes sign-in tokens and their hashes
+     * @param loginAttempts  tracks failures so repeated guessing is locked out
+     */
     @Autowired
     public HostAccountService(HostAccountRepository hostAccounts, HostSessionRepository sessions,
                               PasswordHasher passwordHasher, SessionTokenGenerator tokens,
@@ -51,6 +64,16 @@ public class HostAccountService {
         this(hostAccounts, sessions, passwordHasher, tokens, loginAttempts, Clock.systemUTC());
     }
 
+    /**
+     * Creates the service with a given clock, so tests can control the time.
+     *
+     * @param hostAccounts   where host accounts are stored
+     * @param sessions       where sign-in sessions are stored
+     * @param passwordHasher hashes and checks passwords
+     * @param tokens         makes sign-in tokens and their hashes
+     * @param loginAttempts  tracks failures so repeated guessing is locked out
+     * @param clock          the clock session expiry is measured against
+     */
     HostAccountService(HostAccountRepository hostAccounts, HostSessionRepository sessions,
                        PasswordHasher passwordHasher, SessionTokenGenerator tokens,
                        LoginAttemptTracker loginAttempts, Clock clock) {
@@ -63,6 +86,20 @@ public class HostAccountService {
         this.unknownUserHash = passwordHasher.hash(tokens.newToken());
     }
 
+    /**
+     * Registers a new host, or claims an existing account that has no password yet, and signs them in.
+     * <p>
+     * Attempts are throttled per client: each attempt on a username that is already taken counts as a failure,
+     * and too many failures lock that client out of registering for a while.
+     *
+     * @param username the username to register; it is normalized first
+     * @param password the new password
+     * @param client   identifies the caller for throttling, such as their IP address; may be {@code null}
+     * @return the new account and its sign-in token
+     * @throws TooManyLoginAttemptsException if this client has failed too many times recently
+     * @throws IllegalArgumentException      if the username or password breaks the account rules
+     * @throws UsernameTakenException        if another host already owns the username
+     */
     public HostSignIn register(String username, String password, String client) {
         String throttleKey = "register|" + clientOrUnknown(client);
         if (loginAttempts.isLockedOut(throttleKey)) {
@@ -86,6 +123,21 @@ public class HostAccountService {
         }
     }
 
+    /**
+     * Signs a host in with their username and password.
+     * <p>
+     * Failures are throttled per username and client. A wrong username and a wrong password give the same error
+     * and take about as long, so neither reveals which usernames are registered. Accounts with no password yet
+     * can't be signed in to.
+     *
+     * @param username the username; it is normalized first
+     * @param password the password
+     * @param client   identifies the caller for throttling, such as their IP address; may be {@code null}
+     * @return the account and a new sign-in token
+     * @throws IllegalArgumentException      if the username is missing, blank or too long
+     * @throws TooManyLoginAttemptsException if this username and client have failed too many times recently
+     * @throws HostAuthenticationException   if the username or password is wrong
+     */
     public HostSignIn login(String username, String password, String client) {
         String normalized = HostAccount.normalizeUsername(username);
         String throttleKey = "login|" + normalized + "|" + clientOrUnknown(client);
@@ -106,7 +158,14 @@ public class HostAccountService {
         return startSession(account.get());
     }
 
-    /** The host a sign-in token belongs to. */
+    /**
+     * The host a sign-in token belongs to.
+     *
+     * @param token the token the browser sent
+     * @return the signed-in host's account
+     * @throws HostAuthenticationException if the token is missing, unknown or expired, or its account no longer
+     *                                     exists
+     */
     @Transactional(readOnly = true)
     public HostAccount authenticate(String token) {
         if (token == null || token.isBlank()) {
@@ -121,7 +180,12 @@ public class HostAccountService {
                 .orElseThrow(() -> new HostAuthenticationException("Sign in as a host first"));
     }
 
-    /** Ends the sign-in on the browser holding this token; other browsers stay signed in. */
+    /**
+     * Ends the sign-in on the browser holding this token; other browsers stay signed in.
+     * Does nothing if no token is given.
+     *
+     * @param token the token the browser sent; may be {@code null}
+     */
     public void logout(String token) {
         if (token != null && !token.isBlank()) {
             sessions.deleteByTokenHash(tokens.hash(token));
