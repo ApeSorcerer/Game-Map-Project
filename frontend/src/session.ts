@@ -7,6 +7,7 @@ export type StoredSession = {
   roomCode: string;
   player: Player;
   inGame: boolean;
+  token?: string;
 };
 
 const KEY = 'game-map:session';
@@ -55,6 +56,18 @@ export function deviceId(): number {
     fallbackDeviceId ??= newPlayerId();
     return fallbackDeviceId;
   }
+}
+
+/** Replaces a device ID when a legacy session cannot prove ownership of its old room identity. */
+export function rotateDeviceId(): number {
+  const id = newPlayerId();
+  fallbackDeviceId = id;
+  try {
+    localStorage.setItem(DEVICE_KEY, String(id));
+  } catch {
+    // Keep the new ID in memory when storage is unavailable.
+  }
+  return id;
 }
 
 // Random 53-bit id: Date.now() collides when two people create or join in the same millisecond,
