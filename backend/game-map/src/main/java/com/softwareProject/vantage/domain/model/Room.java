@@ -1,10 +1,12 @@
 package com.softwareProject.vantage.domain.model;
 
+import com.softwareProject.vantage.domain.model.storm.StormPlan;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Represents a multiplayer game room and manages its operations.
@@ -16,6 +18,8 @@ public class Room {
     private Player host;
     private RoomCode roomCode;
     private GameStatus status = GameStatus.LOBBY;
+    private Long stormSeed;
+    private Long stormStartedAt;
 
     private Map<TeamId, Team> teams = new ConcurrentHashMap<>();
 
@@ -227,6 +231,10 @@ public class Room {
             throw new IllegalStateException("The host must save settings before starting the game");
         }
         status = GameStatus.IN_PROGRESS;
+        if (settings.isStormEnabled() && settings.getBoundary() instanceof CircleBoundary) {
+            stormSeed = ThreadLocalRandom.current().nextLong();
+            stormStartedAt = System.currentTimeMillis();
+        }
     }
     public synchronized void endGame(PlayerId playerId) {
         if (!host.getId().equals(playerId)) {
@@ -239,6 +247,23 @@ public class Room {
     }
     public GameStatus getStatus() {
         return status;
+    }
+    // no "get" prefix so these aren't sent to clients
+    /** Storm seed, null if there is no storm. */
+    public Long stormSeed() { return stormSeed; }
+    /** Storm start time (epoch ms), null if there is no storm. */
+    public Long stormStartedAt() { return stormStartedAt; }
+    /** Restores the storm when the room is loaded from the database. */
+    public void restoreStorm(Long seed, Long startedAt) {
+        this.stormSeed = seed;
+        this.stormStartedAt = startedAt;
+    }
+    /** Returns the storm of the running game, or null if there is none. */
+    public StormPlan stormPlan() {
+        if (status != GameStatus.IN_PROGRESS || stormSeed == null || stormStartedAt == null
+                || settings == null || !(settings.getBoundary() instanceof CircleBoundary circle)) return null;
+        return StormPlan.create(circle, settings.getStormPhases(), settings.getStormFinalRadiusMeters(),
+                settings.getStormPace(), stormSeed, stormStartedAt);
     }
     /** Adds a player while enforcing room status, uniqueness and capacity rules. */
     public synchronized void addPlayer(Player player){

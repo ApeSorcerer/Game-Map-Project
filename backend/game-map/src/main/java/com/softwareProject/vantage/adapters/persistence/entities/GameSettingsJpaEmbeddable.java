@@ -27,6 +27,11 @@ public class GameSettingsJpaEmbeddable {
     private int uavDurationSeconds;
     private Integer seekAndDestroyCooldownSeconds = 300;
     private Integer seekAndDestroyDurationSeconds = 30;
+    // nullable so rows saved before the storm still load
+    private Boolean stormEnabled;
+    private String stormPace;
+    private Integer stormPhases;
+    private Double stormFinalRadiusMeters;
 
     // Collection table is owner-specific: each owning entity sets it via @AssociationOverride.
     @ElementCollection
@@ -66,6 +71,14 @@ public class GameSettingsJpaEmbeddable {
     public void setSeekAndDestroyCooldownSeconds(int v) { seekAndDestroyCooldownSeconds = v; }
     public Integer getSeekAndDestroyDurationSeconds() { return seekAndDestroyDurationSeconds; }
     public void setSeekAndDestroyDurationSeconds(int v) { seekAndDestroyDurationSeconds = v; }
+    public Boolean getStormEnabled() { return stormEnabled; }
+    public void setStormEnabled(Boolean v) { stormEnabled = v; }
+    public String getStormPace() { return stormPace; }
+    public void setStormPace(String v) { stormPace = v; }
+    public Integer getStormPhases() { return stormPhases; }
+    public void setStormPhases(Integer v) { stormPhases = v; }
+    public Double getStormFinalRadiusMeters() { return stormFinalRadiusMeters; }
+    public void setStormFinalRadiusMeters(Double v) { stormFinalRadiusMeters = v; }
     public Map<Powerup, Boolean> getPowerupsAllowed() { return powerupsAllowed; }
     public void setPowerupsAllowed(Map<Powerup, Boolean> v) { powerupsAllowed = v == null ? new HashMap<>() : new HashMap<>(v); }
 }

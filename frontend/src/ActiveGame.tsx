@@ -17,6 +17,7 @@ import { Spinner } from './components/ui/spinner';
 import { cn } from './lib/utils';
 import { playerColors } from './lib/playerColor';
 import { isPowerupAllowedForTeam, VISIBILITY_LABELS, type GameSettings, type Player, type PlayerLocation, type BoundaryStatus} from './types';
+import { formatClock, stormAt } from './lib/storm';
 import { useGeolocation, type GeolocationState } from './useGeolocation';
 import type { GameSession } from './useGameSession';
 
@@ -28,7 +29,8 @@ import seekAnDestroyIcon from '../assets/seek_and_destroy.png';
 type Props = Pick<GameSession, 'isHost' | 'connection' | 'error' | 'locations' | 'leave' | 'reconnect' | 'reportPosition' |
   'useUav' | 'useSeekAndDestroy' | 'uavCooldownUntil' | 'uavCooldownStartedAt' | 'uavActiveUntil' | 'uavPending' |
   'uavAwaitingVisibility' | 'seekAndDestroyCooldownUntil' | 'seekAndDestroyCooldownStartedAt' | 'seekAndDestroyActiveUntil' |
-  'seekAndDestroyPending' | 'endGame' | 'transferHost' | 'boundaryStatus' | 'outOfBoundsAlerts' | 'dismissOutOfBoundsAlert'> & {
+  'seekAndDestroyPending' | 'endGame' | 'transferHost' | 'boundaryStatus' | 'outOfBoundsAlerts' | 'dismissOutOfBoundsAlert' |
+  'storm'> & {
 
   room: NonNullable<GameSession['room']>;
   me: NonNullable<GameSession['me']>;
@@ -70,6 +72,7 @@ const STALE_AFTER_MS = 45_000;
 const MARKER_EDGE = '#fff';
 // below this zoom other players' permanent labels pile into an unreadable heap, so they hide
 const LABELS_MIN_ZOOM = 12;
+const STORM_COLOR = '#6a3fc8';
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -116,7 +119,7 @@ function hudPadding(
 function ActiveGame({ room, me, settings, isHost, connection, error, locations, leave, reconnect, reportPosition, useUav,
     useSeekAndDestroy, uavCooldownUntil, uavCooldownStartedAt, uavActiveUntil, uavPending,
     uavAwaitingVisibility, seekAndDestroyCooldownUntil, seekAndDestroyCooldownStartedAt, seekAndDestroyActiveUntil,
-    seekAndDestroyPending, endGame, transferHost, boundaryStatus, outOfBoundsAlerts, dismissOutOfBoundsAlert }: Props) {
+    seekAndDestroyPending, endGame, transferHost, boundaryStatus, outOfBoundsAlerts, dismissOutOfBoundsAlert, storm }: Props) {
   const currentPlayer = room.players.find(player => player.id === me.id) ?? me;
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -128,6 +131,7 @@ function ActiveGame({ room, me, settings, isHost, connection, error, locations, 
   const sheetRef = useRef<HTMLDivElement>(null);
   const centeredRef = useRef(false);
   const boundaryLayerRef = useRef<L.LayerGroup | null>(null);
+  const stormLayerRef = useRef<L.LayerGroup | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [cooldownNow, setCooldownNow] = useState(() => Date.now());
   const [targetPickerOpen, setTargetPickerOpen] = useState(false);
@@ -166,6 +170,7 @@ function ActiveGame({ room, me, settings, isHost, connection, error, locations, 
       attribution: '&copy; OpenStreetMap contributors',
     }).addTo(map);
     mapRef.current = map;
+    stormLayerRef.current = L.layerGroup().addTo(map);
     boundaryLayerRef.current = L.layerGroup().addTo(map);
     selfLayerRef.current = L.layerGroup().addTo(map);
     othersLayerRef.current = L.layerGroup().addTo(map);
@@ -176,10 +181,33 @@ function ActiveGame({ room, me, settings, isHost, connection, error, locations, 
     };
   }, []);
 
-  // draw the map boundary area, redraw if settings change
+  // draw the map boundary area; while a storm runs, its current circle is the boundary
   useEffect(() => {
-    if (boundaryLayerRef.current) drawBoundary(boundaryLayerRef.current, settings.boundary);
-  }, [settings.boundary]);
+    const border = boundaryLayerRef.current;
+    const layer = stormLayerRef.current;
+    if (!border || !layer) return;
+    layer.clearLayers();
+    if (!storm) {
+      drawBoundary(border, settings.boundary);
+      return;
+    }
+    const nextZone = L.circle([0, 0], { radius: 1, color: STORM_COLOR, weight: 2, dashArray: '8 8', fill: false, interactive: false });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const draw = () => {
+      const serverNow = Date.now() + storm.clockOffset;
+      const state = stormAt(storm.plan, serverNow);
+      drawBoundary(border, { type: 'CIRCLE', ...state.zone });
+      if (state.next && !state.shrinking) {
+        nextZone.setLatLng([state.next.center.lat, state.next.center.lng]).setRadius(state.next.radiusMeters);
+        layer.addLayer(nextZone);
+      } else {
+        layer.removeLayer(nextZone);
+      }
+      if (state.endsAt !== null) timer = setTimeout(draw, state.shrinking ? 250 : state.endsAt - serverNow);
+    };
+    draw();
+    return () => clearTimeout(timer);
+  }, [settings.boundary, storm]);
 
   // re-render periodically so stale markers fade even when no messages arrive
   useEffect(() => {
@@ -326,6 +354,7 @@ function ActiveGame({ room, me, settings, isHost, connection, error, locations, 
             {isHost && <Button variant="float" size="sm" onClick={endGame} className="pointer-events-auto h-12 px-3.5">End game</Button>}
           </div>
 
+          {storm && <StormPill storm={storm} now={cooldownNow} />}
           {connection === 'connecting' && (
             <Notice tone="info" icon={<Spinner size="sm" />} className="animate-fade-in-late">
               Connecting to the room…
@@ -531,6 +560,23 @@ function UavButton({ onClick, cooldownUntil, cooldownStartedAt, activeUntil, pen
         </>
       )}
     </Button>
+  );
+}
+
+function StormPill({ storm, now }: { storm: NonNullable<Props['storm']>; now: number }) {
+  const serverNow = now + storm.clockOffset;
+  const state = stormAt(storm.plan, serverNow);
+  const left = state.endsAt === null ? '' : formatClock((state.endsAt - serverNow) / 1000);
+  const graceEnds = storm.plan.startedAt + storm.plan.graceMillis;
+  let text = 'Final zone';
+  if (state.shrinking) text = `Zone shrinking ${left}`;
+  else if (serverNow < graceEnds) text = `Storm in ${left}`;
+  else if (state.endsAt !== null) text = `Next shrink in ${left}`;
+  return (
+    <p role="timer" className="pointer-events-auto flex h-9 items-center gap-2 rounded-full bg-raised pr-3.5 pl-3 text-sm font-bold text-ink tabular-nums shadow-float">
+      <span aria-hidden="true" className="size-2.5 rounded-full" style={{ backgroundColor: STORM_COLOR }} />
+      {text}
+    </p>
   );
 }
 

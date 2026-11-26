@@ -32,6 +32,14 @@ public class RoomJpaEntity {
     @Column(name = "host_player_id", nullable = false)
     private long hostPlayerId;
 
+    /** Storm seed, null if there is no storm. */
+    @Column(name = "storm_seed")
+    private Long stormSeed;
+
+    /** Storm start time (epoch ms), null if there is no storm. */
+    @Column(name = "storm_started_at")
+    private Long stormStartedAt;
+
     public RoomJpaEntity() {}
     public String getId() { return roomCode; }
     public String getRoomCode() { return roomCode; }
@@ -44,4 +52,8 @@ public class RoomJpaEntity {
     public List<TeamJpaEntity> getTeams() { return teams; }
     public long getHostPlayerId() { return hostPlayerId; }
     public void setHostPlayerId(long hostPlayerId) { this.hostPlayerId = hostPlayerId; }
+    public Long getStormSeed() { return stormSeed; }
+    public void setStormSeed(Long stormSeed) { this.stormSeed = stormSeed; }
+    public Long getStormStartedAt() { return stormStartedAt; }
+    public void setStormStartedAt(Long stormStartedAt) { this.stormStartedAt = stormStartedAt; }
 }
