@@ -2,6 +2,7 @@ package com.softwareProject.vantage.domain.repository;
 
 import java.util.Optional;
 
+import com.softwareProject.vantage.application.exceptions.UsernameTakenException;
 import com.softwareProject.vantage.domain.model.HostAccount;
 import com.softwareProject.vantage.domain.model.PlayerId;
 
@@ -16,7 +17,7 @@ public interface HostAccountRepository {
      *
      * @param account the account to save
      * @return the saved account
-     * @throws com.softwareProject.vantage.application.UsernameTakenException if another account already has
+     * @throws UsernameTakenException if another account already has
      *         the username
      */
     HostAccount save(HostAccount account);

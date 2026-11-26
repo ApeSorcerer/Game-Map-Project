@@ -1,4 +1,4 @@
-package com.softwareProject.vantage.application;
+package com.softwareProject.vantage.application.exceptions;
 
 /** Thrown when someone tries to register a username another host already owns. */
 public class UsernameTakenException extends RuntimeException {

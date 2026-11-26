@@ -1,5 +1,6 @@
 package com.softwareProject.vantage.adapters.http;
 
+import com.softwareProject.vantage.application.exceptions.HostAuthenticationException;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
@@ -46,7 +47,7 @@ public class CurrentHostArgumentResolver implements HandlerMethodArgumentResolve
      * @param webRequest    the current request
      * @param binderFactory not used
      * @return the signed-in host, or {@code null} if the parameter is optional and no token was sent
-     * @throws com.softwareProject.vantage.application.HostAuthenticationException if a needed token is missing,
+     * @throws HostAuthenticationException if a needed token is missing,
      *         or the token sent is unknown or expired
      */
     @Override

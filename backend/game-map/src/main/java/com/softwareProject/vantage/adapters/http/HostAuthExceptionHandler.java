@@ -8,9 +8,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-import com.softwareProject.vantage.application.HostAuthenticationException;
-import com.softwareProject.vantage.application.TooManyLoginAttemptsException;
-import com.softwareProject.vantage.application.UsernameTakenException;
+import com.softwareProject.vantage.application.exceptions.HostAuthenticationException;
+import com.softwareProject.vantage.application.exceptions.TooManyLoginAttemptsException;
+import com.softwareProject.vantage.application.exceptions.UsernameTakenException;
 
 /**
  * Turns host sign-in errors into JSON responses with a {@code message} field, like {@link ApiExceptionHandler}.

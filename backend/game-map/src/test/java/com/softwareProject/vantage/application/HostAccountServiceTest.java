@@ -13,6 +13,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.softwareProject.vantage.application.exceptions.HostAuthenticationException;
+import com.softwareProject.vantage.application.exceptions.TooManyLoginAttemptsException;
+import com.softwareProject.vantage.application.exceptions.UsernameTakenException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

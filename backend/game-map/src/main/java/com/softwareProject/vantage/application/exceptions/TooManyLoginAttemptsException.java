@@ -1,4 +1,4 @@
-package com.softwareProject.vantage.application;
+package com.softwareProject.vantage.application.exceptions;
 
 
 /**

@@ -4,7 +4,7 @@ import com.softwareProject.vantage.application.LocationVisibilityService;
 import com.softwareProject.vantage.application.PowerupsService;
 import com.softwareProject.vantage.application.RoomManager;
 import com.softwareProject.vantage.application.PlayerSessionTokenService;
-import com.softwareProject.vantage.application.RoomNotFoundException;
+import com.softwareProject.vantage.application.exceptions.RoomNotFoundException;
 import com.softwareProject.vantage.application.TeamService;
 import com.softwareProject.vantage.application.commands.UsePowerupCommand;
 import com.softwareProject.vantage.domain.model.Player;

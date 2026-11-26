@@ -1,4 +1,4 @@
-package com.softwareProject.vantage.application;
+package com.softwareProject.vantage.application.exceptions;
 
 /** Thrown when a request needs a signed-in host and has no valid sign-in, or the password is wrong. */
 public class HostAuthenticationException extends RuntimeException {

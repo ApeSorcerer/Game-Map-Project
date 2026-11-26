@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.softwareProject.vantage.application.UsernameTakenException;
+import com.softwareProject.vantage.application.exceptions.UsernameTakenException;
 import com.softwareProject.vantage.domain.model.HostAccount;
 import com.softwareProject.vantage.domain.model.PasswordHash;
 import com.softwareProject.vantage.domain.repository.HostAccountRepository;

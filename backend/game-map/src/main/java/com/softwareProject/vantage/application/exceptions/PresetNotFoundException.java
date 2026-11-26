@@ -1,4 +1,4 @@
-package com.softwareProject.vantage.application;
+package com.softwareProject.vantage.application.exceptions;
 
 /** Thrown when no preset has the requested id. */
 public class PresetNotFoundException extends RuntimeException {

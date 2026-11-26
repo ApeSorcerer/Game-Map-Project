@@ -8,7 +8,7 @@ import org.springframework.stereotype.Repository;
 
 import com.softwareProject.vantage.adapters.persistence.entities.HostAccountJpaEntity;
 import com.softwareProject.vantage.adapters.persistence.mapper.HostAccountPersistenceMapper;
-import com.softwareProject.vantage.application.UsernameTakenException;
+import com.softwareProject.vantage.application.exceptions.UsernameTakenException;
 import com.softwareProject.vantage.domain.model.HostAccount;
 import com.softwareProject.vantage.domain.model.PlayerId;
 import com.softwareProject.vantage.domain.repository.HostAccountRepository;

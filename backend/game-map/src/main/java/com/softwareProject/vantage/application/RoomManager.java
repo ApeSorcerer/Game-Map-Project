@@ -1,6 +1,7 @@
 package com.softwareProject.vantage.application;
 
 
+import com.softwareProject.vantage.application.exceptions.RoomNotFoundException;
 import com.softwareProject.vantage.domain.model.*;
 import com.softwareProject.vantage.domain.repository.RoomRepository;
 import com.softwareProject.vantage.application.ports.ConnectionRegistry; // now uses interface instead of implementation

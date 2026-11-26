@@ -1,8 +1,8 @@
 package com.softwareProject.vantage.adapters.http;
 
-import com.softwareProject.vantage.application.PresetAccessDeniedException;
-import com.softwareProject.vantage.application.PresetNotFoundException;
-import com.softwareProject.vantage.application.RoomNotFoundException;
+import com.softwareProject.vantage.application.exceptions.PresetAccessDeniedException;
+import com.softwareProject.vantage.application.exceptions.PresetNotFoundException;
+import com.softwareProject.vantage.application.exceptions.RoomNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;

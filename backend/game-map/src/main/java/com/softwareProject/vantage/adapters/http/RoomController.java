@@ -1,6 +1,7 @@
 package com.softwareProject.vantage.adapters.http;
 // controller is for api requests
 
+import com.softwareProject.vantage.application.exceptions.RoomNotFoundException;
 import com.softwareProject.vantage.domain.model.HostAccount;
 import com.softwareProject.vantage.domain.model.Player;
 import com.softwareProject.vantage.domain.model.Room;
@@ -33,7 +34,7 @@ public class RoomController {
     @GetMapping("/{roomCode}")
     public Room getRoom(@PathVariable String roomCode){
         Room room = roomManager.getRoom(roomCode);
-        if (room == null) throw new com.softwareProject.vantage.application.RoomNotFoundException(roomCode);
+        if (room == null) throw new RoomNotFoundException(roomCode);
         return room;
     }
 
@@ -44,7 +45,7 @@ public class RoomController {
             @RequestHeader(value = "Authorization", required = false) String authorization) {
 
         Room room = roomManager.getRoom(roomCode);
-        if (room == null) throw new com.softwareProject.vantage.application.RoomNotFoundException(roomCode);
+        if (room == null) throw new RoomNotFoundException(roomCode);
         PlayerId requestedId = new PlayerId(request.id());
         Player existingPlayer = room.getPlayer(requestedId);
 
