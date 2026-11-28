@@ -25,6 +25,8 @@ public class RoomPersistenceMapper {
         entity.setRoomCode(room.getRoomCode());
         entity.setStatus(room.getStatus());
         entity.setHostPlayerId(room.getHost().getId().value());
+        entity.setStormSeed(room.stormSeed());
+        entity.setStormStartedAt(room.stormStartedAt());
         entity.setSettings(settingsMapper.toEmbeddable(room.getSettings()));
         for (Player player : room.getPlayers()) {
             PlayerJpaEntity child = new PlayerJpaEntity();
@@ -61,7 +63,7 @@ public class RoomPersistenceMapper {
             teams.put(teamId, new Team(teamId, t.getName()));
         });
 
-        return Room.restore(
+        Room room = Room.restore(
                 host,
                 new RoomCode(entity.getRoomCode()),
                 players,
@@ -69,5 +71,7 @@ public class RoomPersistenceMapper {
                 settingsMapper.toDomain(entity.getSettings()),
                 entity.getStatus() == null ? GameStatus.LOBBY : entity.getStatus()
         );
+        room.restoreStorm(entity.getStormSeed(), entity.getStormStartedAt());
+        return room;
     }
 }
